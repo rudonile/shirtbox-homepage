@@ -169,3 +169,5 @@ body.home::before{content:"";position:fixed;inset:0;z-index:200;pointer-events:n
 @media(prefers-reduced-motion:reduce){.hx-card,.hx-badge,.hx-dot{animation:none}}
 
 .home .hx-stage .hx-card {border:2px solid #ff7a2b!important;box-sizing:border-box;}
+
+.home .hx-stage .hx-card.k3 {box-shadow:0 30px 90px #ff5b2e59,0 30px 80px #000000b3!important;}
