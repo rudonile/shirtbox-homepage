@@ -100,15 +100,18 @@ function readOrder(raw) {
   let firstUsed = false, quantity = 0;
   const designs = data.designs.map((design, index) => {
     const seen = new Set();
+    if (design.modell === 'oversize') throw Error('Oversize ist zurzeit ausverkauft.');
+    const hoodie = design.modell === 'hoodie';
+    const sizeMap = hoodie ? Object.fromEntries(['XS','S','M','L','XL','XXL','3XL','4XL'].map(s=>[s,s])) : ORDER_SIZE;
     const rows = (Array.isArray(design.groessen) ? design.groessen : []).slice(0, 8).map(row => {
       const size = String(row.groesse), count = Number(row.anzahl);
-      if (!ORDER_SIZE[size] || seen.has(size) || !Number.isInteger(count) || count < 1 || count > 100) throw Error('Grössen ungültig.');
-      seen.add(size); return {size, ordered: ORDER_SIZE[size], count};
+      if (!sizeMap[size] || seen.has(size) || !Number.isInteger(count) || count < 1 || count > 100) throw Error('Grössen ungültig.');
+      seen.add(size); return {size, ordered: sizeMap[size], count};
     });
     if (!rows.length) throw Error('Grösse fehlt.');
     const count = rows.reduce((sum, row) => sum + row.count, 0);
     const first = firstUsed ? 0 : 1; firstUsed = true; quantity += count;
-    return {number: Number.isInteger(design.nummer) && design.nummer > 0 && design.nummer < 1000 ? design.nummer : index + 1, rows, count, subtotal: first * PRICE_FIRST + (count - first) * PRICE_MORE,
+    return {model: hoodie ? 'Hoodie' : 'Shirt', number: Number.isInteger(design.nummer) && design.nummer > 0 && design.nummer < 1000 ? design.nummer : index + 1, rows, count, subtotal: first * PRICE_FIRST + (count - first) * PRICE_MORE,
       rights: design.rechte === true, placement: typeof design.platzierung === 'string' ? design.platzierung.replace(/\r/g, '').slice(0, 4000).trim() : ''};
   });
   if (quantity > 200) throw Error('Zu viele Shirts.');
@@ -122,13 +125,13 @@ function buildOrderMail(order, number, imageIds) {
   const designBlocks = designs.map((d, i) => `
 <tr><td style="padding:0 0 22px">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e6e1d6;border-radius:16px;background:#fbfaf7">
-    ${imageIds[i] ? `<tr><td style="padding:12px 12px 0"><img src="cid:${imageIds[i]}" width="512" alt="Design ${d.number}: Vorder- und Rückseite" style="display:block;width:100%;max-width:512px;height:auto;border:0;border-radius:12px;background:#747474"></td></tr>` : ''}
+    ${imageIds[i] ? `<tr><td style="padding:12px 12px 0"><img src="cid:${imageIds[i]}" width="512" alt="Design ${d.number} (${d.model}): Vorder- und Rückseite" style="display:block;width:100%;max-width:512px;height:auto;border:0;border-radius:12px;background:#747474"></td></tr>` : ''}
     <tr><td style="padding:14px 18px 16px">
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
-        <td style="${font}font-size:17px;font-weight:bold;color:#090c13">Design ${d.number}</td>
+        <td style="${font}font-size:17px;font-weight:bold;color:#090c13">Design ${d.number} – ${d.model}</td>
         <td align="right" style="${font}font-size:16px;font-weight:bold;color:#090c13">${chf(d.subtotal)}</td>
       </tr>
-      ${d.rows.map(r => `<tr><td colspan="2" style="${font}font-size:14px;color:#3d4554;padding-top:6px">Grösse <b>${r.size}</b> · ${r.count} Stück <span style="color:#8a909c;font-size:12.5px">(asiatische Grösse ${r.ordered})</span></td></tr>`).join('')}
+      ${d.rows.map(r => `<tr><td colspan="2" style="${font}font-size:14px;color:#3d4554;padding-top:6px">Grösse <b>${r.size}</b> · ${r.count} Stück <span style="color:#8a909c;font-size:12.5px">(${d.model === 'Hoodie' ? 'Bestellgrösse' : 'asiatische Grösse'} ${r.ordered})</span></td></tr>`).join('')}
       </table>
     </td></tr>
   </table>
@@ -206,7 +209,7 @@ function buildOrderMail(order, number, imageIds) {
 </body></html>`;
   const text = [`Vielen Dank, ${c.vorname}!`, '', `Ihre Bestellung ${number} ist bei uns eingegangen.`, '',
     `JETZT BEZAHLEN: ${chf(total)} per TWINT an ${TWINT} (ShirtBOX), Mitteilung: ${number}`, 'Die Anfertigung startet nach Zahlungseingang.', '',
-    'IHRE SHIRTS', ...designs.map(d => `Design ${d.number}: ${d.rows.map(r => `Grösse ${r.size} × ${r.count} (asiatische Grösse ${r.ordered})`).join(', ')} – ${chf(d.subtotal)}`), '',
+    'IHRE SHIRTS', ...designs.map(d => `Design ${d.number} (${d.model}): ${d.rows.map(r => `Grösse ${r.size} × ${r.count} (${d.model === 'Hoodie' ? 'Bestellgrösse' : 'asiatische Grösse'} ${r.ordered})`).join(', ')} – ${chf(d.subtotal)}`), '',
     `Total (${quantity} Shirt${quantity === 1 ? '' : 's'}): ${chf(total)} inkl. MwSt. und Versand`, '',
     'LIEFERADRESSE', `${c.vorname} ${c.nachname}`, c.strasse, `${c.plz} ${c.ort}`, c.land, '',
     'Lieferung in ca. 14 Tagen (± einige Tage) nach Zahlungseingang.', `Fragen? WhatsApp ${WHATSAPP} oder Antwort auf diese E-Mail.`, '',
@@ -222,7 +225,7 @@ function buildShopMail(order, number, imageIds, printNames, originalNames) {
   const label = t => `<p style="${font}margin:0 0 6px;font-size:11px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:#8a909c">${t}</p>`;
   const link = (href, t) => `<a href="${href}" style="color:#e2481f;font-weight:bold;text-decoration:none">${t}</a>`;
   const supplierRows = designs.flatMap(d => d.rows.map(r => `<tr>
-      <td style="${font}padding:9px 10px;border-bottom:1px solid #e6e1d6;font-size:14px">Design ${d.number}</td>
+      <td style="${font}padding:9px 10px;border-bottom:1px solid #e6e1d6;font-size:14px">Design ${d.number} – ${d.model}</td>
       <td style="${font}padding:9px 10px;border-bottom:1px solid #e6e1d6;font-size:14px;color:#6b7280">${r.size}</td>
       <td style="${font}padding:9px 10px;border-bottom:1px solid #e6e1d6;font-size:16px;font-weight:bold;color:#090c13">${r.ordered}</td>
       <td align="right" style="${font}padding:9px 10px;border-bottom:1px solid #e6e1d6;font-size:16px;font-weight:bold;color:#090c13">${r.count}×</td></tr>`)).join('');
@@ -296,8 +299,8 @@ function buildShopMail(order, number, imageIds, printNames, originalNames) {
 </body></html>`;
   const text = [`NEUE BESTELLUNG ${number}`, `${chf(total)} · ${quantity} Shirts · Zahlung offen (TWINT ${TWINT})`, '',
     `Kunde: ${c.vorname} ${c.nachname}, ${c.email}, ${c.telefon}`, `Lieferadresse: ${c.strasse}, ${c.plz} ${c.ort}, ${c.land}`, '',
-    'BEIM LIEFERANTEN BESTELLEN', ...designs.flatMap(d => d.rows.map(r => `Design ${d.number}: Kunde ${r.size} -> bestellen ${r.ordered} × ${r.count}`)), `Total: ${quantity}`, '',
-    ...designs.map((d, i) => `Design ${d.number}: Druckdatei ${printNames[i] || 'FEHLT'}${originalNames[i]?.length ? `; Originale: ${originalNames[i].join(', ')}` : ''}${d.placement ? `\n${d.placement}` : ''}`), '',
+    'BEIM LIEFERANTEN BESTELLEN', ...designs.flatMap(d => d.rows.map(r => `Design ${d.number} (${d.model}): Kunde ${r.size} -> bestellen ${r.ordered} × ${r.count}`)), `Total: ${quantity}`, '',
+    ...designs.map((d, i) => `Design ${d.number} (${d.model}): Druckdatei ${printNames[i] || 'FEHLT'}${originalNames[i]?.length ? `; Originale: ${originalNames[i].join(', ')}` : ''}${d.placement ? `\n${d.placement}` : ''}`), '',
     `AGB: ${order.agb || 'FEHLT'}`].join('\n');
   return {html, text};
 }
@@ -334,7 +337,7 @@ async function saveOrderToD1(env, order, number, clientId) {
     statements.push(db.prepare(`INSERT INTO bestell_designs (bestellung_id, design_nr, anzahl, einzelpreis_rappen,
       summe_rappen, farbe, details, rechte)
       SELECT id, ?, ?, ?, ?, ?, ?, ? FROM bestellungen WHERE bestellnummer = ?`)
-      .bind(d.number, d.count, d.count === 1 ? d.subtotal : 0, d.subtotal, null, d.placement, d.rights ? 1 : 0, number));
+      .bind(d.number, d.count, d.count === 1 ? d.subtotal : 0, d.subtotal, null, (d.model === 'Hoodie' ? 'Modell: Hoodie\n' : '') + d.placement, d.rights ? 1 : 0, number));
     for (const r of d.rows) {
       statements.push(db.prepare(`INSERT INTO bestell_groessen (design_id, groesse, bestellgroesse, anzahl)
         SELECT id, ?, ?, ? FROM bestell_designs
@@ -467,7 +470,7 @@ function buildForwardMails(order, imageIds, printNames, originalNames, inline, p
     const subject = groups.length > 1 ? `Zum Weiterleiten (Teil ${g + 1} von ${groups.length})` : 'Zum Weiterleiten';
     const text = [subject, '', 'Lieferadresse', ...address, '', ...group.items.flatMap(b => [b.label, ...b.rows, ''])].join('\n');
     const html = `<!doctype html><html lang="de"><meta charset="utf-8"><body style="font-family:Arial,sans-serif"><h1>${esc(subject)}</h1><h2>Lieferadresse</h2><p>${address.map(esc).join('<br>')}</p>${group.items.map(b => `<h2>${esc(b.label)}</h2><p>${b.rows.map(esc).join('<br>')}</p>`).join('')}</body></html>`;
-    return {to: [FORWARD_EMAIL, 'r-m@gmx.ch'], subject, text, html, files: group.items.flatMap(b => b.files)};
+    return {to: [FORWARD_EMAIL, 'r-n@gmx.ch'], subject, text, html, files: group.items.flatMap(b => b.files)};
   });
 }
 
