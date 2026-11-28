@@ -1,0 +1,40 @@
+ShirtBOX – Druckdateien, Stand 22.11.2026
+
+Umgesetzt:
+- Hochgeladene Originalbilder werden beim Bestellen nach ihrer bekannten Position
+  (Vorderseite, Rueckseite, Aermel) eindeutig benannt.
+- Die bisherige Bestell- und Mailstruktur bleibt erhalten.
+- Die Website-Oberflaeche bleibt unveraendert.
+
+Noch NICHT umgesetzt:
+- Automatische, echte Trennung der KI-generierten Gesamtansicht in zwei
+  druckfertige Motivdateien. Die Bild-KI liefert derzeit ein zusammengesetztes
+  Shirt-Vorschaubild. Daraus lassen sich keine echten, unverdeckten
+  Vorder-/Rueckseitenmotive rekonstruieren.
+- Sechs separate JPEG/PNG/SVG-Anhaenge je Shirt. Dafuer muessen Bildgenerierung,
+  Datenuebernahme, Bestellformular UND E-Mail-Worker gemeinsam umgestellt werden.
+- Pixelperfekte Vektorisierung fotorealistischer Bilder (technisch nicht moeglich).
+
+Update 23.11.2026 – Mail "Zum Weiterleiten": Shirt-Bild wird auseinandergeschnitten
+- Quelle ist das Shirt-Bild aus dem Designer (zwei Shirts nebeneinander): links = Vorderseite,
+  rechts = Rueckseite. Getrennt wird entlang der Luecke bzw. der Umrisslinie zwischen den Shirts
+  (kein gerader Schnitt), jedes Shirt wird als ganze Flaeche ausgeschnitten - Aermel vollstaendig.
+  Lose Schattenreste/Kruemel fallen weg. Neue Vorlagen (*-vorlage-3x2.jpg) haben Abstand zwischen
+  den Shirts. Bei alten Bildern mit ueberlappenden Shirts fehlt das im Bild verdeckte Aermelstueck.
+- Anhaenge pro Shirt: Design-01_Vorderseite.png/.jpg/.pdf und Design-01_Rueckseite.png/.jpg/.pdf
+- Total weisser Hintergrund (#FFFFFF): grauer Hintergrund inkl. Verlauf/Vignette, Schatten und
+  Transparenz werden weiss; das Shirt selbst bleibt Pixel fuer Pixel gleich. Nichts wird verzerrt.
+- Saubere Kante: Kruemel, graue Schattenpunkte und der graue Umriss-/Schattenring am Shirtrand
+  werden entfernt, die Kontur geglaettet und weich ins Weiss uebergeblendet.
+- Schaerfer: hochwertig vergroessert (Lanczos-3) auf 1600 px Hoehe (1-2 Shirts; 3 Shirts 1300 px,
+  ab 4 Shirts 1000 px) und dezent nachgeschaerft (Unscharf maskieren).
+- Alle Dateien (PNG, JPEG, PDF) entstehen im Browser; der Mail-Worker reicht sie nur weiter
+  (keine Bildberechnung im Worker, Kodierung erst beim Versand). Bestellgrenze 38/40 MB.
+- Druckgroesse in PNG (pHYs), JPEG (JFIF-dpi) und PDF (Seitengroesse): Hoehe 50 cm, Breite nach
+  Seitenverhaeltnis (ca. 33-40 cm), also passend in 40 x 50 cm.
+- PNG verlustfrei, JPEG Qualitaet 100 %, PDF enthaelt das JPEG (100 %).
+- Kunden-Originale gehen nur in die Bestellmail (als Zusatz). KI-Einzelmotive werden nicht mehr mitgeschickt.
+- Grosse Bestellungen werden automatisch auf mehrere Weiterleitungs-Mails verteilt (Resend 40 MB).
+- Aufloesung: Der Bildgenerator liefert 1536 x 1024 px (quality "medium") fuer beide Shirts,
+  also ca. 650 x 990 px pro Seite = ca. 50 dpi auf 50 cm. Mehr Schaerfe nur ueber den Generator.
+Dateien: weisser-hintergrund.js (neu), formular.js, bestellen.html, _einrichtung/shirtbox-email-worker.js

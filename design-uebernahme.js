@@ -70,7 +70,7 @@
       if(saved.dropped){try{await save(blobs);}catch(e){console.error(e);}}
       for(let i=0;i<blobs.length;i++){
         const item=blobs[i];const blob=mainBlob(item);
-        const added=window.ShirtboxOrderDesigns.add();const input=added?.file;
+        const added=window.ShirtboxOrderDesigns.add(item.model || (/Modell: Hoodie/.test(item.prompt || '') ? 'hoodie' : undefined));const input=added?.file;
         if(!input)throw Error('Das Bestellformular konnte kein Designfeld erstellen.');
         const number=item.number||i+1;
         const png=blob.type==='image/png';
