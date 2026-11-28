@@ -167,3 +167,5 @@ body.home::before{content:"";position:fixed;inset:0;z-index:200;pointer-events:n
 /* Kleinere iPads hochkant: Shirts sind kleiner – die Hinweis-Schilder würden sie verdecken. */
 @media(min-width:701px) and (max-width:1100px) and (orientation:portrait) and (max-height:1020px){.hx-badge{display:none}}
 @media(prefers-reduced-motion:reduce){.hx-card,.hx-badge,.hx-dot{animation:none}}
+
+.home .hx-stage .hx-card {border:2px solid #ff7a2b!important;box-sizing:border-box;}
