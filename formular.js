@@ -721,18 +721,33 @@
     if (typeof window.ShirtboxWhite?.split === 'function') return window.ShirtboxWhite;
     throw Error('Vorder-/Rueckseiten-Modul fehlt. Bitte die aktuelle formular.js veröffentlichen.');
   }
+  // Wartet bis zu 30 Sekunden auf ein gültiges Turnstile-Token (z. B. direkt nach "Erneut versuchen"
+  // oder wenn das alte Token abgelaufen ist und gerade erneuert wird).
+  async function turnstileToken() {
+    const ts = window.turnstile;
+    if (!ts) return '';
+    try { if (ts.isExpired?.()) ts.reset(); } catch {}
+    for (let i = 0; i < 60; i++) {
+      const token = ts.getResponse?.() || '';
+      if (token) return token;
+      await new Promise(r => setTimeout(r, 500));
+    }
+    return '';
+  }
   async function sendConfirmation(order) {
     const states = [...designs.values()], value = id => document.getElementById(id).value.trim();
     // Bei KI-Entwürfen darf eine blosse Shirt-Vorschau nicht als Druckdatei gelten.
     // Vorder-/Rueckseite werden direkt aus dem Shirt-Bild geschnitten; fehlende KI-Einzelmotive blockieren nicht mehr.
     const body = new FormData();
+    // R10: Modell und Beschreibung je Design aus der Übernahme (für Schnitt und Druckvorbereitung).
+    const printMeta = window.ShirtboxPrint ? await window.ShirtboxPrint.designs().catch(() => []) : [];
+    const metaOf = (state, i) => printMeta.find(d => d.number === (state.designNumber || i + 1)) || printMeta[i] || {};
     body.set('bestell-id', getOrderId());
-    body.set('cf-turnstile-response', window.turnstile?.getResponse() || '');
     body.set('bestellung', JSON.stringify({
       kunde: {vorname: value('vorname'), nachname: value('nachname'), email: value('email'), telefon: value('telefon-komplett'), strasse: value('strasse'), plz: value('plz'), ort: value('ort'), land: value('land')},
       agb: document.getElementById('agb-zustimmung').checked ? document.getElementById('agb-zustimmung').value : '',
       newsletter: document.getElementById('newsletter-zustimmung')?.checked === true, newsletter_text: document.getElementById('newsletter-text')?.textContent.trim() || '',
-      designs: order.designs.map((item, i) => ({nummer: states[i].designNumber || item.number, rechte: states[i].rights.checked, platzierung: states[i].card.querySelector('textarea.print-original')?.value || '', groessen: item.rows.map(row => ({groesse: row.size, anzahl: Number(row.quantity)}))}))
+      designs: order.designs.map((item, i) => ({nummer: states[i].designNumber || item.number, modell: metaOf(states[i], i).model || '', rechte: states[i].rights.checked, platzierung: states[i].card.querySelector('textarea.print-original')?.value || '', groessen: item.rows.map(row => ({groesse: row.size, druckgroesse: api.orderedSize(metaOf(states[i], i).model, row.size) || '', anzahl: Number(row.quantity)}))}))
     }));
     let size = 0;
     for (const [i, state] of states.entries()) {
@@ -746,25 +761,31 @@
         // Vorder-/Rueckseiten kommen ausschliesslich ins Mail "Zum Weiterleiten".
         size += printPng.size;
         body.set(`bild_${i}`, await mailImage(file), `design-${i + 1}.jpg`);
-        // Shirt-Bild auseinanderschneiden: links Vorderseite, rechts Rueckseite.
-        // Weisser Hintergrund, saubere Kante, hochwertig vergroessert + nachgeschaerft,
-        // je als PNG, JPEG (100 %) und PDF mit Druckgroesse (passend in 40 x 50 cm).
-        // Bei vielen Shirts etwas kleiner, damit die Mails nicht zu gross werden.
-        const targetHeight = states.length <= 2 ? 1600 : states.length === 3 ? 1300 : 1000;
-        const pdfHeight = states.length <= 2 ? 2800 : states.length === 3 ? 2000 : 1600;
-        const parts = await (await whiteModule()).split(file, {targetHeight, pdfHeight});
-        for (const [side, label] of [['front', 'Vorderseite'], ['back', 'Rueckseite']]) {
-          for (const ext of ['png', 'jpg', 'pdf']) {
-            const blob = parts[side][ext];
-            if (blob.size > 12 * 1024 * 1024) throw Error(label + ': Druckdatei zu gross.');
-            body.append(`original_${i}`, blob, `ShirtBOX_Design-${i + 1}_${label}.${ext}`);
-            size += blob.size;
-          }
-        }
       }
       size += await attachSideOriginals(body, i, state);
     }
     if (size > 38 * 1024 * 1024) throw Error('Die Druckdateien sind zusammen zu gross fuer den Mailversand (38 MB). Bitte weniger Designs pro Bestellung oder kleinere Originalbilder verwenden.');
+    // R10: Produktionsdateien fürs Hersteller-Mail (Schnittmuster-PDF + Bogen-Vorschau). Sie dürfen die Bestellung
+    // NIE blockieren: Was nicht mehr in die Grenze passt oder fehlschlägt, wird weggelassen und im Mail gemeldet.
+    const LIMIT = 36 * 1024 * 1024;
+    for (const [i, state] of states.entries()) {
+      const file = state.file.files[0];
+      if (!file || !window.ShirtboxPrint) continue;
+      try {
+        const meta = metaOf(state, i);
+        const result = await window.ShirtboxPrint.erstelle({blob: file, model: meta.model, prompt: meta.prompt, placement: meta.placement, originals: meta.originals, number: state.designNumber || i + 1, rows: order.designs[i].rows});
+        const bytes = result.files.reduce((n, f) => n + f.size, 0);
+        if (size + bytes > LIMIT) { body.set(`produktion_info_${i}`, JSON.stringify({...result.info, fehler: `Schnittmuster (${(bytes / 1048576).toFixed(1)} MB) passte nicht mehr in die Mailgrenze – bitte für dieses Design manuell erstellen.`})); continue; }
+        for (const f of result.files) body.append(`produktion_${i}`, f, f.name);
+        size += bytes;
+        body.set(`produktion_info_${i}`, JSON.stringify(result.info));
+      } catch (e) {
+        console.error('Druckvorbereitung', e);
+        body.set(`produktion_info_${i}`, JSON.stringify({fehler: String(e?.message || e).slice(0, 300)}));
+      }
+    }
+    // Sicherheitsprüfung erst direkt vor dem Senden lesen (die Druckvorbereitung kann etwas dauern).
+    body.set('cf-turnstile-response', await turnstileToken());
     const response = await fetch(MAIL_API, {method: 'POST', body, signal: AbortSignal.timeout(60000)});
     const result = await response.json().catch(() => ({}));
     if (!response.ok || !result.bestellnummer) throw Error(result.error || 'Bestellung nicht versendet');
