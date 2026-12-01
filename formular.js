@@ -497,6 +497,16 @@
   'use strict';
   const form = document.getElementById('bestellung');
   const api = window.ShirtboxOrder;
+  // R10f: Druckvorlagengrösse = Bestellgrösse + 2. Fallback, falls eine ältere bestell-logik.js (Cache) geladen wurde.
+  const PRINT_LADDER = ['2XS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL', '9XL', '10XL'];
+  function printSizeOf(model, size) {
+    try {
+      if (api && typeof api.orderedSize === 'function') return api.orderedSize(model, size) || '';
+      if (api && api.ORDER_SIZE && api.ORDER_SIZE[size]) return api.ORDER_SIZE[size];
+    } catch (error) { console.warn('Druckgrösse:', error); }
+    const index = PRINT_LADDER.indexOf(String(size || '').toUpperCase());
+    return index >= 0 && index + 2 < PRINT_LADDER.length ? PRINT_LADDER[index + 2] : '';
+  }
   const list = document.getElementById('design-list');
   const submit = document.getElementById('absenden');
   const status = document.getElementById('formular-status');
@@ -747,7 +757,7 @@
       kunde: {vorname: value('vorname'), nachname: value('nachname'), email: value('email'), telefon: value('telefon-komplett'), strasse: value('strasse'), plz: value('plz'), ort: value('ort'), land: value('land')},
       agb: document.getElementById('agb-zustimmung').checked ? document.getElementById('agb-zustimmung').value : '',
       newsletter: document.getElementById('newsletter-zustimmung')?.checked === true, newsletter_text: document.getElementById('newsletter-text')?.textContent.trim() || '',
-      designs: order.designs.map((item, i) => ({nummer: states[i].designNumber || item.number, modell: metaOf(states[i], i).model || '', rechte: states[i].rights.checked, platzierung: states[i].card.querySelector('textarea.print-original')?.value || '', groessen: item.rows.map(row => ({groesse: row.size, druckgroesse: api.orderedSize(metaOf(states[i], i).model, row.size) || '', anzahl: Number(row.quantity)}))}))
+      designs: order.designs.map((item, i) => ({nummer: states[i].designNumber || item.number, modell: metaOf(states[i], i).model || '', rechte: states[i].rights.checked, platzierung: states[i].card.querySelector('textarea.print-original')?.value || '', groessen: item.rows.map(row => ({groesse: row.size, druckgroesse: printSizeOf(metaOf(states[i], i).model, row.size), anzahl: Number(row.quantity)}))}))
     }));
     let size = 0;
     for (const [i, state] of states.entries()) {
