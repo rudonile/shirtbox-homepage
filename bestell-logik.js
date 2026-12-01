@@ -5,12 +5,14 @@
   const PRICE_CENTS = 8900, DISCOUNTED_PRICE_CENTS = 8010;
   const money = amount => `CHF ${Number(amount).toFixed(2)}`;
   function totalForQuantity(quantity) { return quantity > 0 ? (PRICE_CENTS + (quantity - 1) * DISCOUNTED_PRICE_CENTS) / 100 : 0; }
-  const SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL', '7XL'];
-  const SIZE_LABELS = Object.fromEntries(SIZES.map((size, i) => [size, size]));
-  const ORDER_SIZE = Object.fromEntries(SIZES.slice(0, -2).map((size, i) => [size, SIZES[i + 2]]));
-  const HOODIE_SIZES = ['XS','S','M','L','XL','XXL','3XL','4XL'];
-  const sizesFor = model => model === 'hoodie' ? HOODIE_SIZES : SIZES.slice(0,-2);
-  const orderedSize = (model,size) => model === 'hoodie' ? (HOODIE_SIZES.includes(size) ? size : undefined) : ORDER_SIZE[size];
+  // R10: Grössenleiter nur Erwachsene. Bestellbar 2XS bis 8XL; Druckvorlage immer zwei Grössen grösser (bis 10XL).
+  // Gilt für alle Modelle (T-Shirt, Polo, Zip-Shirt, Hoodie). Bestell- und Druckvorlagengrösse werden getrennt gespeichert.
+  const LADDER = ['2XS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL', '9XL', '10XL'];
+  const SIZES = LADDER.slice(0, 13);
+  const SIZE_LABELS = Object.fromEntries(SIZES.map(size => [size, size]));
+  const ORDER_SIZE = Object.fromEntries(SIZES.map((size, i) => [size, LADDER[i + 2]]));
+  const sizesFor = () => SIZES;
+  const orderedSize = (model, size) => ORDER_SIZE[size];
   function calculate(designs) {
     const errors = [];
     if (!Array.isArray(designs) || designs.length < 1 || designs.length > MAX_DESIGNS) {
@@ -44,7 +46,7 @@
   function email(order) {
     return `ShirtBOX.ch – Ihre Bestellbestätigung\n\nVielen Dank für Ihre ShirtBOX-Bestellung!\n\n${description(order)}\n\nInsgesamt ${order.quantity} Shirts. Erstes Shirt: CHF 89.00; jedes weitere Shirt derselben Bestellung: CHF 80.10 (10 % Rabatt).\nAlle Preise inklusive Mehrwertsteuer und Versand.\nTotalbetrag: ${money(order.total)}\n\nBitte bezahlen Sie diesen Betrag per TWINT an ShirtBOX, 079 915 48 24. Die Lieferzeit beträgt ca. 14 Tage (± einige Tage). Diese E-Mail bestätigt den Bestelleingang, nicht den Zahlungseingang. Bei Fragen erreichen Sie uns unter info@shirtbox.ch.`;
   }
-  const api = {PRICE, PRICE_CENTS, DISCOUNTED_PRICE_CENTS, money, totalForQuantity, MAX_DESIGNS, MAX_PER_DESIGN, MAX_TOTAL, SIZES: SIZES.slice(0, -2), SIZE_LABELS, ORDER_SIZE, sizesFor, orderedSize, calculate, description, email};
+  const api = {PRICE, PRICE_CENTS, DISCOUNTED_PRICE_CENTS, money, totalForQuantity, MAX_DESIGNS, MAX_PER_DESIGN, MAX_TOTAL, SIZES, LADDER, SIZE_LABELS, ORDER_SIZE, sizesFor, orderedSize, calculate, description, email};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.ShirtboxOrder = api;
 })();
