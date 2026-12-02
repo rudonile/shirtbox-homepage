@@ -1,0 +1,117 @@
+SHIRTBOX R10 – AUTOMATISCHE DRUCKVORBEREITUNG, Stand 01.12.2026
+==================================================================
+R10 ist eine Arbeitskopie von R9. Die R9-Sicherung bleibt unverändert.
+
+WAS NEU IST
+-----------
+Nach jeder Bestellung bekommst du ein drittes Mail "Zum Weiterleiten an die Druckerei – <Bestellnummer>".
+Inhalt:
+- Kunden- und Bestelldaten (Name, E-Mail, Telefon, Lieferadresse, Total)
+- je Design: Modell, Bestellgrösse -> Druckvorlagengrösse, Stückzahl, Hinweise (extrapoliert, Test-Schnitt, Ersatzgrafik)
+- Anhänge je Design:
+    <Nr>_Design-01_Vorschau.png               PNG-Designvorschau
+    <Nr>_Design-01_Schnittmuster.pdf          Produktionsdatei: alle Schnittteile in Originalgrösse (cm),
+                                              eine PDF-Seite pro Druckvorlagengrösse, Hintergrund + Motive
+                                              eingesetzt, 3 mm Beschnitt, Schnittlinie als Sonderfarbe "CutContour"
+    <Nr>_Design-01_Schnittmuster-Vorschau.png kleines Bild des Druckbogens zum schnellen Prüfen
+Das Mail geht nur an dich (SHOP_EMAIL, Standard r-n@gmx.ch). Bisher ging "Zum Weiterleiten" zusätzlich an
+jerome.straub@gmx.ch – weil jetzt Kundendaten drinstehen, ist diese Adresse entfernt. Wieder eintragen:
+in shirtbox-email-worker.js bei FORWARD_EXTRA, z. B. const FORWARD_EXTRA = ['jerome.straub@gmx.ch'];
+
+Unverändert: Homepage, Designer, Bestellformular (Aussehen), Kundenbestätigung, normale Bestellmail.
+Die früheren Anhänge Vorderseite/Rückseite als PNG/JPEG/PDF (zerschnittenes Vorschaubild) entfallen.
+
+GRÖSSENREGEL
+------------
+Druckvorlage immer zwei Grössen grösser als die Bestellgrösse, für alle Modelle (auch Hoodie):
+2XS->S, XS->M, S->L, M->XL, L->2XL, XL->3XL, 2XL->4XL, 3XL->5XL, 4XL->6XL, 5XL->7XL, 6XL->8XL, 7XL->9XL, 8XL->10XL.
+Bestellbar sind jetzt 2XS bis 8XL (vorher S–5XL, Hoodie XS–4XL). Nur Erwachsenengrössen.
+Datenbank: bestell_groessen.groesse = Bestellgrösse, bestellgroesse = Druckvorlagengrösse (getrennt gespeichert).
+Grössen ausserhalb der Herstellertabelle (T-Shirt über 8XL, Hoodie über 5XL) werden aus den letzten vier
+Tabellenstufen hochgerechnet und im Mail rot als "EXTRAPOLIERT" markiert.
+
+SCHNITTE
+--------
+T-Shirt  t-shirt.pdf (Hersteller)    Vorderteil, Rückenteil, 2 Ärmel, Halsbündchen
+Polo     POLO.pdf (Hersteller)       Vorderteil, Rückenteil, 2 Ärmel, Kragen Ober-/Unterseite
+Hoodie   hoodies.pdf (Hersteller)    Vorderteil, Rückenteil, Tasche, 2 Kapuzenhälften, 2 Ärmel, 2 Bündchen, Hüftbund
+Zip      TEST-Schnitt (selbst gezeichnet aus T-Shirt: Vorderteil geteilt + 1 cm Zugabe am Reissverschluss,
+         Stehkragen 9 cm) – bis der echte Herstellerschnitt da ist. Im Mail als TEST markiert.
+Polo und Zip-Shirt werden mit der T-Shirt-Tabelle gradiert, der Hoodie mit der Zip-Hoodie-Tabelle.
+Oversize ist nicht dabei.
+
+ANNAHMEN (bitte mit der Druckerei bestätigen; Abschnitt 9 des Master-Prompts fehlte)
+-------------------------------------------------------------------------------------
+- Die Hersteller-PDFs sind in Grösse M gezeichnet (Breite = M + Nahtzugabe passt bei allen drei Schnitten).
+- Nahtzugabe 1 cm ist in den PDFs schon enthalten und bleibt beim Gradieren konstant.
+- Beschnitt 3 mm, Bilder sRGB, Bildauflösung 150 dpi (begrenzt auf 8 Megapixel pro Bild).
+- Druckbogen 100 cm hoch wie die Hersteller-PDFs; die Breite ergibt sich aus den Teilen.
+Alles änderbar oben in schnittmuster-daten.js (Block PARAMETER). Danach Datei hochladen und in
+bestellen.html die Versionsnummer (?v=...) erhöhen.
+
+HINTERGRUND UND MOTIVE (Weg 1)
+------------------------------
+Sobald ein Kunde die Bestellseite öffnet, lässt der Browser unsichtbar im Hintergrund drei flache Grafiken
+erzeugen: Vorderseite, Rückseite und Hintergrundmuster (als Kachel). Ärmelmotive nur, wenn der Kunde Ärmel
+ausdrücklich erwähnt hat. Das Vorschaubild wird nicht zerschnitten.
+Die Kapuze, das Bündchen, der Kragen usw. bekommen das Hintergrundmuster. Die Hoodie-Tasche übernimmt den
+passenden Ausschnitt der Vorderseite, damit das Motiv über die Tasche weiterläuft.
+Kosten: 3 zusätzliche Bildaufrufe (Qualität "high") pro Design, 5 mit Ärmeln.
+Falls der Bildgenerator ausfällt: Grundfarbe und Rumpf-Ausschnitt aus dem Vorschaubild als Notlösung,
+im Mail rot "ERSATZ – vor dem Druck prüfen". Die Bestellung wird nie dadurch blockiert.
+Ehrlicher Hinweis: Der Bildgenerator liefert höchstens 1024 x 1536 Pixel. Auf ein Vorderteil von ca.
+60 x 80 cm sind das rund 80 dpi echte Bildschärfe – die 150 dpi in der PDF sind hochgerechnet.
+
+WAS DU HOCHLADEN MUSST
+----------------------
+1. Homepage (GitHub, Hauptverzeichnis):
+   bestellen.html, bestell-logik.js, formular.js, schnittmuster-daten.js (neu), druckvorbereitung.js (neu)
+2. Worker "shirtbox-email": Code aus _einrichtung/shirtbox-email-worker.js einfügen, Deploy.
+3. Bild-Worker (black-snow-2fdf, der Designer-Generator): Code aus _einrichtung/worker.mjs einfügen, Deploy.
+   Neu darin: mode=print für die flachen Druckgrafiken. Prüfen: /health zeigt version 20261201-r10-druckgrafik.
+   Falls auf black-snow ein anderer Code läuft als worker.mjs: nur die Funktion printGraphic und die Zeile
+   "if(mode==='print')return printGraphic(form,env,origin);" übernehmen.
+Reihenfolge: zuerst die beiden Worker, dann die Homepage. Secrets/Bindings bleiben unverändert.
+
+GEPRÜFT
+-------
+- Schnittteile aus allen drei PDFs ausgelesen, gradiert (2XS–10XL), PDFs mit qpdf geprüft und gerendert.
+- Bestellseite im Browser durchgespielt (simulierter Bildgenerator und Mail-Worker): Hintergrund-Erzeugung
+  startet beim Laden, beim Absenden keine doppelten Aufrufe, Weiterleitung zur Danke-Seite wie bisher.
+- E-Mail-Worker mit simuliertem Mailanbieter: Bestellmail, Kundenmail und Hersteller-Mail mit Anhängen.
+- Notlösung bei ausgefallenem Bildgenerator.
+NICHT geprüft: echter Bildgenerator mit mode=print, echter Mailversand, Annahme der PDF durch die Druckerei.
+Bitte nach dem Hochladen eine Testbestellung machen.
+
+KORREKTUR R10b (01.12.2026, 08:55)
+----------------------------------
+Fehler: "Die Druckdateien sind zusammen zu gross fuer den Mailversand (38 MB)" – die Bestellung wurde abgebrochen.
+Ursache: Die neuen Schnittmuster-Dateien wurden zur 38-MB-Grenze der Bestellung gezählt.
+Behoben:
+- Die Schnittmuster-Dateien können eine Bestellung nie mehr blockieren. Passt ein Schnittmuster nicht mehr
+  in die Mailgrenze, wird es weggelassen und im Hersteller-Mail rot gemeldet.
+- Dateien deutlich kleiner: Designvorschau wird nicht mehr doppelt hochgeladen (der Worker nimmt die
+  Druckdatei der Bestellung), Bilder im PDF höchstens doppelt so gross wie die KI-Grafik,
+  Bogen-Vorschau als JPG. Getestet: 6 Hoodie-Designs mit Ärmeln = 22 MB statt über 38 MB.
+Neu hochladen: shirtbox-email-worker.js (Cloudflare) sowie bestellen.html, formular.js,
+druckvorbereitung.js, schnittmuster-daten.js (GitHub). Der Bild-Worker bleibt wie er ist.
+
+KORREKTUR R10d (01.12.2026, ca. 10:00) – SCHNITTMUSTER 1:1 AUS DEM SHIRT-BILD
+-----------------------------------------------------------------------------
+Problem: Die KI hat Vorder-/Rückseite und Muster neu gezeichnet – andere Farben, andere Positionen
+(z. B. Drachenkopf im Halsausschnitt).
+Neu: Keine KI mehr. Jedes Schnittteil wird Pixel für Pixel aus dem Shirt-Bild des Kunden berechnet:
+- Vorderteil aus der Vorderansicht, Rückenteil aus der Rückansicht; Halsansatz, Schultern, Seiten und
+  Saum werden auf das Schnittteil gelegt, die Höhe läuft gleichmässig – Proportionen wie im Bild.
+- Ärmel: vordere Hälfte aus der Vorderansicht, hintere aus der Rückansicht (weicher Übergang oben),
+  Ärmelkugel = Armlochnaht im Bild.
+- Kragen/Halsbündchen aus dem Kragen der Rückansicht, Kapuze aus der Rückansicht, Bündchen und Hüftbund
+  aus den Bündchen im Bild, Hoodie-Tasche läuft mit dem Vorderteil weiter.
+- Farben unverändert (nur JPEG 92 % im PDF). Grauer Hintergrund am Rand wird mit Stofffarbe aufgefüllt.
+- Messpunkte je Vorlage in schnittmuster-daten.js (VORLAGEN) – bei neuen Vorlagen dort anpassen.
+Grenzen: Das Shirt-Bild hat nur ca. 8 Pixel pro cm Stoff. Gedruckt wird mit ca. 60 dpi (hochgerechnet),
+Feinheiten werden also weicher als im Bild am Bildschirm. Knöpfe/Leiste des Polos sind im Bild und werden
+mitgedruckt (liegen später unter der Knopfleiste). Ärmel sind im Bild perspektivisch verkürzt und werden
+auf die volle Ärmelbreite gestreckt.
+Hochladen (GitHub): druckvorbereitung.js, schnittmuster-daten.js, bestellen.html. Worker unverändert.
+R10e: Designvorschau im Hersteller-Mail auf weissem Hintergrund, Rand weich freigestellt (keine graue Kante).

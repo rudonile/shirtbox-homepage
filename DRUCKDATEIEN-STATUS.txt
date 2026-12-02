@@ -38,3 +38,26 @@ Update 23.11.2026 – Mail "Zum Weiterleiten": Shirt-Bild wird auseinandergeschn
 - Aufloesung: Der Bildgenerator liefert 1536 x 1024 px (quality "medium") fuer beide Shirts,
   also ca. 650 x 990 px pro Seite = ca. 50 dpi auf 50 cm. Mehr Schaerfe nur ueber den Generator.
 Dateien: weisser-hintergrund.js (neu), formular.js, bestellen.html, _einrichtung/shirtbox-email-worker.js
+
+Update 01.12.2026 – R10g: flache Schnittmuster
+- Muster-Designs (z. B. Sternmuster mit goldenen Sternen): Schnittteile werden flach neu aufgebaut.
+  Stoffmuster aus dem Shirt-Bild ohne Falten/Schatten (Rapport erkannt, nahtlos), Motive einzeln
+  ausgeschnitten und unverzerrt an die gleiche Stelle gesetzt, ganz auf dem Teil (innerhalb Nahtzugabe).
+  Motiv über der Kapuzen-Mittelnaht wird auf beide Kapuzenhälften verteilt.
+- Bilder über das ganze Shirt (Szenen/Illustrationen, kein Rapport): weiterhin bisheriger Weg.
+- Fehler behoben: Beschnitt lag bei allen Teilen 3 mm INNERHALB statt ausserhalb der Schnittlinie.
+- formular.js: Bestellung bricht nicht mehr ab, wenn eine alte bestell-logik.js im Cache ist.
+- R10h: Motive symmetrisch ausgerichtet (Einzelmotive genau auf der Mittellinie, Paare links/rechts
+  gespiegelt auf gleicher Höhe, Kapuzenmotiv genau auf der Mittelnaht). Stoffmuster an der Mittellinie
+  ausgerichtet (ein Mustermotiv liegt auf der Mitte jedes Teils).
+- R10i: Alle Modelle getestet (T-Shirt, Polo, Zip-Shirt, Hoodie; Muster+Motive und einfarbig+Logo).
+  Verlauf-Hintergrund (Polo-Vorlage) wird jetzt sicher als Hintergrund erkannt (vorher als Stoff).
+  Kordeln/Innenkragen/Reissverschluss im Halsbereich werden nicht als Motiv übernommen.
+  Zip-Shirt: Motiv über dem Reissverschluss wird auf beide Vorderteile verteilt (Mitte auf der Nählinie).
+  Linke/rechte Gegenstücke (Ärmel, Kapuze, Vorderteile, Bündchen) exakt gespiegelt.
+
+Update 01.12.2026 – R11: Design in Ebenen (siehe R11-EBENEN.txt)
+- Die KI malt kein Shirt-Foto mehr, sondern liefert einen Bauplan (Stofffarbe, Muster, Motive mit Position in cm).
+- Vorschau und Schnittmuster entstehen aus denselben Ebenen und denselben Schnittteilen -> Vorschau = Druck.
+- Schnittmuster-PDF: Flächen/Formen als Vektor, Motivbilder in Originalauflösung mit Transparenz.
+- Alter Weg (Foto herausrechnen) nur noch für Designs ohne Ebenen (Eigenes Bild, Designs vor R11), im Mail markiert.

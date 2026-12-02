@@ -1,0 +1,72 @@
+SHIRTBOX R11 – DESIGN IN EBENEN (Vorschau = Druck), Stand 01.12.2026
+=====================================================================
+R11 baut auf R10i auf. Ersetzt die Schnittmuster-Erzeugung aus dem Shirt-Foto.
+
+WARUM
+-----
+Bis R10i malte die KI das ganze Shirt als EIN Foto (mit Falten, Licht, Kordeln, Knöpfen, Reissverschluss).
+Daraus wurden die Schnittteile nachträglich "herausgerechnet" -> Falten im Druck, Kordeln/Tasche/Knöpfe
+mitgedruckt, Ärmelmotive verschmiert, Sterne fehlten oder sassen falsch, nur ca. 60 dpi.
+Ausserdem haben die Foto-Vorlagen andere Proportionen als die echten Schnitte (27–70 % zu schmal),
+d. h. selbst ein perfektes Herausrechnen hätte Motive verzerrt.
+
+WIE ES JETZT FUNKTIONIERT
+-------------------------
+1. Kunde beschreibt sein Shirt wie bisher (Designer designhilfe.html).
+2. Die KI erstellt kein Bild mehr vom Shirt, sondern einen BAUPLAN (Worker /plan):
+   Stofffarbe, Kragen-/Bündchenfarbe, optional Allover-Muster und alle Motive mit Position und Grösse
+   in Zentimetern auf dem Schnittteil (Grösse M).
+3. Motive:
+   - Sterne, Herzen, Kreise, Rauten, Streifen usw. = echte Vektorformen (gestochen scharf, kein KI-Bild)
+   - Schriftzüge = einmal hochaufgelöst gesetzt
+   - Illustrationen (Drache, Flammen, Speed-Linien ...) = einzeln von der Bild-KI, transparenter Hintergrund
+   - Kundenfoto = unverändert als Motiv
+4. Die Shirt-Vorschau für den Kunden wird aus den ECHTEN Schnittteilen zusammengesetzt (flach gelegtes
+   Shirt: Vorderteil, Ärmel, Kragen, Bündchen, Kapuze). Grösse und Lage jedes Motivs im Verhältnis zum
+   Shirt stimmen exakt mit dem Schnittmuster überein.
+5. Beim Bestellen entsteht das Schnittmuster-PDF aus denselben Ebenen: Flächen und Formen als Vektor,
+   Bilder in Originalauflösung mit Transparenz, Schnittlinie CutContour, 3 mm Beschnitt, Grössenregel +2.
+6. Änderungswünsche ändern nur den Bauplan; unveränderte Motive behalten ihr Bild (keine neuen KI-Kosten).
+
+DATEIEN
+-------
+NEU      ebenen.js                 Ebenen-Modell, Formen, Vorschau aus Schnittteilen, Motiv-Freistellung
+GEÄNDERT druckvorbereitung.js      neuer Weg "erstelleAusEbenen" (Vektor-PDF); alter Weg nur noch für Designs ohne Ebenen
+GEÄNDERT gestalter-r9.js           Designer: Bauplan + Motive statt Shirt-Foto, Ebenen werden gespeichert
+GEÄNDERT designhilfe.html          lädt schnittmuster-daten.js, druckvorbereitung.js, ebenen.js
+GEÄNDERT bestellen.html            lädt ebenen.js, neue Versionsnummern
+GEÄNDERT formular.js               gibt die Ebenen an die Druckvorbereitung weiter
+GEÄNDERT worker.mjs (_einrichtung) Bild-Worker: /plan (Bauplan) und mode=motiv (freigestelltes Motiv); alte Wege bleiben
+GEÄNDERT shirtbox-email-worker.js  nur Textzeile im Hersteller-Mail ("Vektor" statt dpi) – optional
+
+HOCHLADEN (Reihenfolge)
+-----------------------
+1. Cloudflare Worker black-snow-2fdf (Bild-Generator): Code aus _einrichtung/worker.mjs einfügen, Deploy.
+   Prüfen: https://black-snow-2fdf.r-n.workers.dev/health zeigt "version":"20261201-r11-ebenen".
+   Textmodell für den Bauplan: der Worker versucht gpt-5-mini, dann gpt-4.1-mini, dann gpt-4o-mini.
+   Anderes Modell: Variable PLAN_MODEL im Worker setzen (z. B. gpt-4.1-mini). Secret OPENAI_API_KEY bleibt.
+2. GitHub (Hauptverzeichnis): ebenen.js, druckvorbereitung.js, gestalter-r9.js, designhilfe.html,
+   bestellen.html, formular.js
+3. Optional Worker shirtbox-email: _einrichtung/shirtbox-email-worker.js (nur Text im Hersteller-Mail).
+
+GETESTET
+--------
+- Alle vier Modelle (T-Shirt, Polo, Zip, Hoodie) mit den vier Stern-Designs vom 01.12.2026 als Bauplan:
+  Vorschau und Schnittmuster-PDF (qpdf geprüft, gerendert) – Motive gleiche Stelle, gleiche Grösse.
+- Designer im Browser durchgespielt (simulierter Worker): Neu, Änderung (Bilder wiederverwendet),
+  Übernahme in die Bestellung, Schnittmuster auf der Bestellseite.
+- Worker /plan und mode=motiv mit simuliertem OpenAI (Modell-Rückfall, Magenta-Rückfall ohne Transparenz).
+NICHT GETESTET: echte OpenAI-Aufrufe (Bauplan-Qualität, Bildmodell mit transparentem Hintergrund),
+echter Mailversand. Bitte nach dem Hochladen 2–3 Testdesigns erstellen und eine Testbestellung machen.
+
+GRENZEN / HINWEISE
+------------------
+- Die Vorschau zeigt jetzt das flach gelegte Shirt aus den Schnittteilen (grafisch, nicht mehr Foto-Look).
+  Das ist gewollt: nur so stimmen Grössen und Positionen 1:1 mit dem Druck.
+- KI-Bilder haben max. 1536 px. Grosse Illustrationen (z. B. 40 cm breit) haben damit ca. 40–90 dpi;
+  das Hersteller-Mail meldet das je Motiv ("hat nur ca. xx dpi"). Formen, Farben, Muster sind Vektor.
+- Ärmel: x<0 = vordere Ärmelhälfte. Bei Ärmelmotiven genau auf der Oberarm-Linie sieht man in der
+  Vorschau vorne/hinten je eine Hälfte – so wie am echten Shirt.
+- Die Seite "Eigenes Bild" (eigenes-bild.html) und Designs, die vor R11 erstellt wurden, haben keine Ebenen.
+  Sie laufen noch über den alten Weg; das Hersteller-Mail markiert sie mit "Design OHNE Ebenen – prüfen".
+- Annahmen aus R10 (Grundgrösse M, 1 cm Naht, 3 mm Beschnitt, Zip-Shirt TEST-Schnitt) gelten weiter.
