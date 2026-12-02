@@ -467,7 +467,7 @@ function buildForwardMails(order, number, shop, production, prints, printNames) 
       ...d.rows.map(r => `Bestellgrösse ${r.size} → Druckvorlage ${r.ordered}: ${r.count} Stück${ex.get(r.size === 'XXL' ? '2XL' : r.size) ? ' (Masse EXTRAPOLIERT – bitte prüfen)' : ''}`),
       info.schnitt ? `Schnitt: ${info.schnitt}` : '',
       info.grafik ? `Grafik: ${info.grafik}` : '',
-      info.parameter ? `Parameter: Grundschnitt ${info.parameter.grundgroesse} (Annahme), Nahtzugabe ${info.parameter.nahtzugabe} cm inkl., Beschnitt ${info.parameter.beschnitt * 10} mm, ${info.parameter.farbprofil}, Bild ca. ${Object.values(info.dpi || {}).join('/')} dpi, Schnittlinie = Sonderfarbe CutContour` : '',
+      info.parameter ? `Parameter: Grundschnitt ${info.parameter.grundgroesse} (Annahme), Nahtzugabe ${info.parameter.nahtzugabe} cm inkl., Beschnitt ${info.parameter.beschnitt * 10} mm, ${info.parameter.farbprofil}, ${info.dpi?.bild === 'Vektor' ? 'Flächen/Formen als Vektor, Motivbilder in Originalauflösung' : `Bild ca. ${Object.values(info.dpi || {}).join('/')} dpi`}, Schnittlinie = Sonderfarbe CutContour` : '',
       ...(info.boegen || []).map(b => `Bogen ${b.groesse}: ${b.breite} x ${b.hoehe} cm (A ${b.masse?.A} / B ${b.masse?.B} / C ${b.masse?.C}${b.masse?.D ? ` / D ${b.masse.D}` : ''} cm)`),
       ...(info.hinweise || []).length ? [`Hinweise: ${info.hinweise.join('; ')}`] : [],
       info.fehler ? `⚠ Druckvorbereitung fehlgeschlagen: ${info.fehler}` : '',
