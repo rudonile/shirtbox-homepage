@@ -62,8 +62,7 @@
       const cx = (R[0] + R[2]) / 2, top = R[1];
       const tf = ([x, y]) => [cx + (x - cx) * sx, top + (y - top) * sy];
       const pts = t.pts.map(tf), ab = t.artBox ? [...tf([t.artBox[0], t.artBox[1]]), ...tf([t.artBox[2], t.artBox[3]])] : null;
-      // R11: Rahmen für die Ebenen (Mitte, Oberkante, Skalierung gegenüber der Grundgrösse).
-      return {id: t.id, name: t.name, art: t.art, hidden: !!t.hidden, artShift: t.artShift || 0, pts, artBox: ab, rahmen: {cx, top, sx, sy}};
+      return {id: t.id, name: t.name, art: t.art, hidden: !!t.hidden, artShift: t.artShift || 0, pts, artBox: ab};
     });
     return {modell, groesse, teile, extrapoliert, masse};
   }
@@ -818,175 +817,11 @@
     return toBlob(c, 'image/png');
   }
 
-  // ---------------------------------------------------------------- R11: Schnittmuster aus den EBENEN (Vektor-PDF)
-  // Das Design kommt als Ebenen aus dem Designer (ebenen.js): Stofffarbe, Muster und Formen werden als echte
-  // Vektorflächen ins PDF geschrieben (beliebig scharf), Schriftzüge/KI-Motive/Fotos als Bild mit Transparenz
-  // in ihrer vollen Auflösung. Dieselben Daten haben die Kundenvorschau erzeugt – Vorschau = Druck.
-  async function bildDaten(blob) {
-    const bmp = await createImageBitmap(blob), MAXS = 3000, sc = Math.min(1, MAXS / Math.max(bmp.width, bmp.height));
-    const w = Math.max(1, Math.round(bmp.width * sc)), h = Math.max(1, Math.round(bmp.height * sc)), c = canvas(w, h), x = c.getContext('2d', {willReadFrequently: true});
-    x.drawImage(bmp, 0, 0, w, h); bmp.close();
-    const d = x.getImageData(0, 0, w, h).data, rgbA = new Uint8Array(w * h * 3), al = new Uint8Array(w * h); let teil = false;
-    for (let p = 0, q = 0; p < w * h; p++, q += 3) { const a = d[p * 4 + 3]; al[p] = a; if (a < 255) teil = true;
-      // Vorne liegende Farbe ohne Vormultiplikation (Canvas liefert bereits unmultipliziert).
-      rgbA[q] = d[p * 4]; rgbA[q + 1] = d[p * 4 + 1]; rgbA[q + 2] = d[p * 4 + 2]; }
-    const z1 = await deflate(rgbA), z2 = teil ? await deflate(al) : null;
-    return {w, h, rgb: z1 || rgbA, rgbZ: !!z1, alpha: teil ? (z2 || al) : null, alphaZ: !!z2};
-  }
-
-  async function pdfEbenen(seiten, bilder, info) {
-    const parts = [], offsets = []; let len = 0;
-    const push = b => { const u = typeof b === 'string' ? Uint8Array.from(b, c => c.charCodeAt(0) & 255) : b; parts.push(u); len += u.length; };
-    let anzahl = 0; const obj = () => ++anzahl;
-    const CAT = obj(), PAGES = obj(), FONT = obj(), INFO = obj();
-    const body = {}, streams = {}, imgIds = {};
-    for (const [k, b] of Object.entries(bilder)) {
-      const id = obj(); imgIds[k] = id; let smask = '';
-      if (b.alpha) { const sid = obj(); body[sid] = `<< /Type /XObject /Subtype /Image /Width ${b.w} /Height ${b.h} /ColorSpace /DeviceGray /BitsPerComponent 8${b.alphaZ ? ' /Filter /FlateDecode' : ''} /Length ${b.alpha.length} >>`; streams[sid] = b.alpha; smask = ` /SMask ${sid} 0 R`; }
-      body[id] = `<< /Type /XObject /Subtype /Image /Width ${b.w} /Height ${b.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate true${smask}${b.rgbZ ? ' /Filter /FlateDecode' : ''} /Length ${b.rgb.length} >>`; streams[id] = b.rgb;
-    }
-    const alphas = [...new Set(seiten.flatMap(s => s.alphas))];
-    const gs = alphas.map((a, i) => `/GS${i} << /Type /ExtGState /ca ${f2(a)} /CA ${f2(a)} >>`).join(' ');
-    const xobj = Object.entries(imgIds).map(([k, id]) => `/Im${k} ${id} 0 R`).join(' ');
-    const res = `<< /Font << /F1 ${FONT} 0 R >> /XObject << ${xobj} >> /ExtGState << ${gs} >> /ColorSpace << /CS0 [/Separation /CutContour /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0 0] /N 1 >>] >> >>`;
-    const pageIds = seiten.map(() => [obj(), obj()]);
-    body[CAT] = `<< /Type /Catalog /Pages ${PAGES} 0 R >>`;
-    body[PAGES] = `<< /Type /Pages /Kids [${pageIds.map(p => p[0] + ' 0 R').join(' ')}] /Count ${seiten.length} >>`;
-    body[FONT] = `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`;
-    body[INFO] = `<< /Title (${latin(info.titel)}) /Subject (${latin(info.thema)}) /Creator (ShirtBOX R11 Druckvorbereitung - Ebenen) /Producer (ShirtBOX) >>`;
-    for (const [i, s] of seiten.entries()) {
-      const [pid, cid] = pageIds[i], W = s.lage.breite * PT, H = s.lage.hoehe * PT;
-      const raw = Uint8Array.from(s.inhalt(H, a => `/GS${alphas.indexOf(a)}`), c => c.charCodeAt(0) & 255), z = await deflate(raw);
-      body[pid] = `<< /Type /Page /Parent ${PAGES} 0 R /MediaBox [0 0 ${f2(W)} ${f2(H)}] /TrimBox [0 0 ${f2(W)} ${f2(H)}] /Resources ${res} /Contents ${cid} 0 R >>`;
-      body[cid] = `<< /Length ${(z || raw).length}${z ? ' /Filter /FlateDecode' : ''} >>`; streams[cid] = z || raw;
-    }
-    push('%PDF-1.6\n%\xe2\xe3\xcf\xd3\n');
-    for (let id = 1; id <= anzahl; id++) {
-      offsets[id] = len; push(`${id} 0 obj\n${body[id]}\n`);
-      if (streams[id]) { push('stream\n'); push(streams[id]); push('\nendstream\n'); }
-      push('endobj\n');
-    }
-    const xref = len;
-    push(`xref\n0 ${anzahl + 1}\n0000000000 65535 f \n${offsets.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}`);
-    push(`trailer\n<< /Size ${anzahl + 1} /Root ${CAT} 0 R /Info ${INFO} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
-    return new Blob(parts, {type: 'application/pdf'});
-  }
-
-  // Seiteninhalt: je Teil Zeichenliste (Teil-Koordinaten) + Versatz (dx, dy) auf dem Bogen.
-  function seitenInhaltEbenen(lage, kopf, keyVon) {
-    const alphas = new Set([1]);
-    for (const t of lage.teile) for (const p of t.liste) if (p.alpha != null && p.alpha < 1) alphas.add(+f2(p.alpha));
-    return {alphas: [...alphas], inhalt: (H, gsVon) => {
-      const out = [];
-      for (const t of lage.teile) {
-        const dx = t.versatz[0], dy = t.versatz[1], X = x => f2((x + dx) * PT), Y = y => f2(H - (y + dy) * PT);
-        const path = pts => pts.map((p, i) => `${X(p[0])} ${Y(p[1])} ${i ? 'l' : 'm'}`).join('\n') + '\nh';
-        const col = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); return c.map(v => f2(v)).join(' ') + ' rg'; };
-        const b = t.innenBox;
-        out.push('q', path(t.bleedLokal), 'W n');
-        for (const p of t.liste) {
-          const a = p.alpha != null && p.alpha < 1 ? gsVon(+f2(p.alpha)) + ' gs' : gsVon(1) + ' gs';
-          if (p.t === 'flaeche') out.push(`${a} ${col(p.farbe)} ${X(b[0] - 1)} ${Y(b[3] + 1)} ${f2((b[2] - b[0] + 2) * PT)} ${f2((b[3] - b[1] + 2) * PT)} re f`);
-          else if (p.t === 'form') { if (!p.polys.length) continue; out.push(`${a} ${col(p.farbe)}`, p.polys.map(path).join('\n'), 'f*'); }
-          else if (p.t === 'bild') {
-            const key = keyVon(p.key); if (!key) continue;
-            const th = -(p.rot || 0) * Math.PI / 180, w = p.w * PT, h = p.h * PT;
-            const A = w * Math.cos(th), B2 = w * Math.sin(th), C = -h * Math.sin(th), D2 = h * Math.cos(th);
-            const ex = (p.cx + dx) * PT - (A + C) / 2, ey = H - (p.cy + dy) * PT - (B2 + D2) / 2;
-            out.push(`q ${gsVon(1)} gs ${[A, B2, C, D2, ex, ey].map(f2).join(' ')} cm /Im${key} Do Q`);
-          }
-        }
-        out.push('Q');
-        out.push(`q /CS0 CS 1 SCN ${f2(P.schnittlinie)} w 1 j`, t.pts.map((p, i) => `${f2(p[0] * PT)} ${f2(H - p[1] * PT)} ${i ? 'l' : 'm'}`).join('\n') + '\nh', 'S Q');
-        out.push(`BT /F1 30 Tf 0 g ${f2(t.label[0] * PT)} ${f2(H - t.label[1] * PT)} Td (${latin(kopf.kurz + ' · ' + t.name + ' · ' + kopf.groesse)}) Tj ET`);
-      }
-      out.push(`BT /F1 34 Tf 0 g ${f2(P.rand * PT)} ${f2(H - 1.6 * PT)} Td (${latin(kopf.lang)}) Tj ET`);
-      return out.join('\n');
-    }};
-  }
-
-  async function bogenVorschauEbenen(lage, kopf, bmp) {
-    const E = window.ShirtboxEbenen, s = Math.min(6, 2400 / lage.breite), c = canvas(lage.breite * s, lage.hoehe * s), x = c.getContext('2d');
-    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
-    for (const t of lage.teile) {
-      // Teil in eigenen Koordinaten zeichnen, dann an seine Stelle auf dem Bogen.
-      const b = t.innenBox, D = s, tc = canvas((b[2] - b[0]) * D, (b[3] - b[1]) * D);
-      E.zeichne(tc.getContext('2d'), t.liste, bmp, b, D, t.bleedLokal);
-      x.drawImage(tc, (b[0] + t.versatz[0]) * s, (b[1] + t.versatz[1]) * s);
-      x.save(); x.scale(s, s); x.beginPath(); t.pts.forEach((p, i) => i ? x.lineTo(...p) : x.moveTo(...p)); x.closePath(); x.lineWidth = 0.15; x.strokeStyle = '#e6007e'; x.stroke();
-      x.fillStyle = '#000'; x.font = '1.1px Arial'; x.fillText(`${t.name} · ${kopf.groesse}`, t.label[0], t.label[1]); x.restore();
-    }
-    x.save(); x.scale(s, s); x.fillStyle = '#000'; x.font = '1.4px Arial'; x.fillText(kopf.lang, P.rand, 2); x.restore();
-    return toBlob(c, 'image/jpeg', 0.85);
-  }
-
-  async function erstelleAusEbenen(design, modell, nr, base) {
-    const E = window.ShirtboxEbenen; if (!E) throw Error('ebenen.js fehlt auf der Bestellseite');
-    const eb = design.ebenen, m = S.MODELLE[modell];
-    // Designvorschau auf Weiss direkt aus den Ebenen (identisch mit der Kundenvorschau, nur ohne grauen Hintergrund).
-    const files = [new File([await E.vorschau(eb, {weiss: true})], `${base}_Vorschau.png`, {type: 'image/png'})];
-    const groessen = [...new Set(design.rows.map(r => S.druckgroesse(r.size)).filter(Boolean))].sort((a, b) => S.LEITER.indexOf(a) - S.LEITER.indexOf(b));
-    if (!groessen.length) throw Error(`Design ${nr}: keine gültige Grösse`);
-    const zeilen = design.rows.map(r => ({kunde: S.norm(r.size), druck: S.druckgroesse(r.size), anzahl: Number(r.count ?? r.quantity)}));
-    // Bilder einmal aufbereiten (in allen Grössen dieselben Bildobjekte im PDF).
-    const keys = Object.keys(eb.bilder || {}), bilder = {}, kurz = {}, bmp = await E.bilderVon(eb);
-    for (const [i, k] of keys.entries()) { bilder['B' + i] = await bildDaten(eb.bilder[k]); kurz[k] = 'B' + i; }
-    const seiten = []; let erste = null;
-    for (const g of groessen) {
-      const grad = gradiere(modell, g), alle = grad.teile, sichtbar = [];
-      for (const t of alle.filter(t => !t.hidden)) {
-        t.bleed = versatz(t.pts, P.beschnitt); t.bildBox = bbox(t.bleed);
-        t.lokal = {pts: t.pts, bleed: t.bleed, box: t.bildBox};
-        t.liste = E.zeichenliste(eb, t, alle, t.bildBox);
-        sichtbar.push(t);
-      }
-      const lage = lege(sichtbar);
-      for (const t of lage.teile) { t.versatz = [t.pts[0][0] - t.lokal.pts[0][0], t.pts[0][1] - t.lokal.pts[0][1]]; t.bleedLokal = t.lokal.bleed; t.innenBox = t.lokal.box; }
-      const kunden = zeilen.filter(z => z.druck === g).map(z => `${z.kunde} x${z.anzahl}`).join(', ');
-      const kopf = {groesse: g, kurz: `D${nr}`, lang: `ShirtBOX Design ${nr} · ${m.label} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · Vektor · Schnittlinie = CutContour`};
-      const si = seitenInhaltEbenen(lage, kopf, k => kurz[k]);
-      seiten.push({lage, kopf, grad, inhalt: si.inhalt, alphas: si.alphas});
-      if (!erste) erste = await bogenVorschauEbenen(lage, kopf, bmp);
-    }
-    const pdfBlob = await pdfEbenen(seiten, bilder, {titel: `${base} ${m.label}`, thema: `Ebenen: Stofffarbe, Muster und Motive als Vektor/Bild - identisch mit der Kundenvorschau. Grundschnitt ${P.grundgroesse} (Annahme).`});
-    files.push(new File([pdfBlob], `${base}_Schnittmuster.pdf`, {type: 'application/pdf'}));
-    files.push(new File([erste], `${base}_Schnittmuster-Vorschau.jpg`, {type: 'image/jpeg'}));
-    const kiBilder = eb.motive.filter(mo => mo.art === 'bild' || mo.art === 'flaeche' || mo.art === 'foto');
-    const hinweise = [];
-    for (const sx of seiten) if (sx.lage.hoehe > P.blatthoehe) hinweise.push(`Bogen ${sx.kopf.groesse} ist ${sx.lage.hoehe} cm hoch (grösstes Teil passt nicht in ${P.blatthoehe} cm) – Rollenbreite der Druckerei prüfen`);
-    for (const mo of kiBilder) { const b = bilder[kurz[mo.bild]]; if (b) { const dpi = Math.round(b.w / (mo.b * 1.12 / 2.54)); if (dpi < 100) hinweise.push(`Motiv ${mo.id} (${mo.art === 'foto' ? 'Kundenfoto' : 'KI-Bild'}) hat nur ca. ${dpi} dpi auf ${Math.round(mo.b)} cm Breite`); } }
-    return {files, info: {
-      modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: 'Ebenen (R11): Stofffarbe, Muster und Formen als Vektor, Schrift/KI-Motive/Fotos als Bild – identisch mit der Kundenvorschau', hinweise,
-      dpi: {bild: 'Vektor'},
-      groessen: zeilen.map(z => ({...z, extrapoliert: gradiere(modell, z.druck).extrapoliert})),
-      boegen: seiten.map(s => ({groesse: s.kopf.groesse, breite: s.lage.breite, hoehe: s.lage.hoehe, masse: s.grad.masse, extrapoliert: s.grad.extrapoliert})),
-      parameter: {...P}
-    }};
-  }
-
   // ---------------------------------------------------------------- Öffentliche Funktion
   // design: {blob, model, number, rows:[{size, count|quantity}]}  ->  {files:[File], info}
   async function erstelle(design) {
     const modell = design.model in S.MODELLE ? design.model : null;
     const nr = String(design.number || 1).padStart(2, '0'), base = `ShirtBOX_Design-${nr}`;
-    // R11: Design mit Ebenen -> Schnittmuster exakt aus den Ebenen (kein Foto, keine Bildanalyse).
-    if (design.ebenen?.v === 1 && design.ebenen.modell in S.MODELLE) return erstelleAusEbenen(design, design.ebenen.modell, nr, base);
-    // R12: Design OHNE Ebenen -> zuerst aus dem Shirt-Bild als Ebenen nachbauen (KI liest den Bauplan ab).
-    // Nur wenn das scheitert, der alte Weg über das Foto (im Mail deutlich markiert).
-    let rekonFehler = '';
-    if (modell && design.blob && window.ShirtboxEbenen?.rekonstruiere) {
-      const ctrl = new AbortController(), uhr = setTimeout(() => ctrl.abort(), 240000);
-      try {
-        const eb = await window.ShirtboxEbenen.rekonstruiere({blob: design.blob, modell, originale: design.originals || [], signal: ctrl.signal});
-        const r = await erstelleAusEbenen({...design, ebenen: eb}, modell, nr, base);
-        r.files.push(new File([await weissePng(design.blob)], `${base}_Kundenbild-Original.png`, {type: 'image/png'}));
-        r.info.grafik = 'Ebenen, aus dem Kundenbild nachgebaut (R12): Stofffarbe, Muster und Formen als Vektor, Illustrationen flach nachgezeichnet, Kundenbilder im Original';
-        r.info.hinweise = ['Design OHNE gespeicherte Ebenen: per KI aus dem Kundenbild nachgebaut – Vorschau.png mit Kundenbild-Original.png vergleichen, bevor gedruckt wird', ...(r.info.hinweise || [])];
-        r.info.rekonstruiert = true;
-        return r;
-      } catch (e) { console.warn('Rekonstruktion nicht möglich, alter Weg:', e); rekonFehler = String(e?.message || e).slice(0, 160); }
-      finally { clearTimeout(uhr); }
-    }
     const files = [new File([await weissePng(design.blob)], `${base}_Vorschau.png`, {type: 'image/png'})];
     if (!modell) return {files, info: {modell: design.model, fehler: 'Für dieses Modell gibt es keinen Schnitt.'}};
     const groessen = [...new Set(design.rows.map(r => S.druckgroesse(r.size)).filter(Boolean))].sort((a, b) => S.LEITER.indexOf(a) - S.LEITER.indexOf(b));
@@ -1022,7 +857,7 @@
     files.push(new File([pdfBlob], `${base}_Schnittmuster.pdf`, {type: 'application/pdf'}));
     files.push(new File([erste], `${base}_Schnittmuster-Vorschau.jpg`, {type: 'image/jpeg'}));
     return {files, info: {
-      modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: an ? 'flach: Stoffmuster aus dem Shirt-Bild (ohne Falten/Schatten) + Motive unverzerrt an gleicher Stelle' : '1:1 aus dem Shirt-Bild (Foto-Abbildung)', hinweise: ['Design OHNE Ebenen (Seite „Eigenes Bild“ oder vor R11 erstellt): Schnittmuster aus dem Vorschaubild abgeleitet – vor dem Druck genau prüfen' + (rekonFehler ? ` (Nachbau als Ebenen fehlgeschlagen: ${rekonFehler})` : '')],
+      modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: an ? 'flach: Stoffmuster aus dem Shirt-Bild (ohne Falten/Schatten) + Motive unverzerrt an gleicher Stelle' : '1:1 aus dem Shirt-Bild (Foto-Abbildung)', hinweise: [],
       dpi: {bild: Math.round(P.pxProCm * 2.54)},
       groessen: zeilen.map(z => ({...z, extrapoliert: gradiere(modell, z.druck).extrapoliert})),
       boegen: seiten.map(s => ({groesse: s.kopf.groesse, breite: s.lage.breite, hoehe: s.lage.hoehe, masse: s.grad.masse, extrapoliert: s.grad.extrapoliert})),
@@ -1033,9 +868,9 @@
   // Designs aus der Übernahme lesen (Modell und Beschreibung stehen dort).
   async function designs() {
     const saved = await window.ShirtboxDesignTransfer?.load?.().catch(() => null);
-    return (saved?.blobs || []).map((item, i) => ({blob: item.blob || item, model: item.model || (/Modell: Hoodie/.test(item.prompt || '') ? 'hoodie' : /Modell: T-Shirt/.test(item.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(item.prompt || '') ? 'zip' : /Modell: Oversize/.test(item.prompt || '') ? 'oversize' : 'polo'), prompt: item.prompt || '', placement: item.placement || '', originals: item.originals || [], number: item.number || i + 1, ebenen: item.ebenen || null}));
+    return (saved?.blobs || []).map((item, i) => ({blob: item.blob || item, model: item.model || (/Modell: Hoodie/.test(item.prompt || '') ? 'hoodie' : /Modell: T-Shirt/.test(item.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(item.prompt || '') ? 'zip' : /Modell: Oversize/.test(item.prompt || '') ? 'oversize' : 'polo'), prompt: item.prompt || '', placement: item.placement || '', originals: item.originals || [], number: item.number || i + 1}));
   }
   const vorbereiten = async () => {}; // keine KI-Vorbereitung mehr nötig
 
-  window.ShirtboxPrint = {erstelle, weissePng, designs, vorbereiten, gradiere, lege, quelle, abbildung, versatz, _analyse: analyse, _motivOrte: motivOrte, _stoffmaske: stoffmaske};
+  window.ShirtboxPrint = {erstelle, weissePng, designs, vorbereiten, gradiere, lege, quelle, abbildung, _analyse: analyse, _motivOrte: motivOrte};
 })();

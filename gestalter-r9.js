@@ -46,7 +46,7 @@
 
   function render() {
     const d = designs[active];
-    if (d?.url) picture.src = d.url; else leerBild(model || 'polo');
+    picture.src = d?.url || TEMPLATE();
     picture.alt = d ? `Design ${active + 1}: Vorderseite und Rückseite` : `Weisse ${MODELS[model]?.label || 'Polo-Shirt'}-Vorlage, Vorderseite und Rückseite`;
     editRow.hidden = !d;
     list.replaceChildren();
@@ -398,22 +398,10 @@
   // Maus-Vorschau ohne Auswahl: Klick fixiert das Modell dauerhaft.
   // Bereits generierte Designs bleiben bei Hover unverändert.
   let hoveredModel = null;
-  // R12: Leeres Shirt FLACH zeigen (aus den Schnittteilen), damit Start und fertiges Design gleich aussehen.
-  // Ohne Schnitt (Oversize) oder bei Fehler: bisherige Foto-Vorlage.
-  function leerBild(key) {
-    const E = window.ShirtboxEbenen, LEER = window.__sbLeer || (window.__sbLeer = {});
-    if (!E || !window.ShirtboxSchnitt?.TEILE?.[key]) { picture.src = MODELS[key]?.template || TEMPLATE(); return; }
-    if (LEER[key] && typeof LEER[key] === 'string') { picture.src = LEER[key]; return; }
-    picture.src = MODELS[key]?.template || TEMPLATE();
-    if (!LEER[key]) LEER[key] = E.vorschau({v: 1, modell: key, grund: '#ffffff', muster: null, motive: [], bilder: {}}).then(b => {
-      LEER[key] = URL.createObjectURL(b);
-      if (active < 0 && (hoveredModel || model || 'polo') === key) picture.src = LEER[key];
-    }).catch(e => { console.warn('Leere Vorschau', e); delete LEER[key]; });
-  }
   function updateModelPreview() {
     if (busy || active >= 0) return;
     const key = hoveredModel || model || 'polo';
-    leerBild(key);
+    picture.src = MODELS[key].template;
     picture.alt = `${MODELS[key].label}: Vorderseite und Rückseite`;
   }
   modelButtons.forEach(button => {
@@ -599,42 +587,6 @@
     const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     // Der Worker liefert verlustfreies PNG (ältere Worker-Versionen JPG) – Typ anhand der Datei erkennen.
     return new Blob([bytes], {type: bytes[0] === 0x89 && bytes[1] === 0x50 ? 'image/png' : 'image/jpeg'});
-  }
-
-  // ---------------------------------------------------------------- R11: Design in Ebenen
-  // Die KI plant das Design als Bauplan (Stofffarbe, Muster, Motive mit Position in cm) und erzeugt nur
-  // einzelne Motive als freigestellte Grafik. Die Shirt-Vorschau wird aus denselben Schnittteilen gebaut,
-  // aus denen später das Schnittmuster für die Druckerei entsteht (ebenen.js) – Vorschau = Druck.
-  const EBENEN = () => window.ShirtboxEbenen && window.ShirtboxSchnitt?.TEILE?.[model] ? window.ShirtboxEbenen : null;
-  async function planen(modell, wunsch, aenderung, bisher, foto) {
-    const response = await fetch(`${API}/plan`, {method: 'POST', headers: {'Content-Type': 'application/json'}, signal: AbortSignal.timeout(170000),
-      body: JSON.stringify({modell, zonen: window.ShirtboxEbenen.zonenText(modell), wunsch, aenderung, bisher, foto: !!foto})});
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw Error(result.error || 'Die Gestaltung ist momentan nicht verfügbar.');
-    if (!result.plan || typeof result.plan !== 'object') throw Error('Die Gestaltung lieferte keinen Bauplan.');
-    return result.plan;
-  }
-  async function motivBild(spec) {
-    const body = new FormData(); body.set('mode', 'motiv'); body.set('prompt', spec.beschreibung); body.set('stil', spec.stil || ''); body.set('format', spec.format || 'quadrat');
-    if (spec.flaeche) body.set('flaeche', '1'); if (spec.kachel) body.set('kachel', '1'); if (spec.borte) body.set('borte', '1');
-    const response = await fetch(`${API}/generate`, {method: 'POST', body, signal: AbortSignal.timeout(195000)});
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw Error(result.error || 'Ein Motiv konnte nicht erstellt werden.');
-    const b64 = result.data?.[0]?.b64_json; if (typeof b64 !== 'string' || !b64) throw Error('Es wurde kein Motiv zurückgegeben.');
-    const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return {blob: new Blob([bytes], {type: 'image/png'}), schluessel: response.headers.get('X-Shirtbox-Schluessel') || null};
-  }
-  async function ebenenDesign(modell, wunsch, aenderung, alt, foto) {
-    const E = window.ShirtboxEbenen;
-    say(aenderung ? 'Ihre Änderung wird eingeplant …' : 'Ihr Design wird geplant …');
-    const plan = await planen(modell, wunsch, aenderung, alt?.ebenen ? E.planOhneBilder(alt.ebenen) : null, foto || alt?.ebenen?.bilder?.foto);
-    const anzahl = (plan.motive || []).filter(m => m.art === 'bild' || m.art === 'flaeche').length;
-    if (anzahl) say(anzahl === 1 ? 'Das Motiv wird gezeichnet …' : `${anzahl} Motive werden gezeichnet …`);
-    // R12: Ärmelmotive nur, wenn der Kunde Ärmel/Arme ausdrücklich nennt (oder sie im bisherigen Design schon hatte).
-    const aermel = /(ärmel|aermel|sleeve|\barm(e|en|s)?\b|oberarm|schulter)/i.test([wunsch, aenderung, alt?.prompt || ''].join(' ')) || (alt?.ebenen?.motive || []).some(m => /^aermel/.test(m.zone));
-    const eb = await E.ausPlan(plan, {modell, bisher: alt?.ebenen || null, foto: foto || alt?.ebenen?.bilder?.foto || null, motivBild, aermel});
-    say('Vorschau wird aufgebaut …');
-    return {eb, blob: await E.vorschau(eb), hinweis: String(plan.hinweis || '')};
   }
 
   // Druckdateien muessen aus diesem Haupt-Designer kommen (nicht nur aus dem alten Bildgenerator).
@@ -960,15 +912,9 @@
     await run(async () => {
       // Alle Modelle (auch Polo) schicken ihre leere 3:2-Vorlage mit – so gilt immer die saubere Vorlage,
       // unabhängig davon, welche Vorlage der Bild-Worker selbst laden würde.
-      let blob, ebenen = null;
-      if (EBENEN()) {
-        // R11: Bauplan + Motive -> Vorschau aus den Schnittteilen (Vorschau = Druck).
-        const wunsch = [word || (file ? 'Mein Foto vorne gross und schön eingebettet.' : 'Überrasche mich mit einem ausdrucksstarken, stimmigen Design.'),
-          styleChoice ? `Stil: ${STYLES[styleChoice].brief}` : `Stil: ${RANDOM_STYLES[Math.floor(Math.random() * RANDOM_STYLES.length)]}`].join('\n');
-        const r = await ebenenDesign(model, wunsch, '', null, file || null); blob = r.blob; ebenen = r.eb;
-      } else blob = model === "hoodie" ? await hoodieDesign(word + (styleChoice ? " Stil: " + STYLES[styleChoice].label : "") + (file ? " Eigenes Foto nur vorne integrieren." : ""), file ? await withPhoto(file) : null) : await keepInside(await request(surprisePrompt(word, !!file), file ? await withPhoto(file) : await template()), model);
+      const blob = model === "hoodie" ? await hoodieDesign(word + (styleChoice ? " Stil: " + STYLES[styleChoice].label : "") + (file ? " Eigenes Foto nur vorne integrieren." : ""), file ? await withPhoto(file) : null) : await keepInside(await request(surprisePrompt(word, !!file), file ? await withPhoto(file) : await template()), model);
       const summary = [`Modell: ${MODELS[model].label}`, styleChoice && `Stil: ${STYLES[styleChoice].label}`, word && `Design: ${word}`, file && 'mit eigenem Foto'].filter(Boolean).join(' · ');
-      designs.push({blob, url: URL.createObjectURL(blob), prompt: `KI-Design – ${summary}`, model, ebenen, selected: true, number: editingOrder ? Math.max(0, ...designs.map(d => d.number || 0)) + 1 : null});
+      designs.push({blob, url: URL.createObjectURL(blob), prompt: `KI-Design – ${summary}`, model, selected: true, number: editingOrder ? Math.max(0, ...designs.map(d => d.number || 0)) + 1 : null});
       active = designs.length - 1; startOver = false; made = true;
       say(`Design ${active + 1} ist fertig. Sie können es unten noch ändern oder direkt bestellen.`);
     });
@@ -1030,14 +976,6 @@
     editStatus.textContent = '';
     run(async () => {
       const cut = MODELS[d.model]?.cut;
-      if (window.ShirtboxEbenen && window.ShirtboxSchnitt?.TEILE?.[d.model]) {
-        // R11: Änderung am Bauplan; unveränderte Motive behalten ihr Bild. Alte Designs ohne Ebenen werden neu aufgebaut.
-        const r = await ebenenDesign(d.model, d.ebenen ? '' : (d.prompt || '').replace(/^KI-Design – /, ''), change, d.ebenen ? d : null, null);
-        URL.revokeObjectURL(d.url); d.blob = r.blob; d.url = URL.createObjectURL(r.blob); d.ebenen = r.eb; d.edited = true;
-        d.prompt = `${d.prompt}\nÄnderung: ${change}`.slice(-1500); d.sidePrints = null; editInput.value = '';
-        say(`Design ${active + 1} wurde angepasst. Weitere Änderungen sind jederzeit möglich.`);
-        return;
-      }
       const blob = d.model === "hoodie" ? await hoodieDesign(d.prompt + "\nÄnderung: " + change, null) : await keepInside(await request(fit(`Bisheriges Shirt und Gestaltung beibehalten${cut ? ` (Schnitt: ${cut})` : ''}. Ändere nur Folgendes: ${change}\nErhalte alle anderen Merkmale. ${SHAPE_RULE} ${d.model === "hoodie" ? HOODIE_RULE : ""}`, QUALITY_RULE, CENTER_LAYOUT, INSIDE), d.blob), d.model);
       URL.revokeObjectURL(d.url); d.blob = blob; d.url = URL.createObjectURL(blob); d.edited = true;
       d.prompt = `${d.prompt}\nÄnderung: ${change}`.slice(-1500); d.sidePrints = null; editInput.value = '';
@@ -1051,7 +989,7 @@
     // Aus der Bestellung geladene Designs: unverändert → Eintrag 1:1 zurück (inkl. Originalbilder und Platzierung);
     // geändert → neues Bild, aber Originalbilder und Platzierung bleiben für den Druck dabei.
     const items = picked.map(d => d.entry && !d.edited ? d.entry
-      : {...(d.entry || {}), blob: d.blob, number: d.number, prompt: d.prompt, model: d.model, ebenen: d.ebenen || null, originals: d.entry?.originals || [], placement: d.entry?.placement || ''});
+      : {...(d.entry || {}), blob: d.blob, number: d.number, prompt: d.prompt, model: d.model, originals: d.entry?.originals || [], placement: d.entry?.placement || ''});
     busy = true; controls();
     try {
       // Vorder- und Rueckseite werden beim Bestellen direkt aus dem Shirt-Bild geschnitten
@@ -1079,7 +1017,7 @@
       const items = (await window.ShirtboxDesignTransfer.load())?.blobs || [];
       const index = items.findIndex((x, i) => String(x.number || i + 1) === number);
       if (index < 0) throw Error();
-      items.forEach((e, i) => { const blob = e.blob || e; if (blob instanceof Blob) designs.push({blob, url: URL.createObjectURL(blob), prompt: e.prompt || '', model: e.model || (/Modell: Hoodie/.test(e.prompt || '') ? 'hoodie' : /Modell: Oversize T-Shirt/.test(e.prompt || '') ? 'oversize' : /Modell: T-Shirt/.test(e.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(e.prompt || '') ? 'zip' : 'polo'), selected: true, sidePrints: e.sidePrints || null, ebenen: e.ebenen || null, number: e.number || i + 1, entry: e.blob ? e : {blob: e, number: i + 1}}); });
+      items.forEach((e, i) => { const blob = e.blob || e; if (blob instanceof Blob) designs.push({blob, url: URL.createObjectURL(blob), prompt: e.prompt || '', model: e.model || (/Modell: Hoodie/.test(e.prompt || '') ? 'hoodie' : /Modell: Oversize T-Shirt/.test(e.prompt || '') ? 'oversize' : /Modell: T-Shirt/.test(e.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(e.prompt || '') ? 'zip' : 'polo'), selected: true, sidePrints: e.sidePrints || null, number: e.number || i + 1, entry: e.blob ? e : {blob: e, number: i + 1}}); });
       editingOrder = true; showResult(true); active = designs.findIndex(d => String(d.number) === number);
       say('Ihr Design wurde geladen. Beschreiben Sie unten die gewünschte Änderung.');
       // Bewusst kein automatischer Cursor im Änderungsfeld: Sonst sind „Antippen & schreiben / sprechen“ versteckt,
