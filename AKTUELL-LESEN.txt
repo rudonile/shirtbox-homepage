@@ -1,5 +1,3 @@
-R12 (02.12.2026): Neuester Stand -> zuerst R12-REKONSTRUKTION.txt lesen (baut auf R11-EBENEN.txt auf).
-R11 (01.12.2026): Neuester Stand -> zuerst R11-EBENEN.txt lesen (Design in Ebenen, Vorschau = Druck).
 R10 (01.12.2026): Neuester Stand -> zuerst R10-DRUCKVORBEREITUNG.txt lesen.
 
 SHIRTBOX – VOLLSTAENDIGE PROJEKTDATEIEN, Stand 16.11.2026

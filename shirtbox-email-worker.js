@@ -73,7 +73,7 @@ const PRICE_FIRST = 8900, PRICE_MORE = 8010;
 // R10: Druckvorlage immer zwei Grössen grösser als die Bestellgrösse (alle Modelle, nur Erwachsene, 2XS bis 8XL).
 const SIZE_LADDER = ['2XS','XS','S','M','L','XL','XXL','3XL','4XL','5XL','6XL','7XL','8XL','9XL','10XL'];
 const ORDER_SIZE = Object.fromEntries(SIZE_LADDER.slice(0, 13).map((s, i) => [s, SIZE_LADDER[i + 2]]));
-const MODEL_LABELS = {tshirt: 'T-Shirt', polo: 'Polo-Shirt', zip: 'Zip-Shirt', hoodie: 'Hoodie'};
+const MODEL_LABELS = {oversize: 'Oversize T-Shirt',tshirt: 'T-Shirt', polo: 'Polo-Shirt', zip: 'Zip-Shirt', hoodie: 'Hoodie'};
 const TWINT = '079 915 48 24', WHATSAPP = '076 469 01 00', WHATSAPP_LINK = 'https://wa.me/41764690100';
 const chf = cents => `CHF ${(cents / 100).toFixed(2)}`;
 const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -103,13 +103,13 @@ function readOrder(raw) {
   let firstUsed = false, quantity = 0;
   const designs = data.designs.map((design, index) => {
     const seen = new Set();
-    if (design.modell === 'oversize') throw Error('Oversize ist zurzeit ausverkauft.');
+
     const hoodie = design.modell === 'hoodie';
     const sizeMap = ORDER_SIZE;
     const rows = (Array.isArray(design.groessen) ? design.groessen : []).slice(0, 13).map(row => {
       const size = String(row.groesse), count = Number(row.anzahl);
       if (!sizeMap[size] || seen.has(size) || !Number.isInteger(count) || count < 1 || count > 100) throw Error('Grössen ungültig.');
-      seen.add(size); return {size, ordered: sizeMap[size], count};
+      seen.add(size); return {size, ordered: design.modell === "oversize" ? size : sizeMap[size], count};
     });
     if (!rows.length) throw Error('Grösse fehlt.');
     const count = rows.reduce((sum, row) => sum + row.count, 0);
@@ -403,7 +403,7 @@ async function orderConfirmation(request, env, origin, ctx) {
     const files = [];
     for (const file of form.getAll(`produktion_${i}`)) {
       if (typeof file === 'string' || !file.size || file.size > MAX_PRINT_FILE) continue;
-      const m = String(file.name || '').match(/^ShirtBOX_Design-\d+_(Vorschau\.png|Schnittmuster\.pdf|Schnittmuster-Vorschau\.(?:png|jpg))$/);
+      const m = String(file.name || '').match(/^ShirtBOX_Design-\d+_(Vorschau\.png|Schnittmuster\.pdf|Schnittmuster-Vorschau\.(?:png|jpg)|Schnittmuster-(?:2XS|XS|S|M|L|XL|[2-9]XL|10XL)\.png)$/);
       if (m) files.push({name: m[1], file});
     }
     production.push({info, files});
@@ -460,7 +460,7 @@ function buildForwardMails(order, number, shop, production, prints, printNames) 
     const p = production[i] || {info: {}, files: []}, info = p.info || {}, nr = String(d.number).padStart(2, '0');
     // Designvorschau: die PNG-Druckdatei der Bestellung (wird nicht doppelt hochgeladen).
     const pv = !p.files.some(f => f.name === 'Vorschau.png') && prints.find(f => f.filename === printNames[i]);
-    const files = (pv ? [{filename: `${number}_Design-${nr}_Vorschau.${pv.filename.split('.').pop()}`, content: pv.content, bytes: pv.content.length * 0.75}] : []).concat([...p.files].sort((a, b) => sortKey(a.name) - sortKey(b.name)).map(f => ({filename: `${number}_Design-${nr}_${f.name}`, file: f.file, bytes: f.file.size})));
+    const files = [...(pv ? [{filename: `${number}_Design-${nr}_Vorschau.${pv.filename.split('.').pop()}`, content: pv.content, bytes: pv.content.length * 0.75}] : []), ...[...p.files].sort((a, b) => sortKey(a.name) - sortKey(b.name)).map(f => ({filename: `${number}_Design-${nr}_${f.name}`, file: f.file, bytes: f.file.size}))];
     const ex = new Map((info.groessen || []).map(g => [g.kunde, g.extrapoliert]));
     const rows = [
       `Modell: ${info.modell || d.modell}${info.test ? ' – TEST-SCHNITT (selbst gezeichnet, kein Herstellerschnitt)' : ''}`,
@@ -486,12 +486,12 @@ function buildForwardMails(order, number, shop, production, prints, printNames) 
   return groups.map((group, g) => {
     const subject = `Zum Weiterleiten an die Druckerei – ${number}${groups.length > 1 ? ` (Teil ${g + 1} von ${groups.length})` : ''}`;
     const text = [subject, '', `Bestellnummer: ${number}`, `Total: ${chf(order.total)} · ${order.quantity} Stück`, '', 'Kunde', ...kunde, '', 'Lieferadresse', ...address, '',
-      ...group.items.flatMap(b => [b.label, ...b.rows, '']), 'Anhänge je Design: Vorschau.png (Design), Schnittmuster.pdf (Produktionsformat, Originalgrösse, eine Seite pro Druckgrösse), Schnittmuster-Vorschau.jpg'].join('\n');
+      ...group.items.flatMap(b => [b.label, ...b.rows, '']), 'Anhänge je Design: Vorschau.png (Design), Schnittmuster.pdf (Prüfentwurf, berechnete Grösse, eine Seite pro Druckgrösse), Schnittmuster-PNG je Druckgrösse. Nur Prüfentwürfe, keine Produktionsfreigabe.'].join('\n');
     const html = `<!doctype html><html lang="de"><meta charset="utf-8"><body style="font-family:Arial,sans-serif;color:#090c13"><h1 style="font-size:20px">${esc(subject)}</h1>`
       + `<p><b>Bestellnummer:</b> ${esc(number)}<br><b>Total:</b> ${esc(chf(order.total))} · ${order.quantity} Stück</p>`
       + `<h2 style="font-size:16px">Kunde</h2><p>${kunde.map(esc).join('<br>')}</p><h2 style="font-size:16px">Lieferadresse</h2><p>${address.map(esc).join('<br>')}</p>`
       + group.items.map(b => `<h2 style="font-size:16px">${esc(b.label)}</h2><p>${b.rows.map(r => /⚠|EXTRAPOLIERT|TEST|ERSATZ/.test(r) ? `<b style="color:#c42b1c">${esc(r)}</b>` : esc(r)).join('<br>')}</p>`).join('')
-      + `<p style="color:#6b7280;font-size:12px">Anhänge je Design: Vorschau.png (Design), Schnittmuster.pdf (Produktionsformat in Originalgrösse, eine Seite pro Druckgrösse, Schnittlinie als Sonderfarbe CutContour), Schnittmuster-Vorschau.jpg.</p></body></html>`;
+      + `<p style="color:#6b7280;font-size:12px">Anhänge je Design: Vorschau.png (Design), Schnittmuster.pdf (Prüfentwurf in berechneter Grösse, eine Seite pro Druckgrösse, Schnittlinie als Sonderfarbe CutContour), Schnittmuster-PNG je Druckgrösse. Nur Prüfentwürfe, keine Produktionsfreigabe.</p></body></html>`;
     return {to: [shop, ...FORWARD_EXTRA], reply_to: order.customer.email, subject, text, html, files: group.items.flatMap(b => b.files)};
   });
 }

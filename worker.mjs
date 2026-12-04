@@ -64,6 +64,15 @@ export default {
     try{const body=await readBody(request);form=await new Request(request.url,{method:'POST',headers:{'Content-Type':request.headers.get('Content-Type')},body}).formData();}
     catch(e){return reply(origin,e.message==='SIZE'?413:400,'Die Bildanfrage konnte nicht gelesen werden.');}
     const prompt=form.get('prompt'), mode=form.get('mode'), image=form.get('image');
+    if(mode==='oversize-flat') {
+      if(typeof prompt!=='string'||!prompt.trim()||prompt.length>12000) return reply(origin,400,'Designwunsch fehlt.');
+      const side=String(form.get('side')); if(!['front','back','sleeveL','sleeveR','bg'].includes(side)) return reply(origin,400,'Druckteil fehlt.');
+      const fd=new FormData(); fd.set('model',MODEL); fd.set('n','1'); fd.set('size',side==='front'||side==='back'?'1024x1536':'1536x1024'); fd.set('quality','high'); fd.set('output_format','png');
+      fd.set('prompt','Create ONLY flat edge-to-edge textile artwork, no garment, no mockup, no folds, no fabric texture, no shadows, no margins. Keep motifs centered and safe from edges. Panel: '+side+'. Match palette of reference if supplied. Customer request: '+prompt);
+      const has=image&&typeof image!=='string'&&image.size&&['image/png','image/jpeg','image/webp'].includes(image.type);
+      if(has) fd.append('image[]',image,'reference.png');
+      try {const r=await fetch('https://api.openai.com/v1/images/'+(has?'edits':'generations'),{method:'POST',headers:{Authorization:`Bearer ${env.OPENAI_API_KEY}`},body:has?fd:JSON.stringify(Object.fromEntries(fd)),signal:AbortSignal.timeout(180000),...(has?{}:{headers:{Authorization:`Bearer ${env.OPENAI_API_KEY}`,'Content-Type':'application/json'}})}); if(!r.ok)return reply(origin,502,'Oversize Bildgenerator HTTP '+r.status); return new Response(r.body,{headers:headers(origin)});}catch(e){return reply(origin,504,'Oversize Bildgenerator nicht erreichbar.');}
+    }
     if(mode==='print')return printGraphic(form,env,origin);
     if(typeof prompt!=='string'||prompt.trim().length<3||prompt.length>30000||!['new','edit'].includes(mode))return reply(origin,400,'Bitte beschreiben Sie Ihr gewünschtes Design (mindestens 3 Zeichen).');
     if(mode==='edit'&&(!image||typeof image==='string'||!image.size||!['image/jpeg','image/png','image/webp'].includes(image.type)))return reply(origin,400,'Bitte zuerst einen Entwurf erstellen.');
@@ -139,7 +148,7 @@ function readOrder(raw) {
   let firstUsed = false, quantity = 0;
   const designs = data.designs.map((design, index) => {
     const seen = new Set();
-    if (design.modell === 'oversize') throw Error('Oversize ist zurzeit ausverkauft.');
+
     const hoodie = design.modell === 'hoodie';
     const sizeMap = hoodie ? Object.fromEntries(['XS','S','M','L','XL','XXL','3XL','4XL'].map(s=>[s,s])) : ORDER_SIZE;
     const rows = (Array.isArray(design.groessen) ? design.groessen : []).slice(0, 8).map(row => {
