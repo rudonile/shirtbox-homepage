@@ -389,7 +389,9 @@ window.OversizeFlat = (() => {
   // Rückseite einzeln nachschärfen. An den Seitennähten bleibt das Original, damit die Übergänge nahtlos bleiben.
   const WRAP_WORDS = /rund\s*um\b|rundherum|ringsum|um\s+den\s+(ganzen\s+)?(körper|oberkörper|bauch|rumpf)|um\s+das\s+(ganze\s+)?(t-?shirt|shirt)|ums\s+shirt|über\s+die\s+(rechte\s+|linke\s+)?schulter|von\s+vorne?\s+nach\s+hinten|von\s+hinten\s+nach\s+vorne?|umschling|schlingt\s+sich|windet\s+sich\s+um/i;
   async function makeWrap(api, plan) {
-    const desc = plan.wrap + (plan.bg ? ` Background: ${plan.bg}.` : '');
+    // "Um den Körper" meint den Träger: nie einen Menschen malen lassen (auch beim lokalen Ersatz-Plan).
+    const wrapText = plan.wrap.replace(/\b(um\s+den\s+(ganzen\s+)?(körper|oberkörper|bauch|rumpf))\b/gi, 'in grossen Schlingen über die ganze Shirtfläche').replace(/,?\s*die\s+arme\s+ausgelassen\w*/gi, '');
+    const desc = wrapText + (plan.bg ? ` Background: ${plan.bg}.` : '') + ' No person, no human body, no skin, no arms.';
     const pano = await bitmapCanvas(await requestImage(api, 'oversize-wrap', desc, plan.style, null, '', '1536x1024'));
     const W = pano.width, H = pano.height, half = W / 2;
     const front = canvas(half, H), back = canvas(half, H);
