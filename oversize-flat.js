@@ -25,6 +25,7 @@ window.OversizeFlat = (() => {
   // Motivfläche als Anteil des Teils (Breite, Höhe) – lässt Abstand zu Nähten, Armloch und Kante.
   const MOTIF_BOX = {body: [0.66, 0.58], sleeve: [0.50, 0.60]};
   const TILE_CM = 30;          // Kantenlänge einer Musterkachel auf dem Stoff
+  const PHOTO_TILE_CM = 42;    // fotorealistische Hintergründe: grössere Kachel, weniger Wiederholung
   const FALLBACK_BG = '#ffffff';
 
   // Leeres Oversize-Foto (1536 x 1024): Nahtlinien der überschnittenen Schultern, gemessen am Foto.
@@ -39,8 +40,8 @@ window.OversizeFlat = (() => {
   const NECK_Y = 190;          // Höhe Schulter/Halsansatz im Foto (Oberkante des flachen Körperteils)
 
   const STYLE_TEXT = {
-    '': 'Photorealistic and true to life: natural anatomy and proportions, real skin, fur, feather or surface texture, natural studio lighting, sharp fine detail, like a high-end professional photograph. NOT a cartoon, NOT a comic, NOT a drawing, NOT a children\'s illustration, NOT clip art.',
-    realistisch: 'Photorealistic and true to life, like a high-end professional photograph. NOT a cartoon or drawing.',
+    '': 'Spectacular photorealistic masterpiece: true-to-life anatomy and proportions, extremely detailed real skin, scales, fur, feathers or surfaces, dramatic cinematic lighting with strong highlights and rim light, powerful dynamic pose, epic and impressive like a blockbuster movie poster or an award-winning wildlife photograph, razor-sharp 8K detail. NOT a cartoon, NOT a comic, NOT a drawing, NOT a children\'s illustration, NOT clip art, NOT cute or generic.',
+    realistisch: 'Spectacular photorealistic masterpiece, extremely detailed, dramatic cinematic lighting, like an award-winning photograph. NOT a cartoon or drawing.',
     comic: 'Comic / cartoon style with bold black outlines and bright flat colors (explicitly requested by the customer).',
     modern: 'Modern graphic look with clean shapes and strong color gradients, but the subject itself stays realistic and high quality.',
     retro: 'Retro vintage look (70s–90s), warm slightly faded colors; subject stays realistic and high quality.',
@@ -152,7 +153,7 @@ window.OversizeFlat = (() => {
       const j = await r.json().catch(() => ({}));
       const p = j.plan;
       if (r.ok && p && typeof p === 'object') {
-        const plan = {bg: clean(p.hintergrund), front: clean(p.vorne), back: clean(p.hinten), sleeveL: clean(p.aermel_links), sleeveR: clean(p.aermel_rechts), style: clean(p.stil)};
+        const plan = {bg: clean(p.hintergrund), bgKind: /foto/i.test(p.hintergrund_art || '') ? 'foto' : /muster/i.test(p.hintergrund_art || '') ? 'muster' : '', front: clean(p.vorne), back: clean(p.hinten), sleeveL: clean(p.aermel_links), sleeveR: clean(p.aermel_rechts), style: clean(p.stil)};
         if (plan.front || plan.back || plan.sleeveL || plan.sleeveR || plan.bg || hasPhoto) { plan.style = styleKey(info, plan); plan.source = 'ki'; return plan; }
       }
     } catch (e) { /* Ersatz unten */ }
@@ -163,9 +164,10 @@ window.OversizeFlat = (() => {
   }
 
   // ------------------------------------------------------------------ 2. Bilder anfordern
-  async function requestImage(api, mode, prompt, style, image) {
+  async function requestImage(api, mode, prompt, style, image, kind = '') {
     const fd = new FormData();
-    const styleText = mode === 'oversize-bg' ? (style ? STYLE_TEXT[style] || '' : 'Clean, crisp, high-quality textile print pattern.') : (STYLE_TEXT[style] ?? STYLE_TEXT['']);
+    if (kind) fd.set('kind', kind);
+    const styleText = mode === 'oversize-bg' ? (style ? STYLE_TEXT[style] || '' : kind === 'foto' ? 'Breathtaking, photorealistic, rich in depth and fine natural detail.' : 'Clean, crisp, high-quality textile print pattern.') : (STYLE_TEXT[style] ?? STYLE_TEXT['']);
     fd.set('mode', mode); fd.set('prompt', prompt.slice(0, 1500)); fd.set('style', styleText);
     if (image) fd.set('image', image, 'referenz.' + (image.type === 'image/png' ? 'png' : 'jpg'));
     const r = await fetch(api + '/generate', {method: 'POST', body: fd, signal: AbortSignal.timeout(TIMEOUT)});
@@ -279,18 +281,23 @@ window.OversizeFlat = (() => {
   }
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+  // Hintergrundart: grafisches Muster oder fotorealistischer Hintergrund (Sternenhimmel, Wolken, Wald ...).
+  const PATTERN_WORDS = /sternchen|punkte|pünktchen|tupfen|herzchen|herzen|streifen|gestreift|karo|kariert|muster|zickzack|blümchen|logo/i;
+  const PHOTO_WORDS = /himmel|galax|weltall|universum|kosmos|nebel|milchstrasse|nordlicht|wolken|wald|bäume|meer|ozean|wasser|wellen|unterwasser|feuer|flammen|lava|rauch|blitz|gewitter|marmor|holz|stein|fels|fell|leder|landschaft|berge|wüste|sonnenuntergang|sonnenaufgang|realistisch|fotorealistisch|foto/i;
+  const bgKindOf = (desc, given) => given || (PATTERN_WORDS.test(desc) && !/realistisch/i.test(desc) ? 'muster' : PHOTO_WORDS.test(desc) ? 'foto' : 'muster');
+
   // Musterkachel: Grundfarbe wird geprüft (1 Wiederholung), Kanten werden nahtlos gemacht (Versatz-Überblendung).
-  async function makeTile(api, desc, style) {
-    const base = baseColor(desc);
-    const build = strict => `${desc}. ` + (base ? `The base color that covers most of the tile is ${base.word} (about ${hex(base.rgb)}). ` : '') +
+  async function makeTile(api, desc, style, kind) {
+    const base = kind === 'foto' ? null : baseColor(desc);
+    const build = strict => kind === 'foto' ? `${desc}.` : `${desc}. ` + (base ? `The base color that covers most of the tile is ${base.word} (about ${hex(base.rgb)}). ` : '') +
       'About 5 to 8 clearly visible pattern elements in the tile, each roughly one eighth of the tile width, evenly spread, not tiny dots.' +
       (strict && base ? ` IMPORTANT: the whole background must be ${base.word} (${hex(base.rgb)}), not white.` : '');
-    let blob = await requestImage(api, 'oversize-bg', build(false), style), tries = 1;
+    let blob = await requestImage(api, 'oversize-bg', build(false), style, null, kind), tries = 1;
     for (;;) {
       const bmp = await createImageBitmap(blob), N = 1024;
       const a = canvas(N, N), ax = a.getContext('2d', {willReadFrequently: true}); ax.drawImage(bmp, 0, 0, N, N); bmp.close();
       if (!base || tries >= 2 || dist(dominant(ax.getImageData(0, 0, N, N).data), base.rgb) < 120) break;
-      blob = await requestImage(api, 'oversize-bg', build(true), style); tries++;
+      blob = await requestImage(api, 'oversize-bg', build(true), style, null, kind); tries++;
     }
     // Rand der gelieferten Kachel immer abschneiden (Bildgeneratoren zeichnen oft feine helle Rahmen/Linien),
     // danach immer nahtlos überblenden – sonst entsteht beim Wiederholen ein Gitter aus Strichen.
@@ -307,6 +314,7 @@ window.OversizeFlat = (() => {
       o.data[i + 3] = 255;
     }
     ax.putImageData(o, 0, 0);
+    a.tileCm = kind === 'foto' ? PHOTO_TILE_CM : TILE_CM;
     return a;
   }
 
@@ -314,7 +322,7 @@ window.OversizeFlat = (() => {
   function fillPattern(x, w, h, tile, pxPerCm, ox = 0, oy = 0) {
     x.fillStyle = FALLBACK_BG; x.fillRect(0, 0, w, h);
     if (!tile) return;
-    const size = Math.max(8, Math.round(TILE_CM * pxPerCm)), t = canvas(size, size);
+    const size = Math.max(8, Math.round((tile.tileCm || TILE_CM) * pxPerCm)), t = canvas(size, size);
     t.getContext('2d').drawImage(tile, 0, 0, size, size);
     const pat = x.createPattern(t, 'repeat');
     pat.setTransform(new DOMMatrix().translate(ox, oy));
@@ -477,7 +485,8 @@ window.OversizeFlat = (() => {
 
     const same = k => prevState && prevState.plan[k] === plan[k] && prevState.plan.style === plan.style;
     const jobs = {};
-    jobs.tile = plan.bg ? (prevState && prevState.plan.bg === plan.bg && prevState.plan.style === plan.style ? Promise.resolve(prevState.tile) : makeTile(api, plan.bg, plan.style)) : Promise.resolve(null);
+    plan.bgKind = plan.bg ? bgKindOf(plan.bg, plan.bgKind) : '';
+    jobs.tile = plan.bg ? (prevState && prevState.plan.bg === plan.bg && prevState.plan.style === plan.style ? Promise.resolve(prevState.tile) : makeTile(api, plan.bg, plan.style, plan.bgKind)) : Promise.resolve(null);
     const motifJob = (k, ref) => !plan[k] ? Promise.resolve(null) : same(k) ? Promise.resolve(prevState.motifs[k]) : makeMotif(api, plan[k], plan.style, ref);
     jobs.front = motifJob('front', photo || null);
     jobs.back = motifJob('back', null);
