@@ -24,7 +24,7 @@ window.OversizeFlat = (() => {
   const PIECES = {body: [64, 76], sleeve: [50, 38], collar: [55, 7]};
   // Motivfläche als Anteil des Teils (Breite, Höhe) – lässt Abstand zu Nähten, Armloch und Kante.
   const MOTIF_BOX = {body: [0.66, 0.58], sleeve: [0.50, 0.60]};
-  const TILE_CM = 22;          // Kantenlänge einer Musterkachel auf dem Stoff
+  const TILE_CM = 30;          // Kantenlänge einer Musterkachel auf dem Stoff
   const FALLBACK_BG = '#ffffff';
 
   // Leeres Oversize-Foto (1536 x 1024): Nahtlinien der überschnittenen Schultern, gemessen am Foto.
@@ -251,9 +251,47 @@ window.OversizeFlat = (() => {
     return last.canvas;
   }
 
-  // Musterkachel: Kanten werden nahtlos gemacht (Versatz-Überblendung), damit beim Wiederholen keine Linien entstehen.
+  // Grundfarbe aus dem Hintergrundwunsch (Text vor "mit"), um die gelieferte Kachel zu prüfen.
+  const COLORS = [
+    ['dunkelblau', [25, 35, 95]], ['hellblau', [140, 190, 235]], ['dunkelgrün', [20, 80, 40]], ['hellgrün', [150, 215, 120]],
+    ['dunkelrot', [120, 15, 25]], ['hellrosa', [250, 205, 220]], ['rosarot', [240, 140, 170]], ['rosa', [245, 170, 195]], ['pink', [235, 80, 150]],
+    ['pastell', [230, 215, 230]], ['türkis', [40, 185, 185]], ['petrol', [20, 100, 110]], ['orange', [240, 140, 30]], ['gelb', [245, 215, 40]],
+    ['gold', [212, 175, 55]], ['beige', [225, 205, 165]], ['braun', [115, 75, 40]], ['lila', [140, 70, 175]], ['violett', [120, 60, 170]],
+    ['schwarz', [20, 20, 20]], ['grau', [128, 128, 128]], ['silber', [190, 190, 195]], ['weiss', [250, 250, 250]], ['weiß', [250, 250, 250]],
+    ['rot', [205, 30, 35]], ['blau', [40, 85, 200]], ['grün', [45, 150, 65]],
+    ['red', [205, 30, 35]], ['blue', [40, 85, 200]], ['green', [45, 150, 65]], ['yellow', [245, 215, 40]], ['black', [20, 20, 20]], ['white', [250, 250, 250]]
+  ];
+  function baseColor(desc) {
+    const head = String(desc || '').toLowerCase().split(/\bmit\b|\bwith\b|,/)[0];
+    for (const [w, rgb] of COLORS) if (head.includes(w)) return {word: w, rgb};
+    return null;
+  }
+  const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+  // Häufigste Farbe der Kachel (grobe Farbgruppen), Abstand zur gewünschten Grundfarbe.
+  function dominant(data) {
+    const bins = new Map();
+    for (let i = 0; i < data.length; i += 4 * 7) {
+      const k = (data[i] >> 4) << 8 | (data[i + 1] >> 4) << 4 | (data[i + 2] >> 4);
+      const b = bins.get(k) || [0, 0, 0, 0]; b[0]++; b[1] += data[i]; b[2] += data[i + 1]; b[3] += data[i + 2]; bins.set(k, b);
+    }
+    let best = [0, 0, 0, 0]; for (const b of bins.values()) if (b[0] > best[0]) best = b;
+    return [best[1] / best[0], best[2] / best[0], best[3] / best[0]];
+  }
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+  // Musterkachel: Grundfarbe wird geprüft (1 Wiederholung), Kanten werden nahtlos gemacht (Versatz-Überblendung).
   async function makeTile(api, desc, style) {
-    const blob = await requestImage(api, 'oversize-bg', desc, style);
+    const base = baseColor(desc);
+    const build = strict => `${desc}. ` + (base ? `The base color that covers most of the tile is ${base.word} (about ${hex(base.rgb)}). ` : '') +
+      'About 5 to 8 clearly visible pattern elements in the tile, each roughly one eighth of the tile width, evenly spread, not tiny dots.' +
+      (strict && base ? ` IMPORTANT: the whole background must be ${base.word} (${hex(base.rgb)}), not white.` : '');
+    let blob = await requestImage(api, 'oversize-bg', build(false), style), tries = 1;
+    for (;;) {
+      const bmp = await createImageBitmap(blob), N = 1024;
+      const a = canvas(N, N), ax = a.getContext('2d', {willReadFrequently: true}); ax.drawImage(bmp, 0, 0, N, N); bmp.close();
+      if (!base || tries >= 2 || dist(dominant(ax.getImageData(0, 0, N, N).data), base.rgb) < 120) break;
+      blob = await requestImage(api, 'oversize-bg', build(true), style); tries++;
+    }
     const bmp = await createImageBitmap(blob), N = 1024;
     const a = canvas(N, N), ax = a.getContext('2d', {willReadFrequently: true}); ax.drawImage(bmp, 0, 0, N, N); bmp.close();
     const A = ax.getImageData(0, 0, N, N);
@@ -393,7 +431,8 @@ window.OversizeFlat = (() => {
           fillPattern(lx, W, H, tile, s, gr.cx, gr.cy);
           // Ärmelmotiv sitzt im Druck mittig auf dem Ärmel (Aussenseite des Arms) und wird in der Vorderansicht gezeigt.
           const m = view === 'front' ? motifs[key] : null;
-          if (m) drawMotif(lx, m, gr.cx, gr.cy, PIECES.sleeve[0] * s * MOTIF_BOX.sleeve[0], PIECES.sleeve[1] * s * MOTIF_BOX.sleeve[1], gr.down);
+          // In der Vorschau ist nur ein schmaler Teil des Ärmels sichtbar: Motiv so einpassen, dass es ganz auf der sichtbaren Fläche bleibt.
+          if (m) drawMotif(lx, m, gr.cx, gr.cy, Math.min(PIECES.sleeve[0] * s * MOTIF_BOX.sleeve[0], (gr.x1 - gr.x0) * 0.62), Math.min(PIECES.sleeve[1] * s * MOTIF_BOX.sleeve[1], (gr.y1 - gr.y0) * 0.45), gr.down);
         });
       }
     }
