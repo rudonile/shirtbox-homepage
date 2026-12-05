@@ -24,6 +24,22 @@ window.OversizeFlat = (() => {
   const PIECES = {body: [64, 76], sleeve: [50, 38], collar: [55, 7]};
   // Motivfläche als Anteil des Teils (Breite, Höhe) – lässt Abstand zu Nähten, Armloch und Kante.
   const MOTIF_BOX = {body: [0.74, 0.62], sleeve: [0.50, 0.60]};
+  // Motivgrösse nach Kundenwunsch: Anteil von Breite/Höhe der Fläche und Höhe der Mitte (0 = oben, 1 = unten).
+  // Körper: Breite Naht zu Naht, Höhe Schulterlinie bis Saum. "voll" = vom Hals bis zum unteren Bund.
+  const SIZES = {
+    body: {klein: [0.36, 0.30, 0.42], mittel: [0.60, 0.50, 0.5], '': [0.74, 0.62, 0.5], gross: [0.86, 0.76, 0.52], voll: [0.97, 0.86, 0.555]},
+    sleeve: {klein: [0.34, 0.40, 0.5], mittel: [0.44, 0.52, 0.5], '': [0.50, 0.60, 0.5], gross: [0.64, 0.74, 0.5], voll: [0.80, 0.88, 0.5]}
+  };
+  const SIZE_VOLL = /(ganze[ns]?|gesamte[ns]?|komplette[ns]?)\s+(t-?shirt|shirt|vorderseite|rückseite|rücken|front|fläche|seite)|vom\s+hals\s+bis|bis\s+(zum|an\s+den|zur)\s+(unteren\s+)?(bund|saum|rand|ende)|randvoll|flächendeckend|über\s+die\s+ganze/i;
+  const SIZE_GROSS = /\b(sehr\s+gross|sehr\s+groß|riesig\w*|riesen\w*|gross\w*|groß\w*|xxl|maximal|mächtig)\b/i;
+  const SIZE_KLEIN = /\b(klein\w*|mini|winzig|dezent|logo-?gross|brustlogo)\b/i;
+  const SIZE_STRIP = /(so\s+(gross|groß)\s+wie\s+(das|die|der)?\s*)?((ganze[ns]?|gesamte[ns]?|komplette[ns]?)\s+(t-?shirt|shirt|vorderseite|rückseite|rücken|front|fläche|seite))|vom\s+hals\s+bis\s+(zum|zur|an\s+den)?\s*(unteren\s+)?(bund|saum|rand|ende)|vom\s+hals\s+bis|bis\s+(zum|an\s+den|zur)\s+(unteren\s+)?(bund|saum|rand|ende)|randvoll|flächendeckend/gi;
+  // Ist nach Abzug von Grössen- und Füllwörtern noch ein eigentliches Motiv übrig?
+  const FILLER = new Set('der die das den dem des ein eine einen einem einer so wie sehr ganz ganze ganzen ganzes gesamte gesamten und auch bitte noch mehr machen mach soll sollen sein ist kopf motiv bild gleiche selbe dasselbe shirt t-shirt hals bund saum rand ende grösse größe seite fläche zum zur bis vom unteren oberen gross groß grosse große grosser großer grosses großes riesig riesige riesiger riesiges riesigen klein kleine kleiner kleines kleinen mittel mittelgross xxl maximal'.split(' '));
+  const hasMotif = t => String(t).toLowerCase().split(/[^\wäöüß-]+/).some(w => w && !FILLER.has(w));
+  const sizeOf = t => SIZE_VOLL.test(t) ? 'voll' : SIZE_KLEIN.test(t) ? 'klein' : SIZE_GROSS.test(t) ? 'gross' : '';
+  const SIZE_KEYS = ['klein', 'mittel', 'gross', 'voll'];
+  const normSize = v => { const t = String(v || '').toLowerCase(); return SIZE_KEYS.find(k => t.includes(k)) || ''; };
   const TILE_CM = 30;          // Kantenlänge einer Musterkachel auf dem Stoff
   const PHOTO_TILE_CM = 42;    // fotorealistische Hintergründe: grössere Kachel, weniger Wiederholung
   const FALLBACK_BG = '#ffffff';
@@ -114,18 +130,26 @@ window.OversizeFlat = (() => {
         if (areaOf(p) || !pieces.length) pieces.push(p); else pieces[pieces.length - 1] += ' und ' + p;
       }
       for (const p of pieces) {
-        const area = areaOf(p) || '', motif = stripArea(p, area);
-        if (!motif) continue;
+        const size = sizeOf(p), q = p.replace(SIZE_STRIP, ' ');
+        const area = areaOf(q) || '', motif = stripArea(q, area);
         const keys = area === 'sleeves' ? ['sleeveL', 'sleeveR'] : [area || 'none'];
+        if (size && area !== 'bg') keys.forEach(k => { out['size_' + k] = size; });
+        // Reine Grössen- oder "gleich wie"-Angaben sind keine neuen Motive.
+        const sameAs = /^(auch\s+)?(das|die|der|den)?\s*(gleiche|selbe|dasselbe)\b|^(genauso|ebenso)\b/i.test(motif);
+        if (!motif || sameAs || (size && !hasMotif(motif))) continue;
         keys.forEach(k => { out[k] = out[k] ? out[k] + ', ' + motif : motif; });
       }
     }
     return out;
   }
   function localPlan(info, prev) {
-    const plan = prev ? {...prev} : {bg: '', front: '', back: '', sleeveL: '', sleeveR: '', style: ''};
+    const plan = prev ? {...prev, size: {...(prev.size || {})}} : {bg: '', front: '', back: '', sleeveL: '', sleeveR: '', style: '', size: {}};
     const apply = (text, first) => {
       const s = localSplit(text);
+      // Grösse ohne Bereich ("Kopf so gross wie das ganze Shirt") gilt vorne; "Rückseite gleich/auch" zusätzlich hinten.
+      if (s.size_none) { plan.size.front = s.size_none; if (/rückseite|hinten|rücken|beide/i.test(text) && /gleich|auch|ebenso|genauso|beide/i.test(text)) plan.size.back = s.size_none; }
+      for (const k of ['front', 'back', 'sleeveL', 'sleeveR']) if (s['size_' + k]) plan.size[k] = s['size_' + k];
+      if (s.none && !s.front && plan.front && s.size_none && s.none.split(' ').length <= 3) delete s.none;
       if (s.none) { if (first && !s.front) s.front = s.none; else if (!first) s.front = [plan.front, s.none].filter(Boolean).join(', '); }
       for (const k of ['bg', 'front', 'back', 'sleeveL', 'sleeveR']) if (s[k]) plan[k] = s[k];
     };
@@ -153,7 +177,8 @@ window.OversizeFlat = (() => {
       const j = await r.json().catch(() => ({}));
       const p = j.plan;
       if (r.ok && p && typeof p === 'object') {
-        const plan = {bg: clean(p.hintergrund), bgKind: /foto/i.test(p.hintergrund_art || '') ? 'foto' : /muster/i.test(p.hintergrund_art || '') ? 'muster' : '', front: clean(p.vorne), back: clean(p.hinten), sleeveL: clean(p.aermel_links), sleeveR: clean(p.aermel_rechts), style: clean(p.stil)};
+        const plan = {bg: clean(p.hintergrund), bgKind: /foto/i.test(p.hintergrund_art || '') ? 'foto' : /muster/i.test(p.hintergrund_art || '') ? 'muster' : '',
+          size: {front: normSize(p.groesse_vorne), back: normSize(p.groesse_hinten), sleeveL: normSize(p.groesse_aermel_links || p.groesse_aermel), sleeveR: normSize(p.groesse_aermel_rechts || p.groesse_aermel)}, front: clean(p.vorne), back: clean(p.hinten), sleeveL: clean(p.aermel_links), sleeveR: clean(p.aermel_rechts), style: clean(p.stil)};
         if (plan.front || plan.back || plan.sleeveL || plan.sleeveR || plan.bg || hasPhoto) { plan.style = styleKey(info, plan); plan.source = 'ki'; return plan; }
       }
     } catch (e) { /* Ersatz unten */ }
@@ -164,9 +189,10 @@ window.OversizeFlat = (() => {
   }
 
   // ------------------------------------------------------------------ 2. Bilder anfordern
-  async function requestImage(api, mode, prompt, style, image, kind = '') {
+  async function requestImage(api, mode, prompt, style, image, kind = '', size = '') {
     const fd = new FormData();
     if (kind) fd.set('kind', kind);
+    if (size) fd.set('size', size);
     const styleText = mode === 'oversize-bg' ? (style ? STYLE_TEXT[style] || '' : kind === 'foto' ? 'Breathtaking, photorealistic, rich in depth and fine natural detail.' : 'Clean, crisp, high-quality textile print pattern.') : (STYLE_TEXT[style] ?? STYLE_TEXT['']);
     fd.set('mode', mode); fd.set('prompt', prompt.slice(0, 1500)); fd.set('style', styleText);
     if (image) fd.set('image', image, 'referenz.' + (image.type === 'image/png' ? 'png' : 'jpg'));
@@ -242,11 +268,11 @@ window.OversizeFlat = (() => {
   }
 
   const MOTIF_RULES = 'Exactly ONE single subject, shown complete and fully visible (nothing cut off at any image edge), centered with generous empty space on all four sides, upright, not mirrored. Isolated on a fully transparent background (if transparency is not possible: plain pure white background). No ground, no cast shadow, no scenery, no frame, no border, no text, no logo, no watermark, no second subject, no copies, no reflections. Colors exactly as requested, applied to the subject itself (e.g. a red elephant has red skin), while keeping realistic anatomy, texture and lighting.';
-  async function makeMotif(api, desc, style, photo) {
-    const prompt = `Subject: ${desc}. ${MOTIF_RULES}`;
+  async function makeMotif(api, desc, style, photo, tall) {
+    const prompt = `Subject: ${desc}. ${MOTIF_RULES}` + (tall ? ' Tall portrait composition: the subject fills the full height of the image from top to bottom margin.' : '');
     let last;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const blob = await requestImage(api, 'oversize-motif', attempt ? prompt + ' Leave a wide empty margin around the whole subject.' : prompt, style, photo);
+      const blob = await requestImage(api, 'oversize-motif', attempt ? prompt + ' Leave a wide empty margin around the whole subject.' : prompt, style, photo, '', tall ? '1024x1536' : '');
       last = await cutout(blob);
       if (!last.cropped) return last.canvas;
     }
@@ -335,10 +361,10 @@ window.OversizeFlat = (() => {
     x.save(); x.translate(cx, cy); if (angle) x.rotate(angle);
     x.imageSmoothingQuality = 'high'; x.drawImage(motif, -w / 2, -h / 2, w, h); x.restore();
   }
-  async function piece(kind, tile, motif) {
+  async function piece(kind, tile, motif, size = '') {
     const [wc, hc] = PIECES[kind], c = canvas(wc * PX_CM, hc * PX_CM), x = c.getContext('2d');
     fillPattern(x, c.width, c.height, tile, PX_CM, c.width / 2, c.height / 2);
-    if (motif) { const [fw, fh] = MOTIF_BOX[kind]; drawMotif(x, motif, c.width / 2, c.height / 2, c.width * fw, c.height * fh); }
+    if (motif) { const [fw, fh, fy] = SIZES[kind][size] || SIZES[kind]['']; drawMotif(x, motif, c.width / 2, c.height * fy, c.width * fw, c.height * fh); }
     const blob = await toBlob(c); c.width = c.height = 1; return blob;
   }
 
@@ -410,7 +436,7 @@ window.OversizeFlat = (() => {
     return o;
   }
 
-  async function mockup(tile, motifs) {
+  async function mockup(tile, motifs, sz = {}) {
     const T = await template(), {W, H} = T;
     // Pro Bereich eine Lage zeichnen: Muster im gleichen Massstab wie im Druck + Motiv in gleicher Lage.
     const layer = canvas(W, H), lx = layer.getContext('2d', {willReadFrequently: true});
@@ -426,11 +452,13 @@ window.OversizeFlat = (() => {
       const right = view === 'front' ? lerpSeam(SEAMS.frontR, 480) : lerpSeam(SEAMS.backR, 480);
       // Körper: Motiv sitzt wie im Druck in der Mitte des Teils – hier in der Mitte der sichtbaren Vorder-/Rückseite
       // (Schulterlinie bis Saum). Massstab über die Breite (Naht zu Naht = Breite des flachen Teils).
-      const bodyCx = (left + right) / 2, bodyCy = (NECK_Y + T.geo[body].y1) / 2;
+      // Motiv in denselben Anteilen wie auf dem flachen Teil: Breite Naht zu Naht, Höhe Schulterlinie bis Saum.
+      const bodyCx = (left + right) / 2, bodyH = T.geo[body].y1 - NECK_Y, bodyCy = NECK_Y + bodyH / 2;
+      const [fw, fh, fy] = SIZES.body[sz[view] || ''] || SIZES.body[''];
       draw(body, () => {
         fillPattern(lx, W, H, tile, s, bodyCx, bodyCy);
         const m = motifs[view];
-        if (m) drawMotif(lx, m, bodyCx, bodyCy, PIECES.body[0] * s * MOTIF_BOX.body[0], PIECES.body[1] * s * MOTIF_BOX.body[1]);
+        if (m) drawMotif(lx, m, bodyCx, NECK_Y + bodyH * fy, (right - left) * fw, bodyH * fh);
       });
       // Ärmel: Bild-links ist vorne der rechte Ärmel des Trägers, hinten der linke.
       const sleeves = view === 'front' ? [[sl, 'sleeveR'], [sr, 'sleeveL']] : [[sl, 'sleeveL'], [sr, 'sleeveR']];
@@ -441,7 +469,8 @@ window.OversizeFlat = (() => {
           // Ärmelmotiv sitzt im Druck mittig auf dem Ärmel (Aussenseite des Arms) und wird in der Vorderansicht gezeigt.
           const m = view === 'front' ? motifs[key] : null;
           // In der Vorschau ist nur ein schmaler Teil des Ärmels sichtbar: Motiv so einpassen, dass es ganz auf der sichtbaren Fläche bleibt.
-          if (m) drawMotif(lx, m, gr.cx, gr.cy, Math.min(PIECES.sleeve[0] * s * MOTIF_BOX.sleeve[0], (gr.x1 - gr.x0) * 0.62), Math.min(PIECES.sleeve[1] * s * MOTIF_BOX.sleeve[1], (gr.y1 - gr.y0) * 0.45), gr.down);
+          const k = {klein: 0.6, mittel: 0.8, gross: 1.15, voll: 1.35}[sz[key]] || 1;
+          if (m) drawMotif(lx, m, gr.cx, gr.cy, Math.min(PIECES.sleeve[0] * s * MOTIF_BOX.sleeve[0] * k, (gr.x1 - gr.x0) * 0.62 * Math.min(k, 1.25)), Math.min(PIECES.sleeve[1] * s * MOTIF_BOX.sleeve[1] * k, (gr.y1 - gr.y0) * 0.45 * Math.min(k, 1.6)), gr.down);
         });
       }
     }
@@ -487,11 +516,16 @@ window.OversizeFlat = (() => {
     // Eigenes Foto ohne Motivangabe vorne: Foto wird zum Vorderseiten-Motiv.
     if (photo && !plan.front) plan.front = 'das Hauptmotiv aus dem mitgelieferten Foto, originalgetreu';
 
-    const same = k => prevState && prevState.plan[k] === plan[k] && prevState.plan.style === plan.style;
+    plan.size = plan.size || {};
+    // Grösse aus dem Wunschtext als Absicherung, falls der Plan keine Grösse liefert.
+    const local = localPlan({...info, changes: info.changes}, null).size || {};
+    for (const k of ['front', 'back', 'sleeveL', 'sleeveR']) if (!plan.size[k] && local[k]) plan.size[k] = local[k];
+    const sz = plan.size, tall = k => (k === 'front' || k === 'back') && sz[k] === 'voll';
+    const same = k => prevState && prevState.plan[k] === plan[k] && prevState.plan.style === plan.style && (prevState.plan.size?.[k] === 'voll') === (sz[k] === 'voll');
     const jobs = {};
     plan.bgKind = plan.bg ? bgKindOf(plan.bg, plan.bgKind) : '';
     jobs.tile = plan.bg ? (prevState && prevState.plan.bg === plan.bg && prevState.plan.style === plan.style ? Promise.resolve(prevState.tile) : makeTile(api, plan.bg, plan.style, plan.bgKind)) : Promise.resolve(null);
-    const motifJob = (k, ref) => !plan[k] ? Promise.resolve(null) : same(k) ? Promise.resolve(prevState.motifs[k]) : makeMotif(api, plan[k], plan.style, ref);
+    const motifJob = (k, ref) => !plan[k] ? Promise.resolve(null) : same(k) ? Promise.resolve(prevState.motifs[k]) : makeMotif(api, plan[k], plan.style, ref, tall(k));
     jobs.front = motifJob('front', photo || null);
     jobs.back = motifJob('back', null);
     jobs.sleeveL = motifJob('sleeveL', null);
@@ -502,13 +536,13 @@ window.OversizeFlat = (() => {
     const motifs = {front: r.front, back: r.back, sleeveL: r.sleeveL, sleeveR: r.sleeveR};
 
     const parts = {
-      front: await piece('body', r.tile, motifs.front),
-      back: await piece('body', r.tile, motifs.back),
-      sleeveL: await piece('sleeve', r.tile, motifs.sleeveL),
-      sleeveR: await piece('sleeve', r.tile, motifs.sleeveR),
+      front: await piece('body', r.tile, motifs.front, sz.front),
+      back: await piece('body', r.tile, motifs.back, sz.back),
+      sleeveL: await piece('sleeve', r.tile, motifs.sleeveL, sz.sleeveL),
+      sleeveR: await piece('sleeve', r.tile, motifs.sleeveR, sz.sleeveR),
       bg: await piece('collar', r.tile, null)
     };
-    const preview = await mockup(r.tile, motifs);
+    const preview = await mockup(r.tile, motifs, sz);
     cache.set(parts, {plan, tile: r.tile, motifs});
     return {parts, preview, plan};
   }
