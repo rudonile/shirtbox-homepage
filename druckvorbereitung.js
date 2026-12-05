@@ -818,6 +818,9 @@
   }
 
   // ---------------------------------------------------------------- Öffentliche Funktion
+  // R15: Kennzeichnung der Oversize-Produktionsdateien, solange der Originalschnitt des Herstellers fehlt.
+  const VORLAEUFIG = 'VORLAEUFIGE SCHNITTMASSE';
+  const VORLAEUFIG_TEXT = 'VORLÄUFIGE SCHNITTMASSE: Der Originalschnitt des Herstellers liegt noch nicht vor. Masse vor der Produktion prüfen.';
   // design: {blob, model, number, rows:[{size, count|quantity}]}  ->  {files:[File], info}
   async function erstelleOversize(design) {
     const modell = design.model in S.MODELLE ? design.model : null;
@@ -851,16 +854,17 @@
         keys.push(k);
       }
       const kunden = zeilen.filter(z => z.druck === g).map(z => `${z.kunde} x${z.anzahl}`).join(', ');
-      const kopf = {groesse: g, kurz: `D${nr}`, lang: `ShirtBOX Design ${nr} · ${m.label} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · Schnittlinie = CutContour`};
+      // R15: Oversize-Schnitt ist noch nicht vom Hersteller -> auf jeder Seite und in der Vorschau deutlich kennzeichnen.
+      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${flat ? VORLAEUFIG + ' · ' : ''}ShirtBOX Design ${nr} · ${m.label} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · Schnittlinie = CutContour`};
       seiten.push({lage, kopf, grad, inhalt: seitenInhalt(lage, kopf, keys)});
       if (!erste) erste = await vorschau(lage, kopf, lage.teile.map(t => t.bild), flat);
       for (const t of lage.teile) { t.bild.canvas.width = t.bild.canvas.height = 1; }
     }
-    const pdfBlob = await pdf(seiten, bilder, {titel: `${base} ${m.label}`, thema: `${flat ? "TEST aus flachen Originalmotiven" : "1:1 aus dem Shirt-Bild"}. Grundschnitt ${P.grundgroesse} (Annahme).`});
+    const pdfBlob = await pdf(seiten, bilder, {titel: `${base} ${m.label}${flat ? ' - ' + VORLAEUFIG : ''}`, thema: `${flat ? VORLAEUFIG + ". TEST aus flachen Originalmotiven" : "1:1 aus dem Shirt-Bild"}. Grundschnitt ${P.grundgroesse} (Annahme).`});
     files.push(new File([pdfBlob], `${base}_Schnittmuster.pdf`, {type: 'application/pdf'}));
     files.push(new File([erste], `${base}_Schnittmuster-Vorschau.jpg`, {type: "image/jpeg"}));
     return {files, info: {
-      modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: flat ? 'Flache KI-Originale; TEST, nicht produktionsfreigegeben' : '1:1 aus dem Shirt-Bild (gleiche Pixel und Farben, keine KI)', hinweise: [],
+      modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: flat ? 'Flache KI-Originale; TEST, nicht produktionsfreigegeben' : '1:1 aus dem Shirt-Bild (gleiche Pixel und Farben, keine KI)', hinweise: flat ? [VORLAEUFIG_TEXT] : [],
       dpi: {bild: Math.round(P.pxProCm * 2.54)},
       groessen: zeilen.map(z => ({...z, extrapoliert: gradiere(modell, z.druck).extrapoliert})),
       boegen: seiten.map(s => ({groesse: s.kopf.groesse, breite: s.lage.breite, hoehe: s.lage.hoehe, masse: s.grad.masse, extrapoliert: s.grad.extrapoliert})),

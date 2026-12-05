@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="robots" content="noindex"/>
+<title>ShirtBOX R15 – 3D-Prototyp Oversize (nur zum Testen)</title>
+<style>
+  body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f141c;color:#e5e7eb}
+  main{max-width:1100px;margin:0 auto;padding:18px}
+  h1{font-size:20px;margin:0 0 4px}
+  p.note{color:#9ca3af;margin:0 0 14px;font-size:13px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+  button,label.file{font:600 14px system-ui,sans-serif;border:0;border-radius:10px;padding:9px 13px;background:#1f2937;color:#fff;cursor:pointer}
+  button[aria-pressed=true]{background:#ff7a2b}
+  .studio-stage{width:100%}
+  .studio-preview{position:relative;margin:0;border-radius:20px;overflow:hidden;background:#747474}
+  .studio-preview img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;background:#6b6b6b}
+  .studio-preview figcaption{display:flex;justify-content:space-around;padding:8px;background:#111827;color:#c5ccd6;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+  #still{width:100%;border-radius:14px;margin-top:10px;display:block}
+  pre{white-space:pre-wrap;background:#111827;border-radius:10px;padding:10px;font-size:12px;color:#a7f3d0}
+  .own{display:none;gap:8px;flex-wrap:wrap}.own.on{display:flex}
+  label.file input{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>ShirtBOX R15 – 3D-Prototyp Oversize T-Shirt</h1>
+  <p class="note">Interne Testseite (nicht verlinkt). Baut die flachen Druckteile genau wie der Designer (oversize-flat.js) und legt sie auf das 3D-Modell. Masse vorläufig.</p>
+  <div class="row" id="designs">
+    <button type="button" data-d="stern" aria-pressed="true">Sternenhimmel + roter Elefant</button>
+    <button type="button" data-d="weiss">Weiss + Elefant (ohne Muster)</button>
+    <button type="button" data-d="test">Orientierungstest (Vorne/Hinten/Links/Rechts)</button>
+    <button type="button" data-d="eigen">Eigene Bilder</button>
+  </div>
+  <div class="own row" id="own">
+    <label class="file">Stoffmuster (Kachel)<input type="file" accept="image/*" data-k="tile"></label>
+    <label class="file">Motiv vorne<input type="file" accept="image/*" data-k="front"></label>
+    <label class="file">Motiv hinten<input type="file" accept="image/*" data-k="back"></label>
+    <label class="file">Motiv Ärmel<input type="file" accept="image/*" data-k="sleeve"></label>
+  </div>
+  <div class="studio-stage">
+    <figure class="studio-preview">
+      <img id="studio-image" src="anleitung/oversize-vorlage-3x2.jpg?v=20261116" width="1536" height="1024" alt=""/>
+      <figcaption><span>Vorne</span><span>Hinten</span></figcaption>
+    </figure>
+  </div>
+  <p class="note" style="margin-top:12px">Standbild (geht in Warenkorb, Bestellung und Mail als „Vorschau.png“):</p>
+  <img id="still" alt="Standbild"/>
+  <pre id="log">Lade …</pre>
+</main>
+<script src="oversize-3d-modell.js?v=r15"></script>
+<script src="oversize-3d.js?v=r15"></script>
+<script src="oversize-flat.js?v=r15"></script>
+<script>
+(async () => {
+  const log = document.getElementById('log'), out = [];
+  const say = t => { out.push(t); log.textContent = out.join('\n'); };
+  const stage = document.querySelector('.studio-stage'), still = document.getElementById('still');
+  const load = async src => { const r = await fetch(src); if (!r.ok) throw Error(src + ' fehlt'); const b = await r.blob(); const bmp = await createImageBitmap(b); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close(); return c; };
+  const fileCanvas = async f => { const bmp = await createImageBitmap(f); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0); bmp.close(); return c; };
+  const piece = window.OversizeFlat._test.piece;
+  const own = {};
+  async function parts(kind) {
+    let tile = null, f = null, b = null, sl = null, sr = null;
+    if (kind === 'stern' || kind === 'weiss') {
+      if (kind === 'stern') tile = await load('testdaten-3d/sternenhimmel-kachel.png');
+      f = await load('testdaten-3d/motiv-vorne.png'); b = await load('testdaten-3d/motiv-hinten.png'); sl = sr = f;
+    } else if (kind === 'test') {
+      f = await load('testdaten-3d/test-vorne.png'); b = await load('testdaten-3d/test-hinten.png');
+      sl = await load('testdaten-3d/test-links.png'); sr = await load('testdaten-3d/test-rechts.png');
+    } else { tile = own.tile || null; f = own.front || null; b = own.back || null; sl = sr = own.sleeve || null; }
+    return {front: await piece('body', tile, f), back: await piece('body', tile, b), sleeveL: await piece('sleeve', tile, sl), sleeveR: await piece('sleeve', tile, sr), bg: await piece('collar', tile, null)};
+  }
+  async function run(kind) {
+    const t0 = performance.now();
+    const p = await parts(kind); const t1 = performance.now();
+    let blob = null; try { blob = await Oversize3D.snapshot(p); } catch (e) { say('Standbild-Fehler: ' + e.message); }
+    const t2 = performance.now();
+    if (blob) { const u = URL.createObjectURL(blob); document.getElementById('studio-image').src = u; still.src = u; }
+    await Oversize3D.show(stage, p); const t3 = performance.now();
+    say(`${kind}: Druckteile ${Math.round(t1 - t0)} ms · Standbild ${Math.round(t2 - t1)} ms · 3D-Ansicht ${Math.round(t3 - t2)} ms`);
+    window.__done = kind;
+  }
+  say('WebGL2: ' + Oversize3D.supported() + ' · Gerät: ' + navigator.userAgent);
+  try { const T = await Oversize3D.load(); say('Three.js r' + T.REVISION + ' geladen'); } catch (e) { say('Three.js FEHLT: ' + e.message); return; }
+  document.getElementById('designs').addEventListener('click', e => {
+    const btn = e.target.closest('button'); if (!btn) return;
+    document.querySelectorAll('#designs button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    document.getElementById('own').classList.toggle('on', btn.dataset.d === 'eigen');
+    run(btn.dataset.d).catch(err => say('Fehler: ' + err.message));
+  });
+  document.querySelectorAll('#own input').forEach(inp => inp.addEventListener('change', async () => { if (inp.files[0]) { own[inp.dataset.k] = await fileCanvas(inp.files[0]); run('eigen').catch(err => say('Fehler: ' + err.message)); } }));
+  window.__run = run;
+  await run(new URLSearchParams(location.search).get('d') || 'stern');
+})();
+</script>
+</body>
+</html>

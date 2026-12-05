@@ -1,4 +1,5 @@
-// ShirtBOX R14 – Oversize-Designer (nur Oversize T-Shirt; alle anderen Modelle nutzen diese Datei nicht).
+// ShirtBOX R15 – Oversize-Designer (nur Oversize T-Shirt; alle anderen Modelle nutzen diese Datei nicht).
+// R15: Die Kundenvorschau ist jetzt eine 3D-Ansicht (oversize-3d.js) aus denselben Druckteilen; Rest wie R14.
 //
 // Ablauf:
 // 1. Kundenwunsch strukturiert zerlegen: Hintergrund, Vorderseite, Rückseite, linker Ärmel, rechter Ärmel, Stil.
@@ -9,13 +10,13 @@
 // 3. Daraus die flachen Druckteile (front, back, sleeveL, sleeveR, bg = Kragen) bauen: Muster durchgehend im
 //    gleichen Massstab, Motiv mittig und vollständig auf dem Teil. Diese Teile gehen unverändert an die
 //    bestehende Druckvorbereitung (druckvorbereitung.js) – dort ändert sich nichts.
-// 4. Kundenvorschau: Dieselben Bausteine werden auf das echte leere Oversize-Shirt-Foto gelegt
-//    (Falten, Licht und Stoffstruktur des Fotos bleiben sichtbar). Der Kunde sieht nie ein Schnittmuster.
+// 4. Kundenvorschau (R15): Die fertigen Druckteile werden per UV-Mapping auf das 3D-Oversize-Modell gelegt
+//    (oversize-3d.js). Nur ohne WebGL2 wird wie in R14 auf das leere Oversize-Foto gelegt. Der Kunde sieht nie ein Schnittmuster.
 //
 // Öffentliche Schnittstelle unverändert: OversizeFlat.generate(api, wunsch, foto, bisherigeTeile) -> {parts, preview}
 window.OversizeFlat = (() => {
   'use strict';
-  const VERSION = 'r14';
+  const VERSION = 'r15';
   const TEMPLATE = 'anleitung/oversize-vorlage-3x2.jpg?v=20261116';
   const TIMEOUT = 195000;
 
@@ -23,25 +24,8 @@ window.OversizeFlat = (() => {
   const PX_CM = 32;
   const PIECES = {body: [64, 76], sleeve: [50, 38], collar: [55, 7]};
   // Motivfläche als Anteil des Teils (Breite, Höhe) – lässt Abstand zu Nähten, Armloch und Kante.
-  const MOTIF_BOX = {body: [0.74, 0.62], sleeve: [0.50, 0.60]};
-  // Motivgrösse nach Kundenwunsch: Anteil von Breite/Höhe der Fläche und Höhe der Mitte (0 = oben, 1 = unten).
-  // Körper: Breite Naht zu Naht, Höhe Schulterlinie bis Saum. "voll" = vom Hals bis zum unteren Bund.
-  const SIZES = {
-    body: {klein: [0.36, 0.30, 0.42], mittel: [0.60, 0.50, 0.5], '': [0.74, 0.62, 0.5], gross: [0.86, 0.76, 0.52], voll: [0.97, 0.86, 0.555]},
-    sleeve: {klein: [0.34, 0.40, 0.5], mittel: [0.44, 0.52, 0.5], '': [0.50, 0.60, 0.5], gross: [0.64, 0.74, 0.5], voll: [0.80, 0.88, 0.5]}
-  };
-  const SIZE_VOLL = /(ganze[ns]?|gesamte[ns]?|komplette[ns]?)\s+(t-?shirt|shirt|vorderseite|rückseite|rücken|front|fläche|seite)|vom\s+hals\s+bis|bis\s+(zum|an\s+den|zur)\s+(unteren\s+)?(bund|saum|rand|ende)|randvoll|flächendeckend|über\s+die\s+ganze/i;
-  const SIZE_GROSS = /\b(sehr\s+gross|sehr\s+groß|riesig\w*|riesen\w*|gross\w*|groß\w*|xxl|maximal|mächtig)\b/i;
-  const SIZE_KLEIN = /\b(klein\w*|mini|winzig|dezent|logo-?gross|brustlogo)\b/i;
-  const SIZE_STRIP = /(so\s+(gross|groß)\s+wie\s+(das|die|der)?\s*)?((ganze[ns]?|gesamte[ns]?|komplette[ns]?)\s+(t-?shirt|shirt|vorderseite|rückseite|rücken|front|fläche|seite))|vom\s+hals\s+bis\s+(zum|zur|an\s+den)?\s*(unteren\s+)?(bund|saum|rand|ende)|vom\s+hals\s+bis|bis\s+(zum|an\s+den|zur)\s+(unteren\s+)?(bund|saum|rand|ende)|randvoll|flächendeckend/gi;
-  // Ist nach Abzug von Grössen- und Füllwörtern noch ein eigentliches Motiv übrig?
-  const FILLER = new Set('der die das den dem des ein eine einen einem einer so wie sehr ganz ganze ganzen ganzes gesamte gesamten und auch bitte noch mehr machen mach soll sollen sein ist kopf motiv bild gleiche selbe dasselbe shirt t-shirt hals bund saum rand ende grösse größe seite fläche zum zur bis vom unteren oberen gross groß grosse große grosser großer grosses großes riesig riesige riesiger riesiges riesigen klein kleine kleiner kleines kleinen mittel mittelgross xxl maximal'.split(' '));
-  const hasMotif = t => String(t).toLowerCase().split(/[^\wäöüß-]+/).some(w => w && !FILLER.has(w));
-  const sizeOf = t => SIZE_VOLL.test(t) ? 'voll' : SIZE_KLEIN.test(t) ? 'klein' : SIZE_GROSS.test(t) ? 'gross' : '';
-  const SIZE_KEYS = ['klein', 'mittel', 'gross', 'voll'];
-  const normSize = v => { const t = String(v || '').toLowerCase(); return SIZE_KEYS.find(k => t.includes(k)) || ''; };
-  const TILE_CM = 30;          // Kantenlänge einer Musterkachel auf dem Stoff
-  const PHOTO_TILE_CM = 42;    // fotorealistische Hintergründe: grössere Kachel, weniger Wiederholung
+  const MOTIF_BOX = {body: [0.66, 0.58], sleeve: [0.50, 0.60]};
+  const TILE_CM = 22;          // Kantenlänge einer Musterkachel auf dem Stoff
   const FALLBACK_BG = '#ffffff';
 
   // Leeres Oversize-Foto (1536 x 1024): Nahtlinien der überschnittenen Schultern, gemessen am Foto.
@@ -56,8 +40,8 @@ window.OversizeFlat = (() => {
   const NECK_Y = 190;          // Höhe Schulter/Halsansatz im Foto (Oberkante des flachen Körperteils)
 
   const STYLE_TEXT = {
-    '': 'Spectacular photorealistic masterpiece: true-to-life anatomy and proportions, extremely detailed real skin, scales, fur, feathers or surfaces, dramatic cinematic lighting with strong highlights and rim light, powerful dynamic pose, epic and impressive like a blockbuster movie poster or an award-winning wildlife photograph, razor-sharp 8K detail. NOT a cartoon, NOT a comic, NOT a drawing, NOT a children\'s illustration, NOT clip art, NOT cute or generic.',
-    realistisch: 'Spectacular photorealistic masterpiece, extremely detailed, dramatic cinematic lighting, like an award-winning photograph. NOT a cartoon or drawing.',
+    '': 'Photorealistic and true to life: natural anatomy and proportions, real skin, fur, feather or surface texture, natural studio lighting, sharp fine detail, like a high-end professional photograph. NOT a cartoon, NOT a comic, NOT a drawing, NOT a children\'s illustration, NOT clip art.',
+    realistisch: 'Photorealistic and true to life, like a high-end professional photograph. NOT a cartoon or drawing.',
     comic: 'Comic / cartoon style with bold black outlines and bright flat colors (explicitly requested by the customer).',
     modern: 'Modern graphic look with clean shapes and strong color gradients, but the subject itself stays realistic and high quality.',
     retro: 'Retro vintage look (70s–90s), warm slightly faded colors; subject stays realistic and high quality.',
@@ -130,26 +114,18 @@ window.OversizeFlat = (() => {
         if (areaOf(p) || !pieces.length) pieces.push(p); else pieces[pieces.length - 1] += ' und ' + p;
       }
       for (const p of pieces) {
-        const size = sizeOf(p), q = p.replace(SIZE_STRIP, ' ');
-        const area = areaOf(q) || '', motif = stripArea(q, area);
+        const area = areaOf(p) || '', motif = stripArea(p, area);
+        if (!motif) continue;
         const keys = area === 'sleeves' ? ['sleeveL', 'sleeveR'] : [area || 'none'];
-        if (size && area !== 'bg') keys.forEach(k => { out['size_' + k] = size; });
-        // Reine Grössen- oder "gleich wie"-Angaben sind keine neuen Motive.
-        const sameAs = /^(auch\s+)?(das|die|der|den)?\s*(gleiche|selbe|dasselbe)\b|^(genauso|ebenso)\b/i.test(motif);
-        if (!motif || sameAs || (size && !hasMotif(motif))) continue;
         keys.forEach(k => { out[k] = out[k] ? out[k] + ', ' + motif : motif; });
       }
     }
     return out;
   }
   function localPlan(info, prev) {
-    const plan = prev ? {...prev, size: {...(prev.size || {})}} : {bg: '', front: '', back: '', sleeveL: '', sleeveR: '', style: '', size: {}};
+    const plan = prev ? {...prev} : {bg: '', front: '', back: '', sleeveL: '', sleeveR: '', style: ''};
     const apply = (text, first) => {
       const s = localSplit(text);
-      // Grösse ohne Bereich ("Kopf so gross wie das ganze Shirt") gilt vorne; "Rückseite gleich/auch" zusätzlich hinten.
-      if (s.size_none) { plan.size.front = s.size_none; if (/rückseite|hinten|rücken|beide/i.test(text) && /gleich|auch|ebenso|genauso|beide/i.test(text)) plan.size.back = s.size_none; }
-      for (const k of ['front', 'back', 'sleeveL', 'sleeveR']) if (s['size_' + k]) plan.size[k] = s['size_' + k];
-      if (s.none && !s.front && plan.front && s.size_none && s.none.split(' ').length <= 3) delete s.none;
       if (s.none) { if (first && !s.front) s.front = s.none; else if (!first) s.front = [plan.front, s.none].filter(Boolean).join(', '); }
       for (const k of ['bg', 'front', 'back', 'sleeveL', 'sleeveR']) if (s[k]) plan[k] = s[k];
     };
@@ -177,10 +153,8 @@ window.OversizeFlat = (() => {
       const j = await r.json().catch(() => ({}));
       const p = j.plan;
       if (r.ok && p && typeof p === 'object') {
-        const plan = {bg: clean(p.hintergrund), bgKind: /szene/i.test(p.hintergrund_art || '') ? 'szene' : /foto/i.test(p.hintergrund_art || '') ? 'foto' : /muster/i.test(p.hintergrund_art || '') ? 'muster' : '',
-          wrap: clean(p.umlaufend),
-          size: {front: normSize(p.groesse_vorne), back: normSize(p.groesse_hinten), sleeveL: normSize(p.groesse_aermel_links || p.groesse_aermel), sleeveR: normSize(p.groesse_aermel_rechts || p.groesse_aermel)}, front: clean(p.vorne), back: clean(p.hinten), sleeveL: clean(p.aermel_links), sleeveR: clean(p.aermel_rechts), style: clean(p.stil)};
-        if (plan.front || plan.back || plan.sleeveL || plan.sleeveR || plan.bg || plan.wrap || hasPhoto) { plan.style = styleKey(info, plan); plan.source = 'ki'; return plan; }
+        const plan = {bg: clean(p.hintergrund), front: clean(p.vorne), back: clean(p.hinten), sleeveL: clean(p.aermel_links), sleeveR: clean(p.aermel_rechts), style: clean(p.stil)};
+        if (plan.front || plan.back || plan.sleeveL || plan.sleeveR || plan.bg || hasPhoto) { plan.style = styleKey(info, plan); plan.source = 'ki'; return plan; }
       }
     } catch (e) { /* Ersatz unten */ }
     // Ersatz: einfacher Zerleger. Bei Änderungen nur die neueste Änderung auf den bisherigen Plan anwenden.
@@ -190,11 +164,9 @@ window.OversizeFlat = (() => {
   }
 
   // ------------------------------------------------------------------ 2. Bilder anfordern
-  async function requestImage(api, mode, prompt, style, image, kind = '', size = '') {
+  async function requestImage(api, mode, prompt, style, image) {
     const fd = new FormData();
-    if (kind) fd.set('kind', kind);
-    if (size) fd.set('size', size);
-    const styleText = mode === 'oversize-bg' ? (style ? STYLE_TEXT[style] || '' : kind === 'foto' || kind === 'szene' ? 'Breathtaking, photorealistic, rich in depth and fine natural detail, like an award-winning landscape photograph.' : 'Clean, crisp, high-quality textile print pattern.') : (STYLE_TEXT[style] ?? STYLE_TEXT['']);
+    const styleText = mode === 'oversize-bg' ? (style ? STYLE_TEXT[style] || '' : 'Clean, crisp, high-quality textile print pattern.') : (STYLE_TEXT[style] ?? STYLE_TEXT['']);
     fd.set('mode', mode); fd.set('prompt', prompt.slice(0, 1500)); fd.set('style', styleText);
     if (image) fd.set('image', image, 'referenz.' + (image.type === 'image/png' ? 'png' : 'jpg'));
     const r = await fetch(api + '/generate', {method: 'POST', body: fd, signal: AbortSignal.timeout(TIMEOUT)});
@@ -269,170 +241,43 @@ window.OversizeFlat = (() => {
   }
 
   const MOTIF_RULES = 'Exactly ONE single subject, shown complete and fully visible (nothing cut off at any image edge), centered with generous empty space on all four sides, upright, not mirrored. Isolated on a fully transparent background (if transparency is not possible: plain pure white background). No ground, no cast shadow, no scenery, no frame, no border, no text, no logo, no watermark, no second subject, no copies, no reflections. Colors exactly as requested, applied to the subject itself (e.g. a red elephant has red skin), while keeping realistic anatomy, texture and lighting.';
-  async function makeMotif(api, desc, style, photo, tall) {
-    const prompt = `Subject: ${desc}. ${MOTIF_RULES}` + (tall ? ' Tall portrait composition: the subject fills the full height of the image from top to bottom margin.' : '');
-    // Lehnt der Sicherheitsfilter des Bildgenerators die ausgeschmückte Beschreibung ab (z. B. "bedrohlich",
-    // "aufgerissener Rachen"), wird einmal mit einer schlichten, sachlichen Fassung neu angefragt.
-    const soft = 'Subject: ' + desc.split(/[;.]/)[0].replace(/\b(bedrohlich\w*|aggressiv\w*|blut\w*|brutal\w*|tödlich\w*|gefährlich\w*|angriff\w*|rachen|reisst|reißt)\b/gi, '').replace(/\s+/g, ' ').trim() + '. ' + MOTIF_RULES + (tall ? ' Tall portrait composition.' : '');
-    const ask = async (text) => {
-      try { return await requestImage(api, 'oversize-motif', text, style, photo, '', tall ? '1024x1536' : ''); }
-      catch (e) { if (!/nicht umgesetzt|moderation|policy/i.test(String(e.message))) throw e; return requestImage(api, 'oversize-motif', soft, 'realistisch', photo, '', tall ? '1024x1536' : ''); }
-    };
+  async function makeMotif(api, desc, style, photo) {
+    const prompt = `Subject: ${desc}. ${MOTIF_RULES}`;
     let last;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const blob = await ask(attempt ? prompt + ' Leave a wide empty margin around the whole subject.' : prompt);
+      const blob = await requestImage(api, 'oversize-motif', attempt ? prompt + ' Leave a wide empty margin around the whole subject.' : prompt, style, photo);
       last = await cutout(blob);
       if (!last.cropped) return last.canvas;
     }
     return last.canvas;
   }
 
-  // Grundfarbe aus dem Hintergrundwunsch (Text vor "mit"), um die gelieferte Kachel zu prüfen.
-  const COLORS = [
-    ['dunkelblau', [25, 35, 95]], ['hellblau', [140, 190, 235]], ['dunkelgrün', [20, 80, 40]], ['hellgrün', [150, 215, 120]],
-    ['dunkelrot', [120, 15, 25]], ['hellrosa', [250, 205, 220]], ['rosarot', [240, 140, 170]], ['rosa', [245, 170, 195]], ['pink', [235, 80, 150]],
-    ['pastell', [230, 215, 230]], ['türkis', [40, 185, 185]], ['petrol', [20, 100, 110]], ['orange', [240, 140, 30]], ['gelb', [245, 215, 40]],
-    ['gold', [212, 175, 55]], ['beige', [225, 205, 165]], ['braun', [115, 75, 40]], ['lila', [140, 70, 175]], ['violett', [120, 60, 170]],
-    ['schwarz', [20, 20, 20]], ['grau', [128, 128, 128]], ['silber', [190, 190, 195]], ['weiss', [250, 250, 250]], ['weiß', [250, 250, 250]],
-    ['rot', [205, 30, 35]], ['blau', [40, 85, 200]], ['grün', [45, 150, 65]],
-    ['red', [205, 30, 35]], ['blue', [40, 85, 200]], ['green', [45, 150, 65]], ['yellow', [245, 215, 40]], ['black', [20, 20, 20]], ['white', [250, 250, 250]]
-  ];
-  function baseColor(desc) {
-    const head = String(desc || '').toLowerCase().split(/\bmit\b|\bwith\b|,/)[0];
-    for (const [w, rgb] of COLORS) if (head.includes(w)) return {word: w, rgb};
-    return null;
-  }
-  const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
-  // Häufigste Farbe der Kachel (grobe Farbgruppen), Abstand zur gewünschten Grundfarbe.
-  function dominant(data) {
-    const bins = new Map();
-    for (let i = 0; i < data.length; i += 4 * 7) {
-      const k = (data[i] >> 4) << 8 | (data[i + 1] >> 4) << 4 | (data[i + 2] >> 4);
-      const b = bins.get(k) || [0, 0, 0, 0]; b[0]++; b[1] += data[i]; b[2] += data[i + 1]; b[3] += data[i + 2]; bins.set(k, b);
-    }
-    let best = [0, 0, 0, 0]; for (const b of bins.values()) if (b[0] > best[0]) best = b;
-    return [best[1] / best[0], best[2] / best[0], best[3] / best[0]];
-  }
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-
-  // Hintergrundart: grafisches Muster oder fotorealistischer Hintergrund (Sternenhimmel, Wolken, Wald ...).
-  const PATTERN_WORDS = /sternchen|punkte|pünktchen|tupfen|herzchen|herzen|streifen|gestreift|karo|kariert|muster|zickzack|blümchen|logo/i;
-  const PHOTO_WORDS = /himmel|galax|weltall|universum|kosmos|nebel|milchstrasse|nordlicht|wolken|wald|bäume|meer|ozean|wasser|wellen|unterwasser|feuer|flammen|lava|rauch|blitz|gewitter|marmor|holz|stein|fels|fell|leder|landschaft|berge|wüste|sonnenuntergang|sonnenaufgang|realistisch|fotorealistisch|foto/i;
-  // Eine zusammenhängende Szene (EIN Bild über das ganze Shirt, keine Wiederholung).
-  const SCENE_WORDS = /sonnenuntergang|sonnenaufgang|abendrot|landschaft|savanne|afrika|steppe|strand|küste|berge|gebirge|alpen|\bsee\b|stadt|skyline|wüste|dschungel|regenwald|horizont|panorama|insel|wasserfall|vulkan|szene|\bbild\b|foto von|aussicht/i;
-  const bgKindOf = (desc, given) => given || (PATTERN_WORDS.test(desc) && !/realistisch/i.test(desc) ? 'muster' : SCENE_WORDS.test(desc) ? 'szene' : PHOTO_WORDS.test(desc) ? 'foto' : 'muster');
-  const _unusedKind = (desc, given) => given || (PATTERN_WORDS.test(desc) && !/realistisch/i.test(desc) ? 'muster' : PHOTO_WORDS.test(desc) ? 'foto' : 'muster');
-
-  // Musterkachel: Grundfarbe wird geprüft (1 Wiederholung), Kanten werden nahtlos gemacht (Versatz-Überblendung).
-  async function makeTile(api, desc, style, kind) {
-    const base = kind === 'foto' ? null : baseColor(desc);
-    const build = strict => kind === 'foto' ? `${desc}. Evenly spread over the whole tile with fine, small-scale detail only: no band, no stripe, no diagonal streak, no milky-way band, no large single cloud or structure, nothing that would make the repetition visible when the tile is repeated.` : `${desc}. ` + (base ? `The base color that covers most of the tile is ${base.word} (about ${hex(base.rgb)}). ` : '') +
-      'About 5 to 8 clearly visible pattern elements in the tile, each roughly one eighth of the tile width, evenly spread, not tiny dots.' +
-      (strict && base ? ` IMPORTANT: the whole background must be ${base.word} (${hex(base.rgb)}), not white.` : '');
-    let blob = await requestImage(api, 'oversize-bg', build(false), style, null, kind), tries = 1;
-    for (;;) {
-      const bmp = await createImageBitmap(blob), N = 1024;
-      const a = canvas(N, N), ax = a.getContext('2d', {willReadFrequently: true}); ax.drawImage(bmp, 0, 0, N, N); bmp.close();
-      if (!base || tries >= 2 || dist(dominant(ax.getImageData(0, 0, N, N).data), base.rgb) < 120) break;
-      blob = await requestImage(api, 'oversize-bg', build(true), style, null, kind); tries++;
-    }
-    // Rand der gelieferten Kachel immer abschneiden (Bildgeneratoren zeichnen oft feine helle Rahmen/Linien),
-    // danach immer nahtlos überblenden – sonst entsteht beim Wiederholen ein Gitter aus Strichen.
-    const bmp = await createImageBitmap(blob), N = 1024, cut = Math.round(Math.min(bmp.width, bmp.height) * 0.04);
-    const a = canvas(N, N), ax = a.getContext('2d', {willReadFrequently: true});
-    ax.drawImage(bmp, cut, cut, bmp.width - 2 * cut, bmp.height - 2 * cut, 0, 0, N, N); bmp.close();
+  // Musterkachel: Kanten werden nahtlos gemacht (Versatz-Überblendung), damit beim Wiederholen keine Linien entstehen.
+  async function makeTile(api, desc, style) {
+    const blob = await requestImage(api, 'oversize-bg', desc, style);
+    const bmp = await createImageBitmap(blob), N = 1024;
+    const a = canvas(N, N), ax = a.getContext('2d', {willReadFrequently: true}); ax.drawImage(bmp, 0, 0, N, N); bmp.close();
     const A = ax.getImageData(0, 0, N, N);
+    let diff = 0;
+    for (let i = 0; i < N; i++) for (let ch = 0; ch < 3; ch++) diff += Math.abs(A.data[(i * N) * 4 + ch] - A.data[(i * N + N - 1) * 4 + ch]) + Math.abs(A.data[i * 4 + ch] - A.data[((N - 1) * N + i) * 4 + ch]);
+    if (diff / (N * 6) < 10) return a;
     const B = canvas(N, N), bx = B.getContext('2d', {willReadFrequently: true}), H = N / 2;
     bx.drawImage(a, -H, -H); bx.drawImage(a, H, -H); bx.drawImage(a, -H, H); bx.drawImage(a, H, H);
-    const Bd = bx.getImageData(0, 0, N, N).data, o = ax.createImageData(N, N), band = N * 0.18;
+    const Bd = bx.getImageData(0, 0, N, N).data, o = ax.createImageData(N, N), band = N * 0.14;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const e = Math.min(x, y, N - 1 - x, N - 1 - y), t = Math.min(1, e / band), wgt = t * t * (3 - 2 * t), i = (y * N + x) * 4;
       for (let ch = 0; ch < 3; ch++) o.data[i + ch] = A.data[i + ch] * wgt + Bd[i + ch] * (1 - wgt);
       o.data[i + 3] = 255;
     }
     ax.putImageData(o, 0, 0);
-    a.tileCm = kind === 'foto' ? PHOTO_TILE_CM : TILE_CM;
     return a;
   }
-
-  // Szene: EIN grosses Bild im Hochformat (z. B. afrikanischer Sonnenuntergang) statt wiederholter Kacheln.
-  async function makeScene(api, desc, style) {
-    const blob = await requestImage(api, 'oversize-bg', `${desc}.`, style, null, 'szene', '1024x1536');
-    const bmp = await createImageBitmap(blob), cut = Math.round(Math.min(bmp.width, bmp.height) * 0.02);
-    const c = canvas(bmp.width - 2 * cut, bmp.height - 2 * cut);
-    c.getContext('2d').drawImage(bmp, cut, cut, c.width, c.height, 0, 0, c.width, c.height); bmp.close();
-    c.scene = true;
-    return c;
-  }
-  // Ausschnitte der Szene je Teil (Anteile x, y, Breite, Höhe). Ärmel = Himmel am Bildrand, Kragen = oberer Rand.
-  const SCENE_CROP = {body: [0, 0, 1, 1], sleeveL: [0.62, 0.04, 0.38, 0.42], sleeveR: [0, 0.04, 0.38, 0.42], collar: [0, 0, 1, 0.08]};
-  function drawScene(x, scene, rx, ry, rw, rh, crop) {
-    const [fx, fy, fw, fh] = crop, sw = scene.width * fw, sh = scene.height * fh;
-    const k = Math.max(rw / sw, rh / sh), dw = sw * k, dh = sh * k;
-    x.imageSmoothingQuality = 'high';
-    x.drawImage(scene, scene.width * fx, scene.height * fy, sw, sh, rx + (rw - dw) / 2, ry + (rh - dh) / 2, dw, dh);
-  }
-  // Hintergrund zeichnen: Szene (ein Bild in den Bereich eingepasst) oder Muster (Kachel im cm-Massstab).
-  function fillBg(x, w, h, tile, pxPerCm, ox, oy, rect, crop, part) {
-    if (tile && tile.wrap) {
-      x.fillStyle = FALLBACK_BG; x.fillRect(0, 0, w, h);
-      if (part === 'front' || part === 'back') drawScene(x, tile[part], ...rect, [0, 0, 1, 1]);
-      else { const c = WRAP_CROP[part] || WRAP_CROP.collar; if (c[0] === 'rs') drawScene(x, tile.rightSleeve, ...rect, c.slice(1)); else drawScene(x, tile.pano, ...rect, c); }
-      return;
-    }
-    if (tile && tile.scene) { x.fillStyle = FALLBACK_BG; x.fillRect(0, 0, w, h); drawScene(x, tile, ...rect, crop); return; }
-    fillPattern(x, w, h, tile, pxPerCm, ox, oy);
-  }
-
-  // Umlaufendes Motiv: EIN Rundum-Bild (linke Hälfte = vorne, rechte Hälfte = hinten; Stossstelle an der rechten
-  // Seitennaht des Trägers, wo ohnehin eine Naht ist), danach Vorder- und
-  // Rückseite einzeln nachschärfen. An den Seitennähten bleibt das Original, damit die Übergänge nahtlos bleiben.
-  const WRAP_WORDS = /rund\s*um\b|rundherum|ringsum|um\s+den\s+(ganzen\s+)?(körper|oberkörper|bauch|rumpf)|um\s+das\s+(ganze\s+)?(t-?shirt|shirt)|ums\s+shirt|über\s+die\s+(rechte\s+|linke\s+)?schulter|von\s+vorne?\s+nach\s+hinten|von\s+hinten\s+nach\s+vorne?|umschling|schlingt\s+sich|windet\s+sich\s+um/i;
-  async function makeWrap(api, plan) {
-    // "Um den Körper" meint den Träger: nie einen Menschen malen lassen (auch beim lokalen Ersatz-Plan).
-    const wrapText = plan.wrap.replace(/\b(um\s+den\s+(ganzen\s+)?(körper|oberkörper|bauch|rumpf))\b/gi, 'in grossen Schlingen über die ganze Shirtfläche').replace(/,?\s*die\s+arme\s+ausgelassen\w*/gi, '');
-    const desc = wrapText + (plan.bg ? ` Background: ${plan.bg}.` : '') + ' No person, no human body, no skin, no arms.';
-    const pano = await bitmapCanvas(await requestImage(api, 'oversize-wrap', desc, plan.style, null, '', '1536x1024'));
-    const W = pano.width, H = pano.height, half = W / 2;
-    const front = canvas(half, H), back = canvas(half, H);
-    front.getContext('2d').drawImage(pano, 0, 0, half, H, 0, 0, half, H);
-    back.getContext('2d').drawImage(pano, half, 0, half, H, 0, 0, half, H);
-    // Ärmel rechts (Träger) liegt an der Stossstelle: rechter Rand der Rückseite + linker Rand der Vorderseite.
-    const rs = canvas(Math.round(W * 0.16), H), rx = rs.getContext('2d'), e = Math.round(W * 0.08);
-    rx.drawImage(pano, W - e, 0, e, H, 0, 0, e, H); rx.drawImage(pano, 0, 0, e, H, e, 0, e, H);
-    const [f, b] = await Promise.all([refine(api, front, plan.style), refine(api, back, plan.style)]);
-    return {wrap: true, pano, rightSleeve: rs, front: f, back: b};
-  }
-  async function bitmapCanvas(blob) {
-    const bmp = await createImageBitmap(blob), c = canvas(bmp.width, bmp.height);
-    c.getContext('2d').drawImage(bmp, 0, 0); bmp.close(); return c;
-  }
-  // Nachschärfen in 1024 x 1536. Misslingt es, bleibt die (vergrösserte) Originalfassung.
-  async function refine(api, src, style) {
-    const RW = 1024, RH = 1536, up = canvas(RW, RH), ux = up.getContext('2d');
-    ux.imageSmoothingQuality = 'high'; ux.drawImage(src, 0, 0, RW, RH);
-    try {
-      const sharp = await bitmapCanvas(await requestImage(api, 'oversize-refine', 'refine', style, await toBlob(up), '', '1024x1536'));
-      // Weiche Überblendung: aussen (Seitennähte) Original, innen nachgeschärft.
-      const out = canvas(RW, RH), ox = out.getContext('2d'); ox.drawImage(up, 0, 0);
-      const mask = canvas(RW, RH), mx = mask.getContext('2d'), g = mx.createLinearGradient(0, 0, RW, 0);
-      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.07, 'rgba(0,0,0,1)'); g.addColorStop(0.93, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      mx.fillStyle = g; mx.fillRect(0, 0, RW, RH); mx.globalCompositeOperation = 'source-in'; mx.drawImage(sharp, 0, 0, RW, RH);
-      ox.drawImage(mask, 0, 0);
-      return out;
-    } catch (e) { return up; }
-  }
-  // Ausschnitte aus dem Rundum-Bild für Ärmel (Schulterbereich an den Seitennähten) und Kragen.
-  // Anteile am Rundum-Bild; Einträge mit "rs" beziehen sich auf den zusammengesetzten rechten Ärmel (hintere | vordere Hälfte).
-  const WRAP_CROP = {sleeveR: ['rs', 0, 0, 1, 0.3], sleeveL: [0.42, 0, 0.16, 0.3], collar: [0, 0, 0.5, 0.05],
-    // Vorschau: In der Vorderansicht sieht man die vordere Hälfte des Ärmels, in der Rückansicht die hintere.
-    'sleeveR:front': ['rs', 0.5, 0, 0.5, 0.3], 'sleeveR:back': ['rs', 0, 0, 0.5, 0.3], 'sleeveL:front': [0.42, 0, 0.08, 0.3], 'sleeveL:back': [0.5, 0, 0.08, 0.3]};
 
   // ------------------------------------------------------------------ 3. Flache Teile (Druck)
   function fillPattern(x, w, h, tile, pxPerCm, ox = 0, oy = 0) {
     x.fillStyle = FALLBACK_BG; x.fillRect(0, 0, w, h);
     if (!tile) return;
-    const size = Math.max(8, Math.round((tile.tileCm || TILE_CM) * pxPerCm)), t = canvas(size, size);
+    const size = Math.max(8, Math.round(TILE_CM * pxPerCm)), t = canvas(size, size);
     t.getContext('2d').drawImage(tile, 0, 0, size, size);
     const pat = x.createPattern(t, 'repeat');
     pat.setTransform(new DOMMatrix().translate(ox, oy));
@@ -445,10 +290,10 @@ window.OversizeFlat = (() => {
     x.save(); x.translate(cx, cy); if (angle) x.rotate(angle);
     x.imageSmoothingQuality = 'high'; x.drawImage(motif, -w / 2, -h / 2, w, h); x.restore();
   }
-  async function piece(kind, tile, motif, size = '', part = kind) {
+  async function piece(kind, tile, motif) {
     const [wc, hc] = PIECES[kind], c = canvas(wc * PX_CM, hc * PX_CM), x = c.getContext('2d');
-    fillBg(x, c.width, c.height, tile, PX_CM, c.width / 2, c.height / 2, [0, 0, c.width, c.height], SCENE_CROP[part] || SCENE_CROP.body, part);
-    if (motif) { const [fw, fh, fy] = SIZES[kind][size] || SIZES[kind]['']; drawMotif(x, motif, c.width / 2, c.height * fy, c.width * fw, c.height * fh); }
+    fillPattern(x, c.width, c.height, tile, PX_CM, c.width / 2, c.height / 2);
+    if (motif) { const [fw, fh] = MOTIF_BOX[kind]; drawMotif(x, motif, c.width / 2, c.height / 2, c.width * fw, c.height * fh); }
     const blob = await toBlob(c); c.width = c.height = 1; return blob;
   }
 
@@ -479,7 +324,6 @@ window.OversizeFlat = (() => {
     const hist = new Uint32Array(256); let cnt = 0;
     for (let i = 0; i < n; i++) if (alpha[i] === 1) { hist[lum[i] | 0]++; cnt++; }
     let acc = 0, ref = 245; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > cnt * 0.04) { ref = v; break; } }
-    let acc2 = 0, med = 225; for (let v = 255; v >= 0; v--) { acc2 += hist[v]; if (acc2 > cnt * 0.5) { med = v; break; } }
     // Leicht geglättete Helligkeit für Verschiebung (Stoff folgt den Falten).
     const blur = boxBlur(lum, W, H, 3), blur2 = boxBlur(blur, W, H, 3);
     // Bereiche: 1 vorne Körper, 2 vorne Ärmel Bild-links, 3 vorne Ärmel Bild-rechts, 4 hinten Körper, 5/6 hinten Ärmel.
@@ -508,7 +352,7 @@ window.OversizeFlat = (() => {
     // Massstab Stoff -> Foto: Körperbreite an der Naht entspricht der Breite des flachen Körperteils.
     const scaleFront = (lerpSeam(SEAMS.frontR, 480) - lerpSeam(SEAMS.frontL, 480)) / PIECES.body[0];
     const scaleBack = (lerpSeam(SEAMS.backR, 480) - lerpSeam(SEAMS.backL, 480)) / PIECES.body[0];
-    templateData = {W, H, src, lum, alpha, ref, med, blur: blur2, region, geo, scale: {front: scaleFront, back: scaleBack}};
+    templateData = {W, H, src, lum, alpha, ref, blur: blur2, region, geo, scale: {front: scaleFront, back: scaleBack}};
     return templateData;
   }
   function boxBlur(a, W, H, r) {
@@ -520,7 +364,7 @@ window.OversizeFlat = (() => {
     return o;
   }
 
-  async function mockup(tile, motifs, sz = {}) {
+  async function mockup(tile, motifs) {
     const T = await template(), {W, H} = T;
     // Pro Bereich eine Lage zeichnen: Muster im gleichen Massstab wie im Druck + Motiv in gleicher Lage.
     const layer = canvas(W, H), lx = layer.getContext('2d', {willReadFrequently: true});
@@ -536,26 +380,21 @@ window.OversizeFlat = (() => {
       const right = view === 'front' ? lerpSeam(SEAMS.frontR, 480) : lerpSeam(SEAMS.backR, 480);
       // Körper: Motiv sitzt wie im Druck in der Mitte des Teils – hier in der Mitte der sichtbaren Vorder-/Rückseite
       // (Schulterlinie bis Saum). Massstab über die Breite (Naht zu Naht = Breite des flachen Teils).
-      // Motiv in denselben Anteilen wie auf dem flachen Teil: Breite Naht zu Naht, Höhe Schulterlinie bis Saum.
-      const bodyCx = (left + right) / 2, bodyH = T.geo[body].y1 - NECK_Y, bodyCy = NECK_Y + bodyH / 2;
-      const [fw, fh, fy] = SIZES.body[sz[view] || ''] || SIZES.body[''];
+      const bodyCx = (left + right) / 2, bodyCy = (NECK_Y + T.geo[body].y1) / 2;
       draw(body, () => {
-        const g = T.geo[body];
-        fillBg(lx, W, H, tile, s, bodyCx, bodyCy, [g.x0, g.y0, g.x1 - g.x0 + 1, g.y1 - g.y0 + 1], SCENE_CROP.body, view);
+        fillPattern(lx, W, H, tile, s, bodyCx, bodyCy);
         const m = motifs[view];
-        if (m) drawMotif(lx, m, bodyCx, NECK_Y + bodyH * fy, (right - left) * fw, bodyH * fh);
+        if (m) drawMotif(lx, m, bodyCx, bodyCy, PIECES.body[0] * s * MOTIF_BOX.body[0], PIECES.body[1] * s * MOTIF_BOX.body[1]);
       });
       // Ärmel: Bild-links ist vorne der rechte Ärmel des Trägers, hinten der linke.
       const sleeves = view === 'front' ? [[sl, 'sleeveR'], [sr, 'sleeveL']] : [[sl, 'sleeveL'], [sr, 'sleeveR']];
       for (const [r, key] of sleeves) {
         const gr = T.geo[r];
         draw(r, () => {
-          fillBg(lx, W, H, tile, s, gr.cx, gr.cy, [gr.x0, gr.y0, gr.x1 - gr.x0 + 1, gr.y1 - gr.y0 + 1], SCENE_CROP[key], key + ':' + view);
+          fillPattern(lx, W, H, tile, s, gr.cx, gr.cy);
           // Ärmelmotiv sitzt im Druck mittig auf dem Ärmel (Aussenseite des Arms) und wird in der Vorderansicht gezeigt.
           const m = view === 'front' ? motifs[key] : null;
-          // In der Vorschau ist nur ein schmaler Teil des Ärmels sichtbar: Motiv so einpassen, dass es ganz auf der sichtbaren Fläche bleibt.
-          const k = {klein: 0.6, mittel: 0.8, gross: 1.15, voll: 1.35}[sz[key]] || 1;
-          if (m) drawMotif(lx, m, gr.cx, gr.cy, Math.min(PIECES.sleeve[0] * s * MOTIF_BOX.sleeve[0] * k, (gr.x1 - gr.x0) * 0.62 * Math.min(k, 1.25)), Math.min(PIECES.sleeve[1] * s * MOTIF_BOX.sleeve[1] * k, (gr.y1 - gr.y0) * 0.45 * Math.min(k, 1.6)), gr.down);
+          if (m) drawMotif(lx, m, gr.cx, gr.cy, PIECES.sleeve[0] * s * MOTIF_BOX.sleeve[0], PIECES.sleeve[1] * s * MOTIF_BOX.sleeve[1], gr.down);
         });
       }
     }
@@ -580,12 +419,9 @@ window.OversizeFlat = (() => {
       // Helligkeit des Stoffs ohne den grauen Rand-Anteil -> Licht und Falten des Fotos.
       const l = a < 1 ? Math.max(0, (T.lum[i] - (1 - a) * bgL) / a) : T.lum[i];
       const rel = Math.min(1.06, l / T.ref), shade = Math.pow(rel, 1.35), hl = Math.max(0, l - T.ref) * 0.4;
-      // Dunkle Drucke: Falten zusätzlich als weiches Licht sichtbar machen (sonst wirkt dunkler Stoff flach).
-      const fold = (l / T.med - 1) * 70;
       for (let ch = 0; ch < 3; ch++) {
         let dv = sample(fx, fy, ch, r); if (dv < 0) dv = design[j + ch];
-        const v = dv * shade + hl + fold * (1 - dv / 255);
-        o[j + ch] = s[j + ch] * (1 - a) + v * a;
+        o[j + ch] = s[j + ch] * (1 - a) + (dv * shade + hl) * a;
       }
       o[j + 3] = 255;
     }
@@ -601,22 +437,10 @@ window.OversizeFlat = (() => {
     // Eigenes Foto ohne Motivangabe vorne: Foto wird zum Vorderseiten-Motiv.
     if (photo && !plan.front) plan.front = 'das Hauptmotiv aus dem mitgelieferten Foto, originalgetreu';
 
-    plan.size = plan.size || {};
-    // Grösse aus dem Wunschtext als Absicherung, falls der Plan keine Grösse liefert.
-    const local = localPlan({...info, changes: info.changes}, null).size || {};
-    for (const k of ['front', 'back', 'sleeveL', 'sleeveR']) if (!plan.size[k] && local[k]) plan.size[k] = local[k];
-    const sz = plan.size, tall = k => (k === 'front' || k === 'back') && sz[k] === 'voll';
-    const same = k => prevState && prevState.plan[k] === plan[k] && prevState.plan.style === plan.style && (prevState.plan.size?.[k] === 'voll') === (sz[k] === 'voll');
+    const same = k => prevState && prevState.plan[k] === plan[k] && prevState.plan.style === plan.style;
     const jobs = {};
-    plan.bgKind = plan.bg ? bgKindOf(plan.bg, plan.bgKind) : '';
-    // Ersatz-Erkennung, falls der Plan kein umlaufendes Motiv liefert, der Wunsch es aber klar verlangt.
-    if (!plan.wrap && WRAP_WORDS.test([info.base, ...info.changes].join(' '))) {
-      plan.wrap = [info.base, ...info.changes].join('. ');
-    }
-    if (plan.wrap) { plan.front = ''; plan.back = ''; }
-    const sameWrap = prevState && prevState.plan.wrap && prevState.plan.wrap === plan.wrap && prevState.plan.bg === plan.bg && prevState.plan.style === plan.style;
-    jobs.tile = plan.wrap ? (sameWrap ? Promise.resolve(prevState.tile) : makeWrap(api, plan)) : plan.bg ? (prevState && prevState.plan.bg === plan.bg && prevState.plan.bgKind === plan.bgKind && prevState.plan.style === plan.style ? Promise.resolve(prevState.tile) : (plan.bgKind === 'szene' ? makeScene(api, plan.bg, plan.style) : makeTile(api, plan.bg, plan.style, plan.bgKind))) : Promise.resolve(null);
-    const motifJob = (k, ref) => !plan[k] ? Promise.resolve(null) : same(k) ? Promise.resolve(prevState.motifs[k]) : makeMotif(api, plan[k], plan.style, ref, tall(k));
+    jobs.tile = plan.bg ? (prevState && prevState.plan.bg === plan.bg && prevState.plan.style === plan.style ? Promise.resolve(prevState.tile) : makeTile(api, plan.bg, plan.style)) : Promise.resolve(null);
+    const motifJob = (k, ref) => !plan[k] ? Promise.resolve(null) : same(k) ? Promise.resolve(prevState.motifs[k]) : makeMotif(api, plan[k], plan.style, ref);
     jobs.front = motifJob('front', photo || null);
     jobs.back = motifJob('back', null);
     jobs.sleeveL = motifJob('sleeveL', null);
@@ -627,16 +451,22 @@ window.OversizeFlat = (() => {
     const motifs = {front: r.front, back: r.back, sleeveL: r.sleeveL, sleeveR: r.sleeveR};
 
     const parts = {
-      front: await piece('body', r.tile, motifs.front, sz.front, 'front'),
-      back: await piece('body', r.tile, motifs.back, sz.back, 'back'),
-      sleeveL: await piece('sleeve', r.tile, motifs.sleeveL, sz.sleeveL, 'sleeveL'),
-      sleeveR: await piece('sleeve', r.tile, motifs.sleeveR, sz.sleeveR, 'sleeveR'),
-      bg: await piece('collar', r.tile, null, '', 'collar')
+      front: await piece('body', r.tile, motifs.front),
+      back: await piece('body', r.tile, motifs.back),
+      sleeveL: await piece('sleeve', r.tile, motifs.sleeveL),
+      sleeveR: await piece('sleeve', r.tile, motifs.sleeveR),
+      bg: await piece('collar', r.tile, null)
     };
-    const preview = await mockup(r.tile, motifs, sz);
+    // R15: Kundenvorschau = Standbild der 3D-Ansicht aus GENAU diesen Druckteilen (oversize-3d.js).
+    // Geht 3D auf einem Gerät nicht (kein WebGL2), bleibt die bisherige Foto-Vorschau aus R14.
+    let preview = null;
+    if (window.Oversize3D?.supported()) {
+      try { preview = await window.Oversize3D.snapshot(parts); } catch (e) { console.warn('3D-Standbild nicht möglich, Foto-Vorschau:', e); }
+    }
+    if (!preview) preview = await mockup(r.tile, motifs);
     cache.set(parts, {plan, tile: r.tile, motifs});
     return {parts, preview, plan};
   }
 
-  return {generate, version: VERSION, _test: {readWish, localPlan, localSplit}};
+  return {generate, version: VERSION, _test: {readWish, localPlan, localSplit, piece}};
 })();

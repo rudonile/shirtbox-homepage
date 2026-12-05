@@ -48,6 +48,8 @@
     const d = designs[active];
     picture.src = d?.url || TEMPLATE();
     picture.alt = d ? `Design ${active + 1}: Vorderseite und Rückseite` : `Weisse ${MODELS[model]?.label || 'Polo-Shirt'}-Vorlage, Vorderseite und Rückseite`;
+    // R15: Oversize T-Shirt -> drehbare 3D-Ansicht über dem Vorschaubild (oversize-3d.js). Alle anderen Modelle: unverändert.
+    window.Oversize3D?.show(stage, d && d.model === 'oversize' && !busy ? d.sidePrints : null);
     editRow.hidden = !d;
     list.replaceChildren();
     designs.forEach((item, i) => {

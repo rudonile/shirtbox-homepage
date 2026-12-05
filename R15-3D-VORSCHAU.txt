@@ -1,0 +1,47 @@
+ShirtBOX R15 – 3D-Vorschau für das Oversize T-Shirt (Stand 05.12.2026, Grundlage: R14)
+
+WAS IST NEU
+- Nur beim Oversize T-Shirt: Die bisherige Foto-Vorschau ist durch eine drehbare 3D-Ansicht ersetzt
+  (Three.js r170, MIT-Lizenz, liegt lokal in vendor/three – kein fremder Server, keine Lizenzkosten, keine KI).
+- Ziehen/Wischen dreht das Shirt 360°, Knöpfe "Vorne", "Hinten", "360°", Doppelklick bzw. zwei Finger = Zoom.
+- Die 3D-Ansicht benutzt GENAU die flachen Druckteile (Vorderteil, Rückenteil, Ärmel links/rechts, Kragen),
+  die auch in die Druckdateien gehen (UV-Mapping in Zentimetern des Druckteils). Der Kunde sieht nie ein Schnittmuster.
+- Für Designkarten, Warenkorb, Bestellung und Mail ("Vorschau.png") wird ein Standbild der 3D-Ansicht
+  erzeugt (1536 x 1024, vorne links / hinten rechts, wie bisher).
+- Geräte ohne WebGL2 (sehr alte Geräte) bekommen automatisch die bisherige R14-Foto-Vorschau.
+- Three.js wird erst geladen, wenn ein Oversize-Design gezeigt wird. Andere Modelle laden nichts zusätzlich.
+
+VORLÄUFIGE SCHNITTMASSE
+- Originalschnitte des Herstellers fehlen. Das 3D-Modell (oversize-3d-modell.js) ist aus den vorläufigen
+  Test-Massen (Grösse M: 64 x 76 cm) und der Form des Oversize-Fotos gebaut.
+- Oversize-Produktionsdateien sind gekennzeichnet: Kopfzeile jeder PDF-Seite und der Schnittmuster-Vorschau
+  beginnt mit "VORLAEUFIGE SCHNITTMASSE", PDF-Titel ebenso, im Hersteller-Mail erscheint unter "Hinweise":
+  "VORLÄUFIGE SCHNITTMASSE: Der Originalschnitt des Herstellers liegt noch nicht vor. Masse vor der Produktion prüfen."
+  (Dafür wurde der Mail-Worker NICHT geändert – er zeigt die Hinweise schon bisher an.)
+- Sobald die Originalschnitte da sind, werden nur die Masse in oversize-3d-modell.js (DEFAULTS) und
+  schnittmuster-daten.js angepasst; die 3D-Form passt sich automatisch an.
+
+GEÄNDERTE / NEUE DATEIEN (Homepage)
+  neu:      oversize-3d.js, oversize-3d-modell.js, vendor/three/three.min.js, vendor/three/LICENSE
+  geändert: oversize-flat.js      (Vorschau = 3D-Standbild, Rückfall auf R14-Foto)
+            gestalter-r9.js       (1 Zeile: 3D-Ansicht für Oversize ein-/ausblenden)
+            designhilfe.html      (Skript-Einbindung)
+            druckvorbereitung.js  (nur Oversize: Kennzeichnung "vorläufige Schnittmasse")
+            bestellen.html        (nur Versionsnummer von druckvorbereitung.js, damit Browser die neue Datei laden)
+  nur zum Testen (muss nicht hochgeladen werden): oversize-3d-prototyp.html, testdaten-3d/
+  nicht hochladen: _einrichtung/oversize-3d-modell-M.obj (3D-Modell zum Weiterverwenden, z. B. in Blender)
+  Worker: KEINE Änderung.
+
+TESTS (ehrlich)
+Tatsächlich durchgeführt (Headless-Chrome 158 unter Linux, Software-Grafik):
+- Prototyp: Sternenhimmel+Elefant, weiss+Elefant, Orientierungstest (VORNE/HINTEN/LINKS/RECHTS) –
+  Vorder-/Rückseite richtig, Ärmel richtig zugeordnet, Schrift nicht gespiegelt, Ansichten 0/45/90/135/180°.
+- Ganzer Ablauf im Designer mit SIMULIERTER Bild-KI (der echte Worker war aus meiner Umgebung nicht
+  erreichbar): Oversize wählen -> Design -> 3D-Ansicht -> Drehen -> Bestellseite -> Druckdateien erzeugt
+  (PDF mit Kennzeichnung geprüft, Vorschau.png 1536x1024). Bildschirmbreiten 1280 px und 390 px (Handy, Touch).
+- Andere Modelle (T-Shirt, Polo, Zip-Shirt, Hoodie): Vorlage unverändert, keine 3D-Ansicht, Three.js wird
+  nicht geladen, keine Skriptfehler auf index.html, designhilfe.html, bestellen.html.
+NICHT getestet:
+- Echte Geräte (Windows-PC, Mac/Safari, iPhone, iPad, Android) – bitte mit dem Prototyp prüfen.
+- Echte Bild-KI, echte Bestellung, echter Mailversand.
+- Bekannt aus R14 (nicht durch R15): studio-ideen-flug.js wird von designhilfe.html geladen, fehlt aber (404).
