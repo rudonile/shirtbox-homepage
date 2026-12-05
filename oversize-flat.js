@@ -23,7 +23,7 @@ window.OversizeFlat = (() => {
   const PX_CM = 32;
   const PIECES = {body: [64, 76], sleeve: [50, 38], collar: [55, 7]};
   // Motivfläche als Anteil des Teils (Breite, Höhe) – lässt Abstand zu Nähten, Armloch und Kante.
-  const MOTIF_BOX = {body: [0.66, 0.58], sleeve: [0.50, 0.60]};
+  const MOTIF_BOX = {body: [0.74, 0.62], sleeve: [0.50, 0.60]};
   const TILE_CM = 30;          // Kantenlänge einer Musterkachel auf dem Stoff
   const PHOTO_TILE_CM = 42;    // fotorealistische Hintergründe: grössere Kachel, weniger Wiederholung
   const FALLBACK_BG = '#ffffff';
@@ -289,7 +289,7 @@ window.OversizeFlat = (() => {
   // Musterkachel: Grundfarbe wird geprüft (1 Wiederholung), Kanten werden nahtlos gemacht (Versatz-Überblendung).
   async function makeTile(api, desc, style, kind) {
     const base = kind === 'foto' ? null : baseColor(desc);
-    const build = strict => kind === 'foto' ? `${desc}.` : `${desc}. ` + (base ? `The base color that covers most of the tile is ${base.word} (about ${hex(base.rgb)}). ` : '') +
+    const build = strict => kind === 'foto' ? `${desc}. Evenly spread over the whole tile with fine, small-scale detail only: no band, no stripe, no diagonal streak, no milky-way band, no large single cloud or structure, nothing that would make the repetition visible when the tile is repeated.` : `${desc}. ` + (base ? `The base color that covers most of the tile is ${base.word} (about ${hex(base.rgb)}). ` : '') +
       'About 5 to 8 clearly visible pattern elements in the tile, each roughly one eighth of the tile width, evenly spread, not tiny dots.' +
       (strict && base ? ` IMPORTANT: the whole background must be ${base.word} (${hex(base.rgb)}), not white.` : '');
     let blob = await requestImage(api, 'oversize-bg', build(false), style, null, kind), tries = 1;
@@ -369,6 +369,7 @@ window.OversizeFlat = (() => {
     const hist = new Uint32Array(256); let cnt = 0;
     for (let i = 0; i < n; i++) if (alpha[i] === 1) { hist[lum[i] | 0]++; cnt++; }
     let acc = 0, ref = 245; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > cnt * 0.04) { ref = v; break; } }
+    let acc2 = 0, med = 225; for (let v = 255; v >= 0; v--) { acc2 += hist[v]; if (acc2 > cnt * 0.5) { med = v; break; } }
     // Leicht geglättete Helligkeit für Verschiebung (Stoff folgt den Falten).
     const blur = boxBlur(lum, W, H, 3), blur2 = boxBlur(blur, W, H, 3);
     // Bereiche: 1 vorne Körper, 2 vorne Ärmel Bild-links, 3 vorne Ärmel Bild-rechts, 4 hinten Körper, 5/6 hinten Ärmel.
@@ -397,7 +398,7 @@ window.OversizeFlat = (() => {
     // Massstab Stoff -> Foto: Körperbreite an der Naht entspricht der Breite des flachen Körperteils.
     const scaleFront = (lerpSeam(SEAMS.frontR, 480) - lerpSeam(SEAMS.frontL, 480)) / PIECES.body[0];
     const scaleBack = (lerpSeam(SEAMS.backR, 480) - lerpSeam(SEAMS.backL, 480)) / PIECES.body[0];
-    templateData = {W, H, src, lum, alpha, ref, blur: blur2, region, geo, scale: {front: scaleFront, back: scaleBack}};
+    templateData = {W, H, src, lum, alpha, ref, med, blur: blur2, region, geo, scale: {front: scaleFront, back: scaleBack}};
     return templateData;
   }
   function boxBlur(a, W, H, r) {
@@ -465,9 +466,12 @@ window.OversizeFlat = (() => {
       // Helligkeit des Stoffs ohne den grauen Rand-Anteil -> Licht und Falten des Fotos.
       const l = a < 1 ? Math.max(0, (T.lum[i] - (1 - a) * bgL) / a) : T.lum[i];
       const rel = Math.min(1.06, l / T.ref), shade = Math.pow(rel, 1.35), hl = Math.max(0, l - T.ref) * 0.4;
+      // Dunkle Drucke: Falten zusätzlich als weiches Licht sichtbar machen (sonst wirkt dunkler Stoff flach).
+      const fold = (l / T.med - 1) * 70;
       for (let ch = 0; ch < 3; ch++) {
         let dv = sample(fx, fy, ch, r); if (dv < 0) dv = design[j + ch];
-        o[j + ch] = s[j + ch] * (1 - a) + (dv * shade + hl) * a;
+        const v = dv * shade + hl + fold * (1 - dv / 255);
+        o[j + ch] = s[j + ch] * (1 - a) + v * a;
       }
       o[j + 3] = 255;
     }
