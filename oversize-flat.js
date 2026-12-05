@@ -292,15 +292,15 @@ window.OversizeFlat = (() => {
       if (!base || tries >= 2 || dist(dominant(ax.getImageData(0, 0, N, N).data), base.rgb) < 120) break;
       blob = await requestImage(api, 'oversize-bg', build(true), style); tries++;
     }
-    const bmp = await createImageBitmap(blob), N = 1024;
-    const a = canvas(N, N), ax = a.getContext('2d', {willReadFrequently: true}); ax.drawImage(bmp, 0, 0, N, N); bmp.close();
+    // Rand der gelieferten Kachel immer abschneiden (Bildgeneratoren zeichnen oft feine helle Rahmen/Linien),
+    // danach immer nahtlos überblenden – sonst entsteht beim Wiederholen ein Gitter aus Strichen.
+    const bmp = await createImageBitmap(blob), N = 1024, cut = Math.round(Math.min(bmp.width, bmp.height) * 0.04);
+    const a = canvas(N, N), ax = a.getContext('2d', {willReadFrequently: true});
+    ax.drawImage(bmp, cut, cut, bmp.width - 2 * cut, bmp.height - 2 * cut, 0, 0, N, N); bmp.close();
     const A = ax.getImageData(0, 0, N, N);
-    let diff = 0;
-    for (let i = 0; i < N; i++) for (let ch = 0; ch < 3; ch++) diff += Math.abs(A.data[(i * N) * 4 + ch] - A.data[(i * N + N - 1) * 4 + ch]) + Math.abs(A.data[i * 4 + ch] - A.data[((N - 1) * N + i) * 4 + ch]);
-    if (diff / (N * 6) < 10) return a;
     const B = canvas(N, N), bx = B.getContext('2d', {willReadFrequently: true}), H = N / 2;
     bx.drawImage(a, -H, -H); bx.drawImage(a, H, -H); bx.drawImage(a, -H, H); bx.drawImage(a, H, H);
-    const Bd = bx.getImageData(0, 0, N, N).data, o = ax.createImageData(N, N), band = N * 0.14;
+    const Bd = bx.getImageData(0, 0, N, N).data, o = ax.createImageData(N, N), band = N * 0.18;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const e = Math.min(x, y, N - 1 - x, N - 1 - y), t = Math.min(1, e / band), wgt = t * t * (3 - 2 * t), i = (y * N + x) * 4;
       for (let ch = 0; ch < 3; ch++) o.data[i + ch] = A.data[i + ch] * wgt + Bd[i + ch] * (1 - wgt);
