@@ -1,4 +1,4 @@
-// ShirtBOX R15 – fotorealistische 3D-Vorschau des Oversize T-Shirts (Three.js r170, MIT-Lizenz, lokal unter vendor/three –
+// ShirtBOX R15 – fotorealistische 3D-Vorschau des Oversize T-Shirts (Three.js r170, MIT-Lizenz, lokal als three-r170.min.js –
 // wird von der eigenen Homepage geladen, kein fremder Server, keine Lizenzkosten).
 //
 // Nur das Oversize T-Shirt nutzt diese Datei. Sie bekommt die FLACHEN DRUCKTEILE aus oversize-flat.js
@@ -15,7 +15,7 @@
   const VERSION = 'r15';
   const SCRIPT = document.currentScript?.src || location.href;
   const url = p => new URL(p, SCRIPT).href;
-  const THREE_URL = url('vendor/three/three.min.js?v=0.170.0');
+  const THREE_URL = url('three-r170.min.js?v=0.170.0');   // im Hauptordner: Cloudflare kopiert nur Hauptordner + bilder/anleitung/videos/schrift
   const BG = '#6c6c6c';                         // Grau der bisherigen Oversize-Vorlage
   const MAX_TEX = 2048;                         // reicht für scharfe Vorschau, passt auf jedes Handy/Tablet
   const PART_KEYS = ['front', 'back', 'sleeveL', 'sleeveR', 'bg'];
