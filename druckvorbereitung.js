@@ -819,7 +819,57 @@
 
   // ---------------------------------------------------------------- Öffentliche Funktion
   // design: {blob, model, number, rows:[{size, count|quantity}]}  ->  {files:[File], info}
+  async function erstelleOversize(design) {
+    const modell = design.model in S.MODELLE ? design.model : null;
+    const nr = String(design.number || 1).padStart(2, '0'), base = `ShirtBOX_Design-${nr}`;
+    const files = [new File([design.blob], `${base}_Vorschau.png`, {type: "image/png"})];
+    if (!modell) return {files, info: {modell: design.model, fehler: 'Für dieses Modell gibt es keinen Schnitt.'}};
+    const groessen = [...new Set(design.rows.map(r => (modell === "oversize" ? S.norm(r.size) : S.druckgroesse(r.size))).filter(Boolean))].sort((a, b) => S.LEITER.indexOf(a) - S.LEITER.indexOf(b));
+    if (!groessen.length) throw Error(`Design ${nr}: keine gültige Grösse`);
+    const flat = modell === "oversize";
+    if(flat && !["front","back","sleeveL","sleeveR","bg"].every(k=>design.sidePrints?.[k] instanceof Blob)) throw Error("Oversize Originalmotive fehlen");
+    const q = flat ? null : await quelle(design.blob), m = S.MODELLE[modell];
+    const zeilen = design.rows.map(r => ({kunde: S.norm(r.size), druck: modell === "oversize" ? S.norm(r.size) : S.druckgroesse(r.size), anzahl: Number(r.count ?? r.quantity)}));
+    const bilder = {}, seiten = [];
+    let erste = null;
+    for (const [n, g] of groessen.entries()) {
+      const grad = gradiere(modell, g), sichtbar = [];
+      for (const t of grad.teile) {
+        if (t.hidden) continue;
+        t.bleed = versatz(t.pts, P.beschnitt);
+        const r = flat ? await (async()=>{const box=bbox(t.bleed), w=box[2]-box[0],h=box[3]-box[1],D=Math.min(P.pxProCm,Math.sqrt(MAX_PIXELS/(w*h))); const c=canvas(w*D,h*D),x=c.getContext('2d'),im=await createImageBitmap(design.sidePrints[t.art]); const scale=Math.max(c.width/im.width,c.height/im.height); x.drawImage(im,(c.width-im.width*scale)/2,(c.height-im.height*scale)/2,im.width*scale,im.height*scale); im.close();return {canvas:c,box,D};})() : rendere(t, abbildung(modell, t, grad.teile, q), q);
+        t.bildBox = r.box; t.bild = r; sichtbar.push(t);
+        const c = canvas(r.canvas.width,r.canvas.height), x = c.getContext('2d');
+        x.beginPath(); t.bleed.forEach(([a,b],i)=>i?x.lineTo((a-r.box[0])*c.width/(r.box[2]-r.box[0]),(b-r.box[1])*c.height/(r.box[3]-r.box[1])):x.moveTo((a-r.box[0])*c.width/(r.box[2]-r.box[0]),(b-r.box[1])*c.height/(r.box[3]-r.box[1]))); x.closePath(); x.clip(); x.drawImage(r.canvas,0,0);
+        const label = {front:'Vorderteil',back:'Rueckenteil',sleeveL:'Aermel-links',sleeveR:'Aermel-rechts',bg:'Kragen'}[t.art];
+        files.push(new File([await toBlob(c,'image/png')], `${base}_${label}-${g}.png`, {type:'image/png'})); c.width=c.height=1;
+      }
+      const lage = lege(sichtbar), keys = [];
+      for (const [i, t] of lage.teile.entries()) {
+        const k = `${n}x${i}`, c = t.bild.canvas;
+        bilder[k] = {jpg: new Uint8Array(await (await toBlob(c, 'image/jpeg', P.jpegQualitaet)).arrayBuffer()), w: c.width, h: c.height};
+        keys.push(k);
+      }
+      const kunden = zeilen.filter(z => z.druck === g).map(z => `${z.kunde} x${z.anzahl}`).join(', ');
+      const kopf = {groesse: g, kurz: `D${nr}`, lang: `ShirtBOX Design ${nr} · ${m.label} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · Schnittlinie = CutContour`};
+      seiten.push({lage, kopf, grad, inhalt: seitenInhalt(lage, kopf, keys)});
+      if (!erste) erste = await vorschau(lage, kopf, lage.teile.map(t => t.bild), flat);
+      for (const t of lage.teile) { t.bild.canvas.width = t.bild.canvas.height = 1; }
+    }
+    const pdfBlob = await pdf(seiten, bilder, {titel: `${base} ${m.label}`, thema: `${flat ? "TEST aus flachen Originalmotiven" : "1:1 aus dem Shirt-Bild"}. Grundschnitt ${P.grundgroesse} (Annahme).`});
+    files.push(new File([pdfBlob], `${base}_Schnittmuster.pdf`, {type: 'application/pdf'}));
+    files.push(new File([erste], `${base}_Schnittmuster-Vorschau.jpg`, {type: "image/jpeg"}));
+    return {files, info: {
+      modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: flat ? 'Flache KI-Originale; TEST, nicht produktionsfreigegeben' : '1:1 aus dem Shirt-Bild (gleiche Pixel und Farben, keine KI)', hinweise: [],
+      dpi: {bild: Math.round(P.pxProCm * 2.54)},
+      groessen: zeilen.map(z => ({...z, extrapoliert: gradiere(modell, z.druck).extrapoliert})),
+      boegen: seiten.map(s => ({groesse: s.kopf.groesse, breite: s.lage.breite, hoehe: s.lage.hoehe, masse: s.grad.masse, extrapoliert: s.grad.extrapoliert})),
+      parameter: {...P}
+    }};
+  }
+
   async function erstelle(design) {
+    if (design.model === "oversize") return erstelleOversize(design);
     const modell = design.model in S.MODELLE ? design.model : null;
     const nr = String(design.number || 1).padStart(2, '0'), base = `ShirtBOX_Design-${nr}`;
     const files = [new File([await weissePng(design.blob)], `${base}_Vorschau.png`, {type: 'image/png'})];
@@ -868,7 +918,7 @@
   // Designs aus der Übernahme lesen (Modell und Beschreibung stehen dort).
   async function designs() {
     const saved = await window.ShirtboxDesignTransfer?.load?.().catch(() => null);
-    return (saved?.blobs || []).map((item, i) => ({blob: item.blob || item, model: item.model || (/Modell: Hoodie/.test(item.prompt || '') ? 'hoodie' : /Modell: T-Shirt/.test(item.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(item.prompt || '') ? 'zip' : /Modell: Oversize/.test(item.prompt || '') ? 'oversize' : 'polo'), prompt: item.prompt || '', placement: item.placement || '', originals: item.originals || [], number: item.number || i + 1}));
+    return (saved?.blobs || []).map((item, i) => ({blob: item.blob || item, model: item.model || (/Modell: Hoodie/.test(item.prompt || '') ? 'hoodie' : /Modell: T-Shirt/.test(item.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(item.prompt || '') ? 'zip' : /Modell: Oversize/.test(item.prompt || '') ? 'oversize' : 'polo'), prompt: item.prompt || '', placement: item.placement || '', originals: item.originals || [], sidePrints: item.sidePrints || null, number: item.number || i + 1}));
   }
   const vorbereiten = async () => {}; // keine KI-Vorbereitung mehr nötig
 

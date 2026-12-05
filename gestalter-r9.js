@@ -912,9 +912,10 @@
     await run(async () => {
       // Alle Modelle (auch Polo) schicken ihre leere 3:2-Vorlage mit – so gilt immer die saubere Vorlage,
       // unabhängig davon, welche Vorlage der Bild-Worker selbst laden würde.
-      const blob = model === "hoodie" ? await hoodieDesign(word + (styleChoice ? " Stil: " + STYLES[styleChoice].label : "") + (file ? " Eigenes Foto nur vorne integrieren." : ""), file ? await withPhoto(file) : null) : await keepInside(await request(surprisePrompt(word, !!file), file ? await withPhoto(file) : await template()), model);
+      const flat = model === "oversize" ? await window.OversizeFlat.generate(API, word + (styleChoice ? " Stil: " + STYLES[styleChoice].label : ""), file) : null;
+      const blob = flat ? flat.preview : model === "hoodie" ? await hoodieDesign(word + (styleChoice ? " Stil: " + STYLES[styleChoice].label : "") + (file ? " Eigenes Foto nur vorne integrieren." : ""), file ? await withPhoto(file) : null) : await keepInside(await request(surprisePrompt(word, !!file), file ? await withPhoto(file) : await template()), model);
       const summary = [`Modell: ${MODELS[model].label}`, styleChoice && `Stil: ${STYLES[styleChoice].label}`, word && `Design: ${word}`, file && 'mit eigenem Foto'].filter(Boolean).join(' · ');
-      designs.push({blob, url: URL.createObjectURL(blob), prompt: `KI-Design – ${summary}`, model, selected: true, number: editingOrder ? Math.max(0, ...designs.map(d => d.number || 0)) + 1 : null});
+      designs.push({blob, url: URL.createObjectURL(blob), prompt: `KI-Design – ${summary}`, model, sidePrints: flat?.parts || null, selected: true, number: editingOrder ? Math.max(0, ...designs.map(d => d.number || 0)) + 1 : null});
       active = designs.length - 1; startOver = false; made = true;
       say(`Design ${active + 1} ist fertig. Sie können es unten noch ändern oder direkt bestellen.`);
     });
@@ -976,9 +977,10 @@
     editStatus.textContent = '';
     run(async () => {
       const cut = MODELS[d.model]?.cut;
-      const blob = d.model === "hoodie" ? await hoodieDesign(d.prompt + "\nÄnderung: " + change, null) : await keepInside(await request(fit(`Bisheriges Shirt und Gestaltung beibehalten${cut ? ` (Schnitt: ${cut})` : ''}. Ändere nur Folgendes: ${change}\nErhalte alle anderen Merkmale. ${SHAPE_RULE} ${d.model === "hoodie" ? HOODIE_RULE : ""}`, QUALITY_RULE, CENTER_LAYOUT, INSIDE), d.blob), d.model);
+      const flat = d.model === "oversize" ? await window.OversizeFlat.generate(API, d.prompt + " Änderung: " + change, null, d.sidePrints) : null;
+      const blob = flat ? flat.preview : d.model === "hoodie" ? await hoodieDesign(d.prompt + "\nÄnderung: " + change, null) : await keepInside(await request(fit(`Bisheriges Shirt und Gestaltung beibehalten${cut ? ` (Schnitt: ${cut})` : ''}. Ändere nur Folgendes: ${change}\nErhalte alle anderen Merkmale. ${SHAPE_RULE} ${d.model === "hoodie" ? HOODIE_RULE : ""}`, QUALITY_RULE, CENTER_LAYOUT, INSIDE), d.blob), d.model);
       URL.revokeObjectURL(d.url); d.blob = blob; d.url = URL.createObjectURL(blob); d.edited = true;
-      d.prompt = `${d.prompt}\nÄnderung: ${change}`.slice(-1500); d.sidePrints = null; editInput.value = '';
+      d.prompt = `${d.prompt}\nÄnderung: ${change}`.slice(-1500); d.sidePrints = flat?.parts || null; editInput.value = '';
       say(`Design ${active + 1} wurde angepasst. Weitere Änderungen sind jederzeit möglich.`);
     });
   });
@@ -994,7 +996,7 @@
     try {
       // Vorder- und Rueckseite werden beim Bestellen direkt aus dem Shirt-Bild geschnitten
       // (weisser-hintergrund.js). Keine zusaetzlichen KI-Aufrufe mehr -> sofort zur Bestellung.
-      const itemsWithPrints = items.map(item => ({...item, sidePrints: null, uploadOnly:false}));
+      const itemsWithPrints = items.map(item => ({...item, sidePrints: item.model === "oversize" ? picked.find(d => d.blob === item.blob)?.sidePrints || item.sidePrints : null, uploadOnly:false}));
       const previous = (await window.ShirtboxDesignTransfer.load())?.blobs || [];
       let saved;
       if (editingOrder) {

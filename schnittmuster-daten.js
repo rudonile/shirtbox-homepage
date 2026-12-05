@@ -78,6 +78,11 @@
     return LEITER[i + PARAMETER.groessenSprung] || null;
   }
 
+  TABELLEN.oversize={quelle:'TEST, eigene Masse',groessen:LEITER.slice(), A:LEITER.map((_,i)=>76+(i-LEITER.indexOf('M'))*2.5), B:LEITER.map((_,i)=>64+(i-LEITER.indexOf('M'))*2.5), C:LEITER.map((_,i)=>30+(i-LEITER.indexOf('M'))*.5)};
+  MODELLE.oversize={label:'Oversize T-Shirt',tabelle:'oversize',quelle:'TEST – eigener ungepruefter Schnitt',test:true};
+  const body=(depth)=>[[0,76],[0,30],[2,24],[2,6],[22,0],[24,depth*.65],[28,depth],[36,depth],[40,depth*.65],[42,0],[62,6],[62,24],[64,30],[64,76]];
+  const sleeve=[[0,10],[8,4],[16,1],[25,0],[34,1],[42,4],[50,10],[44,38],[6,38]];
+  TEILE.oversize=[{id:'front',name:'Vorderteil',group:'body',art:'front',pts:body(10)},{id:'back',name:'Rueckenteil',group:'back',art:'back',pts:body(3)},{id:'sleeveL',name:'Aermel links',group:'sleeve',art:'sleeveL',pts:sleeve},{id:'sleeveR',name:'Aermel rechts',group:'sleeve',art:'sleeveR',pts:sleeve},{id:'collar',name:'Kragen',group:'neck',art:'bg',pts:[[0,0],[55,0],[55,7],[0,7]]}];
   const api = {PARAMETER, VORLAGEN, LEITER, BESTELLBAR, TABELLEN, MODELLE, GRADIERUNG, TEILE, wert, druckgroesse, norm};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.ShirtboxSchnitt = api;

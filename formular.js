@@ -500,6 +500,7 @@
   // R10f: Druckvorlagengrösse = Bestellgrösse + 2. Fallback, falls eine ältere bestell-logik.js (Cache) geladen wurde.
   const PRINT_LADDER = ['2XS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL', '9XL', '10XL'];
   function printSizeOf(model, size) {
+    if (model === "oversize") return size;
     try {
       if (api && typeof api.orderedSize === 'function') return api.orderedSize(model, size) || '';
       if (api && api.ORDER_SIZE && api.ORDER_SIZE[size]) return api.ORDER_SIZE[size];
@@ -783,7 +784,7 @@
       if (!file || !window.ShirtboxPrint) continue;
       try {
         const meta = metaOf(state, i);
-        const result = await window.ShirtboxPrint.erstelle({blob: file, model: meta.model, prompt: meta.prompt, placement: meta.placement, originals: meta.originals, number: state.designNumber || i + 1, rows: order.designs[i].rows});
+        const result = await window.ShirtboxPrint.erstelle({blob: file, model: meta.model, prompt: meta.prompt, placement: meta.placement, originals: meta.originals, sidePrints: state.sidePrints || meta.sidePrints, number: state.designNumber || i + 1, rows: order.designs[i].rows});
         const bytes = result.files.reduce((n, f) => n + f.size, 0);
         if (size + bytes > LIMIT) { body.set(`produktion_info_${i}`, JSON.stringify({...result.info, fehler: `Schnittmuster (${(bytes / 1048576).toFixed(1)} MB) passte nicht mehr in die Mailgrenze – bitte für dieses Design manuell erstellen.`})); continue; }
         for (const f of result.files) body.append(`produktion_${i}`, f, f.name);
