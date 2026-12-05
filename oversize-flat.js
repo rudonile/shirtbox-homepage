@@ -377,26 +377,29 @@ window.OversizeFlat = (() => {
     if (tile && tile.wrap) {
       x.fillStyle = FALLBACK_BG; x.fillRect(0, 0, w, h);
       if (part === 'front' || part === 'back') drawScene(x, tile[part], ...rect, [0, 0, 1, 1]);
-      else drawScene(x, tile.pano, ...rect, WRAP_CROP[part] || WRAP_CROP.collar);
+      else { const c = WRAP_CROP[part] || WRAP_CROP.collar; if (c[0] === 'rs') drawScene(x, tile.rightSleeve, ...rect, c.slice(1)); else drawScene(x, tile.pano, ...rect, c); }
       return;
     }
     if (tile && tile.scene) { x.fillStyle = FALLBACK_BG; x.fillRect(0, 0, w, h); drawScene(x, tile, ...rect, crop); return; }
     fillPattern(x, w, h, tile, pxPerCm, ox, oy);
   }
 
-  // Umlaufendes Motiv: EIN Rundum-Bild (Mitte = vorne, linkes + rechtes Viertel = hinten), danach Vorder- und
+  // Umlaufendes Motiv: EIN Rundum-Bild (linke Hälfte = vorne, rechte Hälfte = hinten; Stossstelle an der rechten
+  // Seitennaht des Trägers, wo ohnehin eine Naht ist), danach Vorder- und
   // Rückseite einzeln nachschärfen. An den Seitennähten bleibt das Original, damit die Übergänge nahtlos bleiben.
   const WRAP_WORDS = /rund\s*um\b|rundherum|ringsum|um\s+den\s+(ganzen\s+)?(körper|oberkörper|bauch|rumpf)|um\s+das\s+(ganze\s+)?(t-?shirt|shirt)|ums\s+shirt|über\s+die\s+(rechte\s+|linke\s+)?schulter|von\s+vorne?\s+nach\s+hinten|von\s+hinten\s+nach\s+vorne?|umschling|schlingt\s+sich|windet\s+sich\s+um/i;
   async function makeWrap(api, plan) {
     const desc = plan.wrap + (plan.bg ? ` Background: ${plan.bg}.` : '');
     const pano = await bitmapCanvas(await requestImage(api, 'oversize-wrap', desc, plan.style, null, '', '1536x1024'));
-    const W = pano.width, H = pano.height, q = W / 4;
-    // Vorderseite = Mitte, Rückseite = rechtes Viertel + linkes Viertel (in dieser Reihenfolge).
-    const front = canvas(W / 2, H), back = canvas(W / 2, H);
-    front.getContext('2d').drawImage(pano, q, 0, 2 * q, H, 0, 0, 2 * q, H);
-    const bx = back.getContext('2d'); bx.drawImage(pano, 3 * q, 0, q, H, 0, 0, q, H); bx.drawImage(pano, 0, 0, q, H, q, 0, q, H);
+    const W = pano.width, H = pano.height, half = W / 2;
+    const front = canvas(half, H), back = canvas(half, H);
+    front.getContext('2d').drawImage(pano, 0, 0, half, H, 0, 0, half, H);
+    back.getContext('2d').drawImage(pano, half, 0, half, H, 0, 0, half, H);
+    // Ärmel rechts (Träger) liegt an der Stossstelle: rechter Rand der Rückseite + linker Rand der Vorderseite.
+    const rs = canvas(Math.round(W * 0.16), H), rx = rs.getContext('2d'), e = Math.round(W * 0.08);
+    rx.drawImage(pano, W - e, 0, e, H, 0, 0, e, H); rx.drawImage(pano, 0, 0, e, H, e, 0, e, H);
     const [f, b] = await Promise.all([refine(api, front, plan.style), refine(api, back, plan.style)]);
-    return {wrap: true, pano, front: f, back: b};
+    return {wrap: true, pano, rightSleeve: rs, front: f, back: b};
   }
   async function bitmapCanvas(blob) {
     const bmp = await createImageBitmap(blob), c = canvas(bmp.width, bmp.height);
@@ -418,9 +421,10 @@ window.OversizeFlat = (() => {
     } catch (e) { return up; }
   }
   // Ausschnitte aus dem Rundum-Bild für Ärmel (Schulterbereich an den Seitennähten) und Kragen.
-  const WRAP_CROP = {sleeveR: [0.17, 0, 0.16, 0.3], sleeveL: [0.67, 0, 0.16, 0.3], collar: [0.25, 0, 0.5, 0.05],
+  // Anteile am Rundum-Bild; Einträge mit "rs" beziehen sich auf den zusammengesetzten rechten Ärmel (hintere | vordere Hälfte).
+  const WRAP_CROP = {sleeveR: ['rs', 0, 0, 1, 0.3], sleeveL: [0.42, 0, 0.16, 0.3], collar: [0, 0, 0.5, 0.05],
     // Vorschau: In der Vorderansicht sieht man die vordere Hälfte des Ärmels, in der Rückansicht die hintere.
-    'sleeveR:front': [0.25, 0, 0.08, 0.3], 'sleeveR:back': [0.17, 0, 0.08, 0.3], 'sleeveL:front': [0.67, 0, 0.08, 0.3], 'sleeveL:back': [0.75, 0, 0.08, 0.3]};
+    'sleeveR:front': ['rs', 0.5, 0, 0.5, 0.3], 'sleeveR:back': ['rs', 0, 0, 0.5, 0.3], 'sleeveL:front': [0.42, 0, 0.08, 0.3], 'sleeveL:back': [0.5, 0, 0.08, 0.3]};
 
   // ------------------------------------------------------------------ 3. Flache Teile (Druck)
   function fillPattern(x, w, h, tile, pxPerCm, ox = 0, oy = 0) {
