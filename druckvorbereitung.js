@@ -817,6 +817,56 @@
     return toBlob(c, 'image/png');
   }
 
+  // ---------------------------------------------------------------- R15.1: Druckvorlagen-ZIP (ohne fremde Bibliothek)
+  const ZIP_MAX = 18 * 1024 * 1024;   // passt sicher in ein Mail (Mailanbieter 40 MB inkl. Kodierung, ein Mail pro ~20 MB)
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  // Einfache ZIP-Datei (Methode "gespeichert": PNG/JPG sind schon gepackt, Packen bringt nichts).
+  function baueZip(eintraege) {
+    const enc = new TextEncoder(), teile = [], zentral = []; let pos = 0;
+    const d = new Date(), zeit = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), datum = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    for (const {name, data} of eintraege) {
+      const n = enc.encode(name), crc = crc32(data), h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, zeit, true); h.setUint16(12, datum, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true);
+      h.setUint16(26, n.length, true); h.setUint16(28, 0, true);
+      teile.push(h, n, data);
+      const z = new DataView(new ArrayBuffer(46));
+      z.setUint32(0, 0x02014b50, true); z.setUint16(4, 20, true); z.setUint16(6, 20, true); z.setUint16(8, 0x0800, true); z.setUint16(10, 0, true);
+      z.setUint16(12, zeit, true); z.setUint16(14, datum, true); z.setUint32(16, crc, true); z.setUint32(20, data.length, true); z.setUint32(24, data.length, true);
+      z.setUint16(28, n.length, true); z.setUint32(42, pos, true);
+      zentral.push(z, n); pos += 30 + n.length + data.length;
+    }
+    const groesse = zentral.reduce((s, x) => s + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, eintraege.length, true); e.setUint16(10, eintraege.length, true); e.setUint32(12, groesse, true); e.setUint32(16, pos, true);
+    return new Blob([...teile, ...zentral, e], {type: 'application/zip'});
+  }
+  async function alsJpg(png, q) {
+    const bmp = await createImageBitmap(png), c = canvas(bmp.width, bmp.height), x = c.getContext('2d');
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0); bmp.close();
+    const b = await toBlob(c, 'image/jpeg', q); c.width = c.height = 1; return b;
+  }
+  async function druckZip(base, teile, uebersicht, liesmich) {
+    const ordner = f => { const g = (f.name.match(/-([^-.]+)\.png$/) || [])[1] || 'Groesse'; return `Groesse-${g}/`; };
+    const bytes = async b => new Uint8Array(await b.arrayBuffer());
+    const zusatz = async format => [
+      {name: 'LIESMICH.txt', data: new TextEncoder().encode([...liesmich, `Format der Schnittteile: ${format}`].join('\r\n'))},
+      ...(uebersicht ? [{name: 'Uebersicht.jpg', data: await bytes(uebersicht)}] : [])
+    ];
+    let format = 'PNG (verlustfrei)', eintraege = [];
+    const summe = teile.reduce((n, f) => n + f.size, 0) + (uebersicht?.size || 0);
+    if (summe <= ZIP_MAX) for (const f of teile) eintraege.push({name: ordner(f) + f.name, data: await bytes(f)});
+    else {
+      for (const q of [1, 0.95, 0.9]) {
+        format = `JPG Qualitaet ${Math.round(q * 100)} % (PNG waere zu gross fuers Mail)`; eintraege = [];
+        for (const f of teile) eintraege.push({name: ordner(f) + f.name.replace(/\.png$/, '.jpg'), data: await bytes(await alsJpg(f, q))});
+        if (eintraege.reduce((n, e) => n + e.data.length, 0) + (uebersicht?.size || 0) <= ZIP_MAX) break;
+      }
+    }
+    const blob = baueZip([...await zusatz(format), ...eintraege]);
+    return {file: new File([blob], `${base}_Druckvorlagen.zip`, {type: 'application/zip'}), format};
+  }
+
   // ---------------------------------------------------------------- Öffentliche Funktion
   // R15: Kennzeichnung der Oversize-Produktionsdateien, solange der Originalschnitt des Herstellers fehlt.
   const VORLAEUFIG = 'VORLAEUFIGE SCHNITTMASSE';
@@ -860,10 +910,21 @@
       if (!erste) erste = await vorschau(lage, kopf, lage.teile.map(t => t.bild), flat);
       for (const t of lage.teile) { t.bild.canvas.width = t.bild.canvas.height = 1; }
     }
-    const pdfBlob = await pdf(seiten, bilder, {titel: `${base} ${m.label}${flat ? ' - ' + VORLAEUFIG : ''}`, thema: `${flat ? VORLAEUFIG + ". TEST aus flachen Originalmotiven" : "1:1 aus dem Shirt-Bild"}. Grundschnitt ${P.grundgroesse} (Annahme).`});
-    files.push(new File([pdfBlob], `${base}_Schnittmuster.pdf`, {type: 'application/pdf'}));
-    files.push(new File([erste], `${base}_Schnittmuster-Vorschau.jpg`, {type: "image/jpeg"}));
-    return {files, info: {
+    // R15.1: Alle Druckvorlagen in EINE ZIP fürs Mail "Zum Weiterleiten an die Druckerei" (statt PDF/Einzeldateien,
+    // die der Mail-Worker bisher teils nicht durchliess). Verlustfrei PNG; ist die ZIP zu gross fürs Mail,
+    // automatisch JPG in höchster Qualität (weisser Untergrund ausserhalb der Schnittform).
+    const liesmich = [
+      `ShirtBOX Design ${nr} – ${m.label}`, flat ? VORLAEUFIG_TEXT : '',
+      'Bestellung: ' + zeilen.map(z => `Kunde ${z.kunde} -> Druckvorlage ${z.druck}: ${z.anzahl} Stueck`).join('; '),
+      `Inhalt: je Druckvorlagengroesse ein Ordner mit allen Schnittteilen (Vorderteil, Rueckenteil, Aermel links/rechts, Kragen),`,
+      `inkl. Nahtzugabe ${P.nahtzugabe} cm und Beschnitt ${P.beschnitt * 10} mm, Aufloesung ca. ${Math.round(P.pxProCm * 2.54)} dpi, Farbprofil ${P.farbprofil}.`,
+      'Uebersicht.jpg: Lage aller Teile (nur zur Kontrolle).'
+    ].filter(Boolean);
+    const teile = files.filter(f => /_(Vorderteil|Rueckenteil|Aermel-links|Aermel-rechts|Kragen)-[^.]+\.png$/.test(f.name));
+    const zip = await druckZip(base, teile, erste, liesmich);
+    const ausgabe = [files[0], zip.file];
+    return {files: ausgabe, info: {
+      zip: {format: zip.format, mb: +(zip.file.size / 1048576).toFixed(1), dateien: teile.length},
       modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: flat ? 'Flache KI-Originale; TEST, nicht produktionsfreigegeben' : '1:1 aus dem Shirt-Bild (gleiche Pixel und Farben, keine KI)', hinweise: flat ? [VORLAEUFIG_TEXT] : [],
       dpi: {bild: Math.round(P.pxProCm * 2.54)},
       groessen: zeilen.map(z => ({...z, extrapoliert: gradiere(modell, z.druck).extrapoliert})),

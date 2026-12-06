@@ -12,7 +12,7 @@
 //   Oversize3D.show(stage, parts | null) -> drehbare 360°-Ansicht über dem Vorschaubild ein- bzw. ausblenden
 (() => {
   'use strict';
-  const VERSION = 'r15';
+  const VERSION = 'r15.1';
   const SCRIPT = document.currentScript?.src || location.href;
   const url = p => new URL(p, SCRIPT).href;
   const THREE_URL = url('three-r170.min.js?v=0.170.0');   // im Hauptordner: Cloudflare kopiert nur Hauptordner + bilder/anleitung/videos/schrift
@@ -241,6 +241,9 @@ html[lang=en] .studio-preview.has-3d figcaption::before{content:"3D view · rota
       const hint = this.hint = document.createElement('div'); hint.className = 'sbx3d-hint'; hint.textContent = en ? '↔ Drag to rotate 360°' : '↔ Zum Drehen ziehen (360°)';
       const bar = document.createElement('div'); bar.className = 'sbx3d-bar';
       const btn = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', e => { e.stopPropagation(); fn(b); }); bar.append(b); return b; };
+      // R15.1: zurück zum KI-Bild (nur sichtbar, wenn es ein KI-Bild gibt)
+      this.backBtn = btn(en ? '🖼 Picture' : '🖼 Bild', () => this.onClose?.());
+      this.backBtn.hidden = true;
       btn(en ? 'Front' : 'Vorne', () => this.turnTo(0));
       btn(en ? 'Back' : 'Hinten', () => this.turnTo(Math.PI));
       this.spinBtn = btn('360°', b => { this.spin = !this.spin; b.setAttribute('aria-pressed', String(this.spin)); this.kick(); });
@@ -309,21 +312,70 @@ html[lang=en] .studio-preview.has-3d figcaption::before{content:"3D view · rota
     hide() { this.token = {}; this.el.classList.remove('is-ready'); this.el.hidden = true; this.host.classList.remove('has-3d'); this.stop(); }
   }
 
-  let lastParts = null;
-  async function show(stage, parts) {
-    const picture = stage?.querySelector('#studio-image, img');
-    if (!parts || !PART_KEYS.every(k => parts[k] instanceof Blob) || !supported() || !picture) { lastParts = null; view?.hide(); return; }
-    if (parts === lastParts && view && !view.el.hidden) return;
-    lastParts = parts;
+  // R15.1: Zuerst wird das Vorschaubild gezeigt (von der KI gemalt; klappte das nicht, das 3D-Standbild).
+  // Die drehbare 3D-Ansicht öffnet sich per Knopf "In 3D drehen" und hat einen Knopf "Bild" zurück.
+  const preferPicture = () => {};   // Schnittstelle für oversize-flat.js (Bild wird ohnehin immer zuerst gezeigt)
+  const LAUNCH_CSS = `
+.sbx3d-open{position:absolute;z-index:3;transform:translateX(-50%);font:600 13px/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1f2937;background:rgba(255,255,255,.94);border:0;border-radius:999px;padding:9px 14px;box-shadow:0 1px 5px rgba(0,0,0,.28);cursor:pointer;white-space:nowrap}
+.sbx3d-open:hover{background:#fff}.sbx3d-open[hidden]{display:none}
+@media (max-width:420px){.sbx3d-open{padding:8px 11px;font-size:12px}}`;
+  let launcher = null;
+  function placeLauncher(picture) {
+    if (!launcher) return;
+    launcher.style.left = (picture.offsetLeft + picture.offsetWidth / 2) + 'px';
+    launcher.style.top = (picture.offsetTop + picture.offsetHeight - (launcher.offsetHeight || 34) - 10) + 'px';
+  }
+  function showLauncher(host, picture, parts) {
+    if (!document.getElementById('sbx3d-open-css')) { const st = document.createElement('style'); st.id = 'sbx3d-open-css'; st.textContent = LAUNCH_CSS; document.head.append(st); }
+    if (!launcher || launcher.parentElement !== host) {
+      launcher?.remove();
+      launcher = document.createElement('button'); launcher.type = 'button'; launcher.className = 'sbx3d-open';
+      launcher.textContent = document.documentElement.lang === 'en' ? '🔄 Rotate in 3D' : '🔄 In 3D drehen';
+      host.append(launcher);
+      new ResizeObserver(() => placeLauncher(picture)).observe(picture);
+    }
+    launcher.onclick = e => { e.stopPropagation(); open3D(picture, parts, true); };
+    launcher.hidden = false; placeLauncher(picture); showNote(host);
+  }
+  const hideLauncher = () => { if (launcher) launcher.hidden = true; if (note) note.hidden = true; };
+  // R15.1: ehrlicher Hinweis zum Druck (Hintergründe werden für den Druck flach neu aufgebaut).
+  let note = null;
+  function showNote(host) {
+    if (!note) {
+      note = document.createElement('p'); note.className = 'sbx-druck-hinweis';
+      note.style.cssText = 'margin:6px 4px 0;font:12.5px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#9aa3b2;text-align:center';
+      note.textContent = document.documentElement.lang === 'en'
+        ? 'Note: Backgrounds such as clouds or patterns may be arranged slightly differently in print than in this preview. Motifs, colours and positions stay the same.'
+        : 'Hinweis: Hintergründe wie Wolken oder Muster können im Druck leicht anders verteilt sein als im Vorschaubild. Motive, Farben und Positionen bleiben gleich.';
+    }
+    if (note.previousElementSibling !== host) host.after(note);
+    note.hidden = false;
+  }
+
+  async function open3D(picture, parts, withBack) {
     try {
       const T = await loadThree();
       if (lastParts !== parts) return;
       const host = picture.parentElement;
       if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
       if (!view || view.host !== host) { const v = new Viewer(T, host, picture); view = v; }
+      view.backBtn.hidden = !withBack;
+      view.onClose = () => { view.hide(); showLauncher(host, picture, parts); };
+      if (launcher) launcher.hidden = true;
       await view.show(parts);
-    } catch (e) { console.warn('3D-Vorschau nicht verfügbar, Bildvorschau bleibt:', e); view?.hide(); }
+    } catch (e) { console.warn('3D-Vorschau nicht verfügbar, Bildvorschau bleibt:', e); view?.hide(); hideLauncher(); }
   }
 
-  window.Oversize3D = {supported, snapshot, show, load: loadThree, version: VERSION, _ShirtScene: () => loadThree().then(T => (c, o) => new ShirtScene(T, c, o))};
+  let lastParts = null;
+  async function show(stage, parts) {
+    const picture = stage?.querySelector('#studio-image, img');
+    if (!parts || !PART_KEYS.every(k => parts[k] instanceof Blob) || !supported() || !picture) { lastParts = null; view?.hide(); hideLauncher(); return; }
+    if (parts === lastParts && ((view && !view.el.hidden) || (launcher && !launcher.hidden))) return;
+    lastParts = parts;
+    const host = picture.parentElement;
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    view?.hide(); showLauncher(host, picture, parts);
+  }
+
+  window.Oversize3D = {supported, snapshot, show, preferPicture, load: loadThree, version: VERSION, _ShirtScene: () => loadThree().then(T => (c, o) => new ShirtScene(T, c, o))};
 })();
