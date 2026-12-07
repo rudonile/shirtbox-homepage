@@ -17,13 +17,22 @@
   // spitz zusammenlaufende Ärmel und Stoffbrücken. Neu: 96 px Abstand, gleichmässiges Grau, freigestellt ohne Säume
   // (erstellt mit _einrichtung/vorlagen-3x2-erstellen.ps1). Die alten Dateien bleiben für andere Seiten bestehen.
   const MODELS = {
-    polo: {label: 'Polo-Shirt', template: 'anleitung/polo-vorlage-3x2.jpg?v=20261116', cut: 'Sportpolo mit Polo-Kragen und Knopfleiste'},
+    // R16: Polo wie Oversize – KI malt auf die Vorlage aus dem 3D-Polo-Modell (Hersteller-Schnitt POLO.pdf), Druckteile flach.
+    polo: {label: 'Polo-Shirt', template: 'polo-vorlage-3d.jpg?v=r16', cut: 'Polo-Shirt mit umgelegtem Polo-Kragen und kurzer einfarbiger Knopfleiste'},
     zip: {label: 'Zip-Shirt', template: 'anleitung/zip-vorlage-3x2.jpg?v=20261116', cut: 'Sport-Jersey mit niedrigem Stehkragen und kurzem Reissverschluss vorne (kein Polo-Kragen, keine Knöpfe)'},
     tshirt: {label: 'T-Shirt', template: 'anleitung/tshirt-vorlage-3x2.jpg?v=20261116', cut: 'Klassisches Rundhals-T-Shirt mit regulärer Passform (kein Polo-Kragen, keine Knopfleiste, kein Reissverschluss)'},
     hoodie: {label: 'Hoodie', template: 'hoodie-vorlage-r8.jpg', cut: 'Hoodie ohne Kordeln, mit Kapuze, langen Ärmeln, Kängurutasche und Bündchen; getrennte Druckbereiche'},
-    oversize: {label: 'Oversize T-Shirt', template: 'anleitung/oversize-vorlage-3x2.jpg?v=20261116', cut: 'Weites Oversize-Rundhals-T-Shirt mit überschnittenen Schultern und weitem geradem Schnitt (kein Polo-Kragen, keine Knopfleiste)'}
+    oversize: {label: 'Oversize T-Shirt', template: 'oversize-vorlage-3d.jpg?v=r151', cut: 'Weites Oversize-Rundhals-T-Shirt mit überschnittenen Schultern und weitem geradem Schnitt (kein Polo-Kragen, keine Knopfleiste)'}
   };
   let model = '';
+  // R16: Modelle mit flachen KI-Druckteilen (Oversize; Polo ab R16 – ältere Polo-Designs ohne flat3d bleiben beim alten Druckweg)
+  const isFlat = d => d.model === 'oversize' || (d.model === 'polo' && !!d.flat3d);
+  const prepareFor = d => d.prepare || (d.prepare = () => d.teileP || (d.teileP = (async () => {
+    const e = d.entwurf = d.entwurf || window.OversizeFlat.ausBild(d.blob, d.prompt, d.model);
+    const parts = await window.OversizeFlat.druckteile(API, e);
+    if (d.entwurf === e) d.sidePrints = parts;
+    return parts;
+  })().finally(() => { d.teileP = null; })));
   const TEMPLATE = () => MODELS[model]?.template || MODELS.polo.template;
 
   const keyword = $('studio-keyword'), photo = $('studio-photo'), rights = $('studio-rights');
@@ -48,8 +57,10 @@
     const d = designs[active];
     picture.src = d?.url || TEMPLATE();
     picture.alt = d ? `Design ${active + 1}: Vorderseite und Rückseite` : `Weisse ${MODELS[model]?.label || 'Polo-Shirt'}-Vorlage, Vorderseite und Rückseite`;
-    // R15: Oversize T-Shirt -> drehbare 3D-Ansicht über dem Vorschaubild (oversize-3d.js). Alle anderen Modelle: unverändert.
-    window.Oversize3D?.show(stage, d && d.model === 'oversize' && !busy ? d.sidePrints : null);
+    // R15/R16: Oversize T-Shirt und Polo -> drehbare 3D-Ansicht (oversize-3d.js). Die Druckteile entstehen erst beim
+    // Klick auf „In 3D drehen“ oder beim Bestellen (prepare), danach werden sie für beides verwendet.
+    const d3 = d && isFlat(d) && !busy;
+    window.Oversize3D?.show(stage, d3 ? d.sidePrints : null, d3 ? {modell: d.model, prepare: d.sidePrints ? null : prepareFor(d)} : {});
     editRow.hidden = !d;
     list.replaceChildren();
     designs.forEach((item, i) => {
@@ -914,10 +925,10 @@
     await run(async () => {
       // Alle Modelle (auch Polo) schicken ihre leere 3:2-Vorlage mit – so gilt immer die saubere Vorlage,
       // unabhängig davon, welche Vorlage der Bild-Worker selbst laden würde.
-      const flat = model === "oversize" ? await window.OversizeFlat.generate(API, word + (styleChoice ? " Stil: " + STYLES[styleChoice].label : ""), file) : null;
+      const flat = model === "oversize" || model === "polo" ? await window.OversizeFlat.entwurf(API, word + (styleChoice ? " Stil: " + STYLES[styleChoice].label : ""), file, null, model) : null;
       const blob = flat ? flat.preview : model === "hoodie" ? await hoodieDesign(word + (styleChoice ? " Stil: " + STYLES[styleChoice].label : "") + (file ? " Eigenes Foto nur vorne integrieren." : ""), file ? await withPhoto(file) : null) : await keepInside(await request(surprisePrompt(word, !!file), file ? await withPhoto(file) : await template()), model);
       const summary = [`Modell: ${MODELS[model].label}`, styleChoice && `Stil: ${STYLES[styleChoice].label}`, word && `Design: ${word}`, file && 'mit eigenem Foto'].filter(Boolean).join(' · ');
-      designs.push({blob, url: URL.createObjectURL(blob), prompt: `KI-Design – ${summary}`, model, sidePrints: flat?.parts || null, selected: true, number: editingOrder ? Math.max(0, ...designs.map(d => d.number || 0)) + 1 : null});
+      designs.push({blob, url: URL.createObjectURL(blob), prompt: `KI-Design – ${summary}`, model, sidePrints: flat?.entwurf.parts || null, entwurf: flat?.entwurf || null, flat3d: !!flat, selected: true, number: editingOrder ? Math.max(0, ...designs.map(d => d.number || 0)) + 1 : null});
       active = designs.length - 1; startOver = false; made = true;
       say(`Design ${active + 1} ist fertig. Sie können es unten noch ändern oder direkt bestellen.`);
     });
@@ -979,10 +990,10 @@
     editStatus.textContent = '';
     run(async () => {
       const cut = MODELS[d.model]?.cut;
-      const flat = d.model === "oversize" ? await window.OversizeFlat.generate(API, d.prompt + " Änderung: " + change, null, d.sidePrints) : null;
+      const flat = isFlat(d) ? await window.OversizeFlat.entwurf(API, d.prompt + " Änderung: " + change, null, d.entwurf || window.OversizeFlat.ausBild(d.blob, d.prompt, d.model), d.model) : null;
       const blob = flat ? flat.preview : d.model === "hoodie" ? await hoodieDesign(d.prompt + "\nÄnderung: " + change, null) : await keepInside(await request(fit(`Bisheriges Shirt und Gestaltung beibehalten${cut ? ` (Schnitt: ${cut})` : ''}. Ändere nur Folgendes: ${change}\nErhalte alle anderen Merkmale. ${SHAPE_RULE} ${d.model === "hoodie" ? HOODIE_RULE : ""}`, QUALITY_RULE, CENTER_LAYOUT, INSIDE), d.blob), d.model);
       URL.revokeObjectURL(d.url); d.blob = blob; d.url = URL.createObjectURL(blob); d.edited = true;
-      d.prompt = `${d.prompt}\nÄnderung: ${change}`.slice(-1500); d.sidePrints = flat?.parts || null; editInput.value = '';
+      d.prompt = `${d.prompt}\nÄnderung: ${change}`.slice(-1500); d.sidePrints = flat?.entwurf.parts || null; d.entwurf = flat?.entwurf || null; d.prepare = null; d.teileP = null; editInput.value = '';
       say(`Design ${active + 1} wurde angepasst. Weitere Änderungen sind jederzeit möglich.`);
     });
   });
@@ -998,7 +1009,17 @@
     try {
       // Vorder- und Rueckseite werden beim Bestellen direkt aus dem Shirt-Bild geschnitten
       // (weisser-hintergrund.js). Keine zusaetzlichen KI-Aufrufe mehr -> sofort zur Bestellung.
-      const itemsWithPrints = items.map(item => ({...item, sidePrints: item.model === "oversize" ? picked.find(d => d.blob === item.blob)?.sidePrints || item.sidePrints : null, uploadOnly:false}));
+      // R16: Druckteile (Oversize/Polo) erst jetzt erstellen – nur für Designs, die bestellt werden und noch keine haben.
+      const need = picked.filter(d => isFlat(d) && !d.sidePrints);
+      if (need.length) {
+        loader.hidden = false; fail('');
+        for (const [n, d] of need.entries()) {
+          say(en() ? `Preparing print files${need.length > 1 ? ` (${n + 1} of ${need.length})` : ''} – approx. 1–2 min …` : `Druckvorlagen werden vorbereitet${need.length > 1 ? ` (${n + 1} von ${need.length})` : ''} – ca. 1–2 Min. …`);
+          d.sidePrints = await prepareFor(d)();
+        }
+        loader.hidden = true; say('');
+      }
+      const itemsWithPrints = items.map(item => { const d = picked.find(x => x.blob === item.blob); return {...item, flat3d: !!d?.flat3d || !!item.flat3d, sidePrints: (item.model === "oversize" || item.model === "polo") ? d?.sidePrints || item.sidePrints || null : null, uploadOnly:false}; });
       const previous = (await window.ShirtboxDesignTransfer.load())?.blobs || [];
       let saved;
       if (editingOrder) {
@@ -1010,7 +1031,7 @@
       }
       await window.ShirtboxDesignTransfer.save(saved);
       location.href = 'bestellen.html#bestellen';
-    } catch (e) { fail(e?.message || 'Druckmotive konnten nicht gespeichert werden.'); busy = false; controls(); }
+    } catch (e) { loader.hidden = true; say(''); fail(e?.message || 'Druckmotive konnten nicht gespeichert werden.'); busy = false; controls(); }
   });
 
   // Aus der Bestellung zurück: gespeicherte Designs zum Weiterbearbeiten laden.
@@ -1021,7 +1042,7 @@
       const items = (await window.ShirtboxDesignTransfer.load())?.blobs || [];
       const index = items.findIndex((x, i) => String(x.number || i + 1) === number);
       if (index < 0) throw Error();
-      items.forEach((e, i) => { const blob = e.blob || e; if (blob instanceof Blob) designs.push({blob, url: URL.createObjectURL(blob), prompt: e.prompt || '', model: e.model || (/Modell: Hoodie/.test(e.prompt || '') ? 'hoodie' : /Modell: Oversize T-Shirt/.test(e.prompt || '') ? 'oversize' : /Modell: T-Shirt/.test(e.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(e.prompt || '') ? 'zip' : 'polo'), selected: true, sidePrints: e.sidePrints || null, number: e.number || i + 1, entry: e.blob ? e : {blob: e, number: i + 1}}); });
+      items.forEach((e, i) => { const blob = e.blob || e; if (blob instanceof Blob) designs.push({blob, url: URL.createObjectURL(blob), prompt: e.prompt || '', model: e.model || (/Modell: Hoodie/.test(e.prompt || '') ? 'hoodie' : /Modell: Oversize T-Shirt/.test(e.prompt || '') ? 'oversize' : /Modell: T-Shirt/.test(e.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(e.prompt || '') ? 'zip' : 'polo'), selected: true, sidePrints: e.sidePrints || null, flat3d: !!e.flat3d, number: e.number || i + 1, entry: e.blob ? e : {blob: e, number: i + 1}}); });
       editingOrder = true; showResult(true); active = designs.findIndex(d => String(d.number) === number);
       say('Ihr Design wurde geladen. Beschreiben Sie unten die gewünschte Änderung.');
       // Bewusst kein automatischer Cursor im Änderungsfeld: Sonst sind „Antippen & schreiben / sprechen“ versteckt,

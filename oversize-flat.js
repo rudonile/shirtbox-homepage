@@ -16,7 +16,7 @@
 // Öffentliche Schnittstelle unverändert: OversizeFlat.generate(api, wunsch, foto, bisherigeTeile) -> {parts, preview}
 window.OversizeFlat = (() => {
   'use strict';
-  const VERSION = 'r15.1-b2';
+  const VERSION = 'r16';
   const TEMPLATE = 'anleitung/oversize-vorlage-3x2.jpg?v=20261116';
   const TIMEOUT = 195000;
 
@@ -567,7 +567,7 @@ window.OversizeFlat = (() => {
   //    flachen Druckteile (Motive horizontal mittig, Ärmelmotive mittig – ShirtBOX-Regeln).
   // Gedruckt wird aus den Druckteilen; der Kunde sieht das KI-Bild. Die 3D-Ansicht zeigt die Druckteile.
   const CUT = 'Weites Oversize-Rundhals-T-Shirt mit überschnittenen Schultern und weitem geradem Schnitt (kein Polo-Kragen, keine Knopfleiste)';
-  const SHIRT_NEW = w => `Neuer Entwurf auf der weissen Vorlage (Schnitt: ${CUT}). Allover-Druck über das ganze Shirt inkl. Ärmel. Motive vollständig sichtbar, Hauptmotive vorne und hinten mittig. ${w}`;
+  const SHIRT_NEW = w => `Neuer Entwurf auf der weissen Vorlage (Schnitt: ${CUT}, genau die kastige Form der Vorlage beibehalten). Allover-Druck über das ganze Shirt inkl. Ärmel. Motive vollständig sichtbar, Hauptmotive vorne und hinten mittig. ${w}`;
   const SHIRT_CHANGE = c => `Bisheriges Shirt und Gestaltung beibehalten (Schnitt: ${CUT}). Ändere nur Folgendes: ${c}\nErhalte alle anderen Merkmale.`;
   async function editShirt(api, prompt, image) {
     const fd = new FormData(); fd.set('mode', 'edit'); fd.set('prompt', prompt.slice(0, 2900));
@@ -670,8 +670,8 @@ window.OversizeFlat = (() => {
   // (Bild-Worker-Modus "print" mit nur dem Ausschnitt dieser Seite) – so bleiben Motiv UND Wolken/Muster an
   // derselben Stelle wie im Kundenbild. Schlägt eine Seite fehl, Ersatz: Motiv herausholen + Stoffmuster.
   const PANEL_HINT = 'Genau dieses Bild flach und identisch nachmalen: gleicher Hintergrund (z. B. gleiche Wolken) an gleichen Stellen, gleiches Motiv gleich gross an gleicher Stelle. Nichts hinzufügen, nichts weglassen.';
-  async function printSide(api, img, side) {
-    const fd = new FormData(); fd.set('mode', 'print'); fd.set('side', side); fd.set('prompt', PANEL_HINT); fd.set('image', img, 'entwurf.png');
+  async function printSide(api, img, side, extra = '') {
+    const fd = new FormData(); fd.set('mode', 'print'); fd.set('side', side); fd.set('prompt', PANEL_HINT + extra); fd.set('image', img, 'entwurf.png');
     const r = await genFetch(api, fd);
     const j = await r.json().catch(() => ({})), b64 = j.data?.[0]?.b64_json;
     if (!r.ok || !b64) throw Error(j.error || 'Druckseite konnte nicht erstellt werden.');
@@ -713,68 +713,163 @@ window.OversizeFlat = (() => {
     const blob = await toBlob(c); c.width = c.height = 1; return blob;
   }
 
-  async function generate(api, wish, photo, old) {
-    if (photo) return generateFlat(api, wish, photo, old);   // eigenes Foto: bisheriger Weg
-    const info = readWish(wish), prev = old ? cache.get(old) : null;
-    const T = await template();
-    // 1. Shirt malen (neu oder Änderung am bisherigen KI-Bild)
-    const change = info.changes[info.changes.length - 1];
-    const tpl = await (await fetch(TEMPLATE, {cache: 'force-cache'})).blob();
-    const shirt = prev?.shirt && change ? await editShirt(api, SHIRT_CHANGE(change), prev.shirt)
-      : await editShirt(api, SHIRT_NEW([info.base, ...info.changes].filter(Boolean).join(' ') + (info.style ? ` Stil: ${info.style}` : '')), tpl);
-    // 2. Ausschnitte: Rumpf vorne/hinten (zwischen den Ärmelnähten, Halsausschnitt bis Saum) und die Ärmel.
-    const bmp = await createImageBitmap(shirt), W = T.W, H = T.H;
+  // R15.1 (Stufe 3): Die KI malt auf eine Vorlage, die aus dem leeren 3D-Shirt gerendert ist – also genau in der Form
+  // des Schnitts. Vermessung der Vorlagen (1536 x 1024, vorne links / hinten rechts) mit Farbbändern im 3D-Modell
+  // (u = 0..1 über die Breite des Druckteils, v = 0..1 von oben nach unten). Nur der von vorne/hinten flach
+  // sichtbare Bereich u0..u1 / v0..v1 wird ausgeschnitten (der Rest läuft um die Seiten bzw. über die Schultern).
+  // R16: gleiche Technik für das Polo-Shirt (Hersteller-Schnitt POLO.pdf, polo-3d-modell.js).
+  const PROFILE = {
+    oversize: {
+      modell: 'oversize', vorlage: 'oversize-vorlage-3d.jpg?v=r151',
+      cut: 'Weites Oversize-Rundhals-T-Shirt mit überschnittenen Schultern und weitem geradem Schnitt (kein Polo-Kragen, keine Knopfleiste)',
+      teile: {front: [64, 76], back: [64, 76], sleeve: [50, 38], collar: [55, 7]},
+      geo: {front: {cx: 380, y0: 142, pxV: 709, v0: 0.16}, back: {cx: 1157, y0: 140, pxV: 709, v0: 0.16}, pxU: 600, u0: 0.15, u1: 0.85, v1: 1}
+    },
+    polo: {
+      modell: 'polo', vorlage: 'polo-vorlage-3d.jpg?v=r16', leiste: true,
+      cut: 'Polo-Shirt mit umgelegtem Polo-Kragen und kurzer einfarbiger Knopfleiste mit 2 Knöpfen, eingesetzte kurze Ärmel, gerader Saum',
+      // Hersteller-Schnitt POLO.pdf (Bildrahmen der Schnittteile in cm, Grösse M, inkl. 1 cm Naht / 2 cm Saum)
+      teile: {front: [55.1, 78.47], back: [55.11, 79.32], sleeve: [55.74, 28.05], collar: [54.77, 11.14]},
+      // vermessen 07.12.2026 (polo-vorlage-3d.jpg): 1 cm = 8.76 px; vorne erst unter den Kragenspitzen
+      geo: {front: {cx: 384.5, y0: 170, pxV: 688, v0: 0.2}, back: {cx: 1152, y0: 169.3, pxV: 687.5, v0: 0.14}, pxU: 482.5, u0: 0.16, u1: 0.84, v1: 0.97}
+    }
+  };
+  const TEMPLATE_3D = PROFILE.oversize.vorlage;
+  const GEO = PROFILE.oversize.geo;
+  const geoRect = (view, G = GEO) => { const g = G[view]; return [g.cx + (G.u0 - 0.5) * G.pxU, g.y0 + g.v0 * g.pxV, g.cx + (G.u1 - 0.5) * G.pxU, g.y0 + G.v1 * g.pxV]; };
+  // Gemaltes Shirt weicht leicht von der Vorlage ab: Seitenkanten und Saum im Bild messen und den Ausschnitt anpassen.
+  function edges(px, W, H, view, g0, G = GEO) {
+    const isShirt = (x, y) => { const i = (y * W + x) * 4; return Math.abs(px[i] - g0[0]) + Math.abs(px[i + 1] - g0[1]) + Math.abs(px[i + 2] - g0[2]) > 40; };
+    const x0 = view === 'front' ? 0 : W / 2, x1 = view === 'front' ? W / 2 : W, row = Math.round(G[view].y0 + 0.75 * G[view].pxV), cx = Math.round(G[view].cx);
+    let l = cx, r = cx; while (l > x0 && isShirt(l - 1, row)) l--; while (r < x1 - 1 && isShirt(r + 1, row)) r++;
+    let bot = H - 1; while (bot > 0 && !isShirt(cx, bot)) bot--;
+    return {l, r, bot};
+  }
+  async function panelPiece3(view, bmp, tile, white, prof = PROFILE.oversize) {
+    const [wc, hc] = prof.teile[view], G = prof.geo, c = canvas(wc * PX_CM, hc * PX_CM), x = c.getContext('2d'), W = c.width, H = c.height;
+    fillPattern(x, W, H, tile, PX_CM, W / 2, H / 2);
+    const v0 = G[view].v0, rx = Math.round(G.u0 * W), ry = Math.round(v0 * H), rw = Math.round((G.u1 - G.u0) * W), rh = Math.round((G.v1 - v0) * H);
+    const p = canvas(rw, rh), px = p.getContext('2d', {willReadFrequently: true}); px.imageSmoothingQuality = 'high'; px.drawImage(bmp, 0, 0, rw, rh);
+    if (white) whiten(px, rw, rh);
+    if (tile) {   // weicher Übergang zum Stoffmuster links, rechts und oben (unten endet das Bild am Saum)
+      const f = Math.round(rw * 0.05); px.globalCompositeOperation = 'destination-in';
+      const gx = px.createLinearGradient(0, 0, rw, 0); gx.addColorStop(0, 'rgba(0,0,0,0)'); gx.addColorStop(f / rw, '#000'); gx.addColorStop(1 - f / rw, '#000'); gx.addColorStop(1, 'rgba(0,0,0,0)'); px.fillStyle = gx; px.fillRect(0, 0, rw, rh);
+      const gy = px.createLinearGradient(0, 0, 0, rh); gy.addColorStop(0, 'rgba(0,0,0,0)'); gy.addColorStop(f / rh, '#000'); gy.addColorStop(1, '#000'); px.fillStyle = gy; px.fillRect(0, 0, rw, rh);
+    }
+    x.drawImage(p, rx, ry); p.width = p.height = 1; bmp.close?.();
+    const blob = await toBlob(c); c.width = c.height = 1; return blob;
+  }
+  // Ärmel/Kragen: Stoff + (optional) ganzes Motiv mittig, in der Grösse des Schnittteils des Modells
+  async function piece3(kind, tile, motif, prof) {
+    const [wc, hc] = prof.teile[kind], c = canvas(wc * PX_CM, hc * PX_CM), x = c.getContext('2d');
+    fillPattern(x, c.width, c.height, tile, PX_CM, c.width / 2, c.height / 2);
+    // Polo-Ärmel: Armkugel oben (Bildmitte oben) -> Motiv etwas unterhalb der Mitte, im sichtbaren Bereich
+    if (motif) { const [fw, fh] = MOTIF_BOX[kind === 'collar' ? 'sleeve' : kind]; drawMotif(x, motif, c.width / 2, c.height * (prof.leiste && kind === 'sleeve' ? 0.58 : 0.5), c.width * fw, c.height * fh * (prof.leiste ? 0.85 : 1)); }
+    const blob = await toBlob(c); c.width = c.height = 1; return blob;
+  }
+  // Für den Stoff NUR die Hintergrund-Beschreibung mitgeben – mit dem ganzen Wunsch ("… Elefant …") malte die KI
+  // im Test kleine Elefanten ins Stoffmuster (06.12.2026).
+  const bgOnly = (plan, info) => `${plan?.bg || 'der Hintergrund bzw. das Stoffmuster des Shirts'} – NUR der Hintergrund/Stoff selbst: OHNE Tiere, Figuren, Personen, Motive, Symbole, Schrift oder Teile davon.`;
+  const SHIRT_NEW3 = (prof, w) => prof.modell === 'oversize' ? SHIRT_NEW(w) : `Neuer Entwurf auf der weissen Vorlage (Schnitt: ${prof.cut}, genau die Form der Vorlage beibehalten). Allover-Druck über das ganze Shirt inkl. Ärmel${prof.leiste ? ' und Kragen; die Knopfleiste bleibt einfarbig in der Grundfarbe des Shirts (nicht bedruckt), Knöpfe bleiben' : ''}. Motive vollständig sichtbar, Hauptmotive vorne und hinten mittig${prof.leiste ? ' (vorne unterhalb der Knopfleiste bzw. so, dass die Knopfleiste nichts Wichtiges verdeckt)' : ''}. ${w}`;
+  const SHIRT_CHANGE3 = (prof, c) => prof.modell === 'oversize' ? SHIRT_CHANGE(c) : `Bisheriges Shirt und Gestaltung beibehalten (Schnitt: ${prof.cut}). Ändere nur Folgendes: ${c}\nErhalte alle anderen Merkmale.`;
+  // Eigenes Foto (Polo): Foto vorne mittig auf die 3D-Vorlage legen; die KI baut es ins Design ein (1 Bild).
+  async function withPhoto3(tplBlob, photo) {
+    const base = await createImageBitmap(tplBlob), pic = await createImageBitmap(photo);
+    const c = canvas(base.width, base.height), x = c.getContext('2d'); x.drawImage(base, 0, 0);
+    const half = c.width / 2, sc = Math.min(half * 0.36 / pic.width, c.height * 0.34 / pic.height), w = pic.width * sc, h = pic.height * sc;
+    x.drawImage(pic, (half - w) / 2, c.height * 0.43, w, h); base.close(); pic.close();
+    const b = await toBlob(c, 'image/jpeg', 0.92); c.width = c.height = 1; return b;
+  }
+
+  // ------------------------------------------------------------------ R16: zwei Stufen (spart KI-Bilder)
+  // Stufe A "entwurf": nur das Kundenbild (1 KI-Bild). Stufe B "druckteile": flache Druckteile (Vorder-/Rückseite
+  // flach nachgemalt, Ärmelmotive, Stoffmuster) – erst wenn der Kunde die 3D-Ansicht öffnet oder bestellt.
+  // Einmal erstellte Druckteile werden für 3D UND Bestellung verwendet (nie doppelt).
+  const handles = new WeakMap();   // Teile -> Entwurf (alte Schnittstelle: generate(..., bisherigeTeile))
+  async function entwurf(api, wish, photo, old, modell = 'oversize') {
+    const prof = PROFILE[modell] || PROFILE.oversize;
+    const prev = old ? (old.shirt ? old : handles.get(old) || null) : null;
+    if (photo && modell === 'oversize') {   // eigenes Foto beim Oversize: bisheriger Weg (Druckteile entstehen gleich mit)
+      const r = await generateFlat(api, wish, photo, prev?.parts || old);
+      const h = {modell, prof, shirt: r.preview, wish, plan: r.plan || null, parts: r.parts, ersatz: []};
+      h.teileP = Promise.resolve(r.parts); handles.set(r.parts, h); return {preview: r.preview, entwurf: h};
+    }
+    const info = readWish(wish), change = info.changes[info.changes.length - 1];
+    const tplBlob = await (await fetch(prof.vorlage, {cache: 'force-cache'})).blob();
+    const neu = [info.base, ...info.changes].filter(Boolean).join(' ') + (info.style ? ` Stil: ${info.style}` : '');
+    const shirt = prev?.shirt && change ? await editShirt(api, SHIRT_CHANGE3(prof, change), prev.shirt)
+      : photo ? await editShirt(api, SHIRT_NEW3(prof, neu + ' Das eingefügte Foto vorne mittig hochwertig und vollständig ins Design integrieren.'), await withPhoto3(tplBlob, photo))
+      : await editShirt(api, SHIRT_NEW3(prof, neu), tplBlob);
+    const h = {modell, prof, shirt, wish, info, prevPlan: prev?.plan || null, plan: null, parts: null, teileP: null, ersatz: []};
+    return {preview: shirt, entwurf: h};
+  }
+  // Entwurf aus einem vorhandenen Kundenbild (z. B. aus der Bestellung zurückgeholt)
+  const ausBild = (shirt, wish, modell = 'oversize') => ({modell, prof: PROFILE[modell] || PROFILE.oversize, shirt, wish, info: readWish(wish), prevPlan: null, plan: null, parts: null, teileP: null, ersatz: []});
+  function druckteile(api, h) {
+    if (!h) return Promise.reject(Error('Kein Entwurf'));
+    if (!h.teileP) h.teileP = buildParts(api, h).then(p => { h.parts = p; handles.set(p, h); return p; }).catch(e => { h.teileP = null; throw e; });
+    return h.teileP;
+  }
+  async function buildParts(api, h) {
+    const prof = h.prof, G = prof.geo, info = h.info || readWish(h.wish), shirt = h.shirt;
+    const W = 1536, H = 1024;
+    const bmp = await createImageBitmap(shirt);
     const full = canvas(W, H), fx = full.getContext('2d', {willReadFrequently: true}); fx.drawImage(bmp, 0, 0, W, H); bmp.close();
     const px = fx.getImageData(0, 0, W, H).data, g0 = [px[0], px[1], px[2]];
-    const isShirt = (x, y) => { const i = (y * W + x) * 4; return Math.abs(px[i] - g0[0]) + Math.abs(px[i + 1] - g0[1]) + Math.abs(px[i + 2] - g0[2]) > 40; };
-    const span = cx => { let a = 0, b = H - 1; while (a < H - 1 && !isShirt(cx, a)) a++; while (b > 0 && !isShirt(cx, b)) b--; return [a, b]; };
-    const res = async (x0, y0, x1, y1, w, h) => { const c = canvas(w, h); c.getContext('2d').drawImage(full, x0, y0, x1 - x0, y1 - y0, 0, 0, w, h); const b = await toBlob(c); c.width = c.height = 1; return b; };
-    const fl = lerpSeam(SEAMS.frontL, 480) + 4, fr = lerpSeam(SEAMS.frontR, 480) - 4, bl = lerpSeam(SEAMS.backL, 480) + 4, br = lerpSeam(SEAMS.backR, 480) - 4;
-    const [fT, fB] = span(Math.round((fl + fr) / 2)), [bT, bB] = span(Math.round((bl + br) / 2));
-    const neck = 40;   // Halsausschnitt/Kragen nicht mitnehmen
-    const crops = {
-      front: await res(fl, fT + neck, fr, fB, 1024, 1536),
-      back: await res(bl, bT + neck, br, bB, 1024, 1536),
+    const tplBlob = await (await fetch(prof.vorlage, {cache: 'force-cache'})).blob();
+    const tb = await createImageBitmap(tplBlob), tc = canvas(W, H), tx = tc.getContext('2d', {willReadFrequently: true}); tx.drawImage(tb, 0, 0, W, H); tb.close();
+    const tp = tx.getImageData(0, 0, W, H).data; tc.width = tc.height = 1;
+    const rectFor = view => {
+      const [x0, y0, x1, y1] = geoRect(view, G), a = edges(tp, W, H, view, [tp[0], tp[1], tp[2]], G), b = edges(px, W, H, view, g0, G);
+      const sx = (b.r - b.l) / Math.max(1, a.r - a.l), ok = sx > 0.85 && sx < 1.15 && Math.abs(b.bot - a.bot) < 60;
+      if (!ok) return [x0, y0, x1, y1];
+      const mx = v => b.l + (v - a.l) * sx, cyT = y0, sy = (b.bot - cyT) / Math.max(1, a.bot - cyT);
+      return [mx(x0), y0, mx(x1), cyT + (y1 - cyT) * sy];
     };
-    // 3. Vorne/hinten: Seite flach nachmalen (Motiv + Hintergrund an gleicher Stelle). Ärmel: immer das GANZE Motiv
-    //    (aus der Vorderansicht geholt, nicht die schräg angeschnittene Ärmelansicht) mittig auf den Stoff.
-    //    Stoffmuster für Ärmel, Kragen und den Ersatzweg.
-    const half = await res(0, 0, W / 2, H, 768, 1024);
-    // Grundfarbe: häufigste Farbe an den Seitenrändern des Rumpfs (dort ist fast immer nur Stoff/Muster, kein Hauptmotiv).
-    const sw = Math.round((fr - fl) * 0.12), sy = Math.round(fT + (fB - fT) * 0.3), sh = Math.round((fB - fT) * 0.6);
-    const strips = [...fx.getImageData(Math.round(fl), sy, sw, sh).data, ...fx.getImageData(Math.round(fr - sw), sy, sw, sh).data];
-    const base = mainColor(strips);
+    const res = async ([x0, y0, x1, y1], w, hh) => { const c = canvas(w, hh); c.getContext('2d').drawImage(full, x0, y0, x1 - x0, y1 - y0, 0, 0, w, hh); const b = await toBlob(c); c.width = c.height = 1; return b; };
+    const rF = rectFor('front'), rB = rectFor('back');
+    const crops = {front: await res(rF, 1024, 1536), back: await res(rB, 1024, 1536)};
+    const half = await res([0, 0, W / 2, H], 768, 1024);
+    const sw = Math.round((rF[2] - rF[0]) * 0.1), sy = Math.round(rF[1] + (rF[3] - rF[1]) * 0.25), sh = Math.round((rF[3] - rF[1]) * 0.65);
+    const base = mainColor([...fx.getImageData(Math.round(rF[0]), sy, sw, sh).data, ...fx.getImageData(Math.round(rF[2] - sw), sy, sw, sh).data]);
     const SLEEVE = side => `the complete motif printed on the ${side} sleeve (shown on the ${side === 'right' ? 'LEFT' : 'RIGHT'} side of this front view) – show the WHOLE motif, not only the part visible on the sleeve (NOT the large main motif in the middle)`;
-    // Plan (Text) sagt, ob überhaupt Ärmelmotive gewünscht sind – sonst würde die KI eines erfinden.
-    const planP = makePlan(api, info, prev?.plan || null, false).catch(() => null);
+    const planP = makePlan(api, info, h.prevPlan, false).catch(() => null);
     const sleeveJob = async side => { const p = await planP, d = p?.[side === 'left' ? 'sleeveL' : 'sleeveR']; return d ? isolate(api, half, `${d} – ${SLEEVE(side)}`).catch(() => null) : null; };
     const sameSleeves = planP.then(p => p && p.sleeveL && p.sleeveL === p.sleeveR);
     const leftJob = sleeveJob('left');
+    const hint = prof.leiste ? ' Kragen, Kragenspitzen, Knopfleiste und Knöpfe NICHT mitmalen – dort Hintergrund bzw. Motiv natürlich fortsetzen.' : '';
     const got = await Promise.all([
-      printSide(api, crops.front, 'front').catch(() => null),
-      printSide(api, crops.back, 'back').catch(() => null),
-      tileFromShirt(api, shirt, info.base, base).catch(() => null),
+      printSide(api, crops.front, 'front', hint).catch(() => null),
+      printSide(api, crops.back, 'back', hint).catch(() => null),
+      planP.then(p => tileFromShirt(api, shirt, bgOnly(p, info), base)).catch(() => null),
       leftJob,
       sameSleeves.then(same => same ? leftJob : sleeveJob('right'))
     ]);
     let tile = got[2];
-    if (!tile) tile = await makeTile(api, info.base, '').catch(() => null);
-    const parts = {};
-    let plan = await planP, fallback = [];
+    if (!tile) tile = await makeTile(api, bgOnly(await planP, info), '').catch(() => null);
+    const parts = {}, plan = await planP, fallback = [];
     for (const [i, k] of ['front', 'back'].entries()) {
-      if (got[i]) { parts[k] = await panelPiece('body', got[i], tile, base === '#ffffff'); continue; }
-      // Ersatz (z. B. KI lehnt den Ausschnitt ab): Motiv aus der Seitenansicht holen und auf das Stoffmuster setzen.
+      if (got[i]) { parts[k] = await panelPiece3(k, got[i], tile, base === '#ffffff', prof); continue; }
       fallback.push(k);
-      const ref = k === 'front' ? half : await res(W / 2, 0, W, H, 768, 1024);
+      const ref = k === 'front' ? half : await res([W / 2, 0, W, H], 768, 1024);
       const motif = await isolate(api, ref, 'the large main motif in the middle of this shirt side (NOT the motifs on the sleeves)').catch(() => null);
-      parts[k] = await piece('body', tile, motif);
+      parts[k] = await piece3(k, tile, motif, prof);
     }
-    parts.sleeveL = await piece('sleeve', tile, got[3]);
-    parts.sleeveR = await piece('sleeve', tile, got[4]);
-    parts.bg = await piece('collar', tile, null);
+    parts.sleeveL = await piece3('sleeve', tile, got[3], prof);
+    parts.sleeveR = await piece3('sleeve', tile, got[4], prof);
+    parts.bg = await piece3('collar', tile, null, prof);
+    // Knopfleiste: einfarbig (nicht bedruckt) in der häufigsten Farbe des gedruckten Stoffs (Kachel), sonst Grundfarbe
+    if (prof.leiste) parts.placket = tile ? (() => { const n = 96, c = canvas(n, n), x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(tile, 0, 0, n, n); const col = mainColor(x.getImageData(0, 0, n, n).data); c.width = c.height = 1; return col; })() : base;
     full.width = full.height = 1;
+    h.plan = plan; h.ersatz = fallback;
     cache.set(parts, {plan, tile, shirt});
-    return {parts, preview: shirt, plan: plan || {}, painted: true, ersatz: fallback};
+    return parts;
   }
-  return {generate, version: VERSION, _test: {readWish, localPlan, localSplit, piece}};
+  // Alte Schnittstelle (R15.1): Entwurf + Druckteile in einem Schritt (Oversize)
+  async function generate(api, wish, photo, old) {
+    const {preview, entwurf: h} = await entwurf(api, wish, photo, old, 'oversize');
+    const parts = await druckteile(api, h);
+    return {parts, preview, plan: h.plan || {}, painted: true, ersatz: h.ersatz};
+  }
+  return {generate, entwurf, druckteile, ausBild, profile: PROFILE, version: VERSION, _test: {readWish, localPlan, localSplit, piece}};
 })();

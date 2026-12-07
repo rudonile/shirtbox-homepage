@@ -1,0 +1,38 @@
+ShirtBOX R16 – KI-Polo-Designer (07.12.2026)
+=============================================
+
+WAS NEU IST
+-----------
+1. Polo-Shirt wie Oversize: Die KI malt das ganze Polo (vorne, hinten, Ärmel, Kragen) auf eine Vorlage,
+   die aus einem neuen 3D-Polo-Modell gerendert ist (polo-vorlage-3d.jpg). Das 3D-Modell ist aus dem
+   Hersteller-Schnitt POLO.pdf berechnet (polo-3d-modell.js):
+     Vorderteil 55.1 x 78.47 cm, Rückenteil 55.11 x 79.32 cm, Ärmel 55.74 x 28.05 cm,
+     Kragen Ober-/Unterseite 54.77 x 11.14 cm (Grösse M, inkl. 1 cm Naht).
+   Knopfleiste: einfarbig in der Stofffarbe (nicht bedruckt), 2 Knöpfe.
+2. Weniger KI-Kosten (Oversize UND Polo):
+     Design erstellen = 1 KI-Bild. Änderung = 1 KI-Bild.
+     Druckvorlagen (ca. 4 KI-Bilder + 1 Textanfrage) erst, wenn der Kunde
+     - auf „In 3D drehen“ klickt (Anzeige „3D-Ansicht wird vorbereitet (ca. 1 Min.)“) oder
+     - auf „T-Shirt zur Bestellung“ klickt (Anzeige „Druckvorlagen werden vorbereitet – ca. 1–2 Min.“).
+     Einmal erstellt, werden sie für 3D und Bestellung verwendet (nie doppelt).
+3. Drehbare 3D-Ansicht auch für das Polo (gleiche Datei oversize-3d.js).
+4. Druckvorlagen Polo: ZIP im Mail „Zum Weiterleiten an die Druckerei“ mit allen Schnittteilen je Grösse
+   (Vorderteil, Rückenteil, Ärmel links/rechts, Kragen Ober- und Unterseite), LIESMICH.txt (inkl. Farbe der
+   Knopfleiste), Uebersicht.jpg und – wenn es ins Mail passt – Druckbogen.pdf (Originalgrösse, Schnittlinie CutContour).
+   Polo-Druckgrössen wie bisher: Bestellgrösse + 2 (schnittmuster-daten.js).
+
+GETESTET
+--------
+- Lokal (simulierte KI): Polo neu, Polo mit Änderung, Polo mit eigenem Foto, Oversize, normales T-Shirt.
+  KI-Aufrufe gezählt: Entwurf 1, Änderung 1, Druckteile 4 + Plan; Bestellung nach 3D: 0 zusätzliche.
+- Echt mit deiner KI im eingebauten Browser auf shirtbox.ch (Code nur im Test-Tab, nichts veröffentlicht):
+  Dunkelblaues Polo mit Löwe vorne, ZÜRICH hinten, Schweizerkreuz am Ärmel -> Bild, Druckteile, 3D, ZIP.
+
+GRENZE (ehrlich)
+----------------
+Das Mail-ZIP darf max. ca. 18 MB haben. Bei detailreichen KI-Bildern sind transparente PNG schon für EINE
+Grösse zu gross -> das ZIP enthält dann JPG in höchster Qualität (weiss ausserhalb der Schnittform) + PDF.
+Transparente PNG und 150–300 dpi (Hochskalierer) gehen nur mit Download-Link statt Mail-Anhang
+(z. B. Cloudflare R2). Das ist der nächste Schritt.
+
+Annahmen (im LIESMICH vermerkt): Saumumschlag Rumpf 2 cm.

@@ -12,13 +12,15 @@
 //   Oversize3D.show(stage, parts | null) -> drehbare 360°-Ansicht über dem Vorschaubild ein- bzw. ausblenden
 (() => {
   'use strict';
-  const VERSION = 'r15.1';
+  const VERSION = 'r16';
   const SCRIPT = document.currentScript?.src || location.href;
   const url = p => new URL(p, SCRIPT).href;
   const THREE_URL = url('three-r170.min.js?v=0.170.0');   // im Hauptordner: Cloudflare kopiert nur Hauptordner + bilder/anleitung/videos/schrift
   const BG = '#6c6c6c';                         // Grau der bisherigen Oversize-Vorlage
   const MAX_TEX = 2048;                         // reicht für scharfe Vorschau, passt auf jedes Handy/Tablet
-  const PART_KEYS = ['front', 'back', 'sleeveL', 'sleeveR', 'bg'];
+  const PART_KEYS = ['front', 'back', 'sleeveL', 'sleeveR', 'bg'];   // bedruckte Teile (Bilder); Polo zusätzlich: Knopfleiste einfarbig
+  // R16: gleiche Ansicht für das Polo-Shirt (polo-3d-modell.js). modell = 'oversize' (Standard) oder 'polo'.
+  const MODELL = m => m === 'polo' ? window.PoloModell : window.OversizeModell;
 
   let threeP = null;
   // Three.js wird erst geladen, wenn ein Oversize-Shirt gezeigt wird (andere Modelle laden nichts zusätzlich).
@@ -91,8 +93,8 @@
 
   // ------------------------------------------------------------------ Szene mit Shirt
   class ShirtScene {
-    constructor(T, canvas, {alpha = true, preserve = false, shadows = true} = {}) {
-      this.T = T;
+    constructor(T, canvas, {alpha = true, preserve = false, shadows = true, modell = 'oversize'} = {}) {
+      this.T = T; this.modell = modell;
       const r = this.renderer = new T.WebGLRenderer({canvas, antialias: true, alpha, preserveDrawingBuffer: preserve, powerPreference: 'high-performance'});
       r.outputColorSpace = T.SRGBColorSpace;
       r.toneMapping = T.NeutralToneMapping;          // erhält die Druckfarben möglichst neutral
@@ -119,26 +121,29 @@
       this.textures = []; this.meshes = [];
     }
     buildModel() {
-      const T = this.T, M = window.OversizeModell.build({aufloesung: lowEnd() ? 0.65 : 1});
+      const T = this.T, M = MODELL(this.modell).build({aufloesung: lowEnd() ? 0.65 : 1});
       this.model = M;
-      for (const key of PART_KEYS) {
+      const b = M.box; this.target.set(0, (b.y[0] + b.y[1]) / 2, 0);
+      for (const key of Object.keys(M.parts)) {
         const p = M.parts[key], g = new T.BufferGeometry();
         g.setAttribute('position', new T.BufferAttribute(p.position, 3));
         g.setAttribute('uv', new T.BufferAttribute(p.uv, 2));
         const col = new Float32Array(p.shade.length * 3); for (let i = 0; i < p.shade.length; i++) col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = p.shade[i];
         g.setAttribute('color', new T.BufferAttribute(col, 3));
         g.setIndex(p.index); g.computeVertexNormals();
-        const isRib = key === 'bg', [cmW, cmH] = isRib ? M.masse.teil.kragen : key.startsWith('sleeve') ? M.masse.teil.aermel : M.masse.teil.rumpf;
+        const isRib = key === 'bg', [cmW, cmH] = isRib ? M.masse.teil.kragen : key.startsWith('sleeve') ? M.masse.teil.aermel : key === 'placket' ? [4, 14] : M.masse.teil.rumpf;
         const nrm = (isRib ? this.rib : this.knit).clone(); nrm.needsUpdate = true;
         // Struktur in echter Grösse: eine Kachel = 4 cm Stoff (Rippe: 2.4 cm)
         nrm.repeat.set(cmW / (isRib ? 2.4 : 4), cmH / (isRib ? 7 : 4));
+        const nScale = key === 'placket' ? 0.12 : 0.28;
         const mat = new T.MeshPhysicalMaterial({
           color: 0xffffff, vertexColors: true, roughness: 0.9, metalness: 0,
           sheen: 0.55, sheenRoughness: 0.7, sheenColor: new T.Color(0xffffff),
-          normalMap: nrm, normalScale: new T.Vector2(0.28, 0.28), side: T.DoubleSide, envMapIntensity: 1
+          normalMap: nrm, normalScale: new T.Vector2(nScale, nScale), side: T.DoubleSide, envMapIntensity: 1
         });
         // Innenseite: Stoff von innen (Druck schimmert nur leicht durch, etwas dunkler) statt gespiegeltem Motiv.
-        mat.onBeforeCompile = sh => {
+        if (p.beidseitig) mat.customProgramCacheKey = () => 'sbx-fabric2';   // Polo-Kragen: beide Seiten bedruckt
+        else mat.onBeforeCompile = sh => {
           sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
 #ifdef USE_MAP
   vec4 sampledDiffuseColor = texture2D( map, vMapUv );
@@ -146,7 +151,8 @@
   diffuseColor *= sampledDiffuseColor;
 #endif`);
         };
-        mat.customProgramCacheKey = () => 'sbx-fabric';
+        if (!p.beidseitig) mat.customProgramCacheKey = () => 'sbx-fabric';
+        if (p.einfarbig) { mat.vertexColors = true; this.solid = mat; }
         const mesh = new T.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.name = key;
         this.group.add(mesh); this.meshes.push(mesh); this.textures.push(nrm);
       }
@@ -154,8 +160,10 @@
     async setParts(parts) {
       const T = this.T; if (!this.model) this.buildModel();
       const old = this.maps || [];
-      const maps = await Promise.all(PART_KEYS.map(k => partTexture(T, parts?.[k], this.renderer)));
+      const maps = await Promise.all(this.meshes.map(m => m.name === 'placket' ? null : partTexture(T, parts?.[m.name], this.renderer)));
       this.meshes.forEach((m, i) => { m.material.map = maps[i]; m.material.needsUpdate = true; });
+      // Knopfleiste (Polo): einfarbig in der Grundfarbe des Shirts (parts.placket = CSS-Farbe), sonst weiss
+      if (this.solid) this.solid.color.set(typeof parts?.placket === 'string' ? parts.placket : '#ffffff');
       old.forEach(t => t && t.dispose()); this.maps = maps;
     }
     size(w, h, ratio) { this.renderer.setPixelRatio(ratio); this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
@@ -194,12 +202,13 @@
   }
 
   // ------------------------------------------------------------------ Standbild für Karten, Warenkorb, Bestellung, Mail
-  let shot = null;
-  async function snapshot(parts) {
+  const shots = {};
+  async function snapshot(parts, modell = 'oversize') {
     if (!supported()) throw Error('Kein WebGL2');
     const T = await loadThree();
     const W = 1536, H = 1024, half = W / 2;
-    if (!shot) { const c = document.createElement('canvas'); shot = new ShirtScene(T, c, {preserve: true}); }
+    let shot = shots[modell];
+    if (!shot) { const c = document.createElement('canvas'); shot = shots[modell] = new ShirtScene(T, c, {preserve: true, modell}); }
     shot.pitch = 0.05; shot.zoom = 1.1;
     await shot.setParts(parts);
     shot.size(half, H, 1);
@@ -230,13 +239,14 @@
 html[lang=en] .studio-preview.has-3d figcaption::before{content:"3D view · rotate 360°"}`;
 
   class Viewer {
-    constructor(T, host, picture) {
-      this.T = T; this.host = host; this.picture = picture;
+    constructor(T, host, picture, modell = 'oversize') {
+      this.T = T; this.host = host; this.picture = picture; this.modell = modell;
       if (!document.getElementById('sbx3d-css')) { const st = document.createElement('style'); st.id = 'sbx3d-css'; st.textContent = CSS; document.head.append(st); }
       const el = this.el = document.createElement('div'); el.className = 'sbx3d';
       el.setAttribute('role', 'img');
       const en = document.documentElement.lang === 'en';
-      el.setAttribute('aria-label', en ? '3D preview of your oversize T-shirt, drag to rotate' : '3D-Vorschau Ihres Oversize T-Shirts, zum Drehen ziehen');
+      const nm = modell === 'polo' ? (en ? 'polo shirt' : 'Polo-Shirts') : (en ? 'oversize T-shirt' : 'Oversize T-Shirts');
+      el.setAttribute('aria-label', en ? `3D preview of your ${nm}, drag to rotate` : `3D-Vorschau Ihres ${nm}, zum Drehen ziehen`);
       const canvas = document.createElement('canvas'); el.append(canvas);
       const hint = this.hint = document.createElement('div'); hint.className = 'sbx3d-hint'; hint.textContent = en ? '↔ Drag to rotate 360°' : '↔ Zum Drehen ziehen (360°)';
       const bar = document.createElement('div'); bar.className = 'sbx3d-bar';
@@ -250,7 +260,7 @@ html[lang=en] .studio-preview.has-3d figcaption::before{content:"3D view · rota
       this.spinBtn.setAttribute('aria-pressed', 'false');
       el.append(hint, bar);
       host.append(el);
-      this.scene = new ShirtScene(T, canvas, {shadows: !lowEnd()});
+      this.scene = new ShirtScene(T, canvas, {shadows: !lowEnd(), modell});
       this.yaw = -0.5; this.vel = 0; this.goal = 0; this.spin = false; this.raf = 0;
       this.place(); this.ro = new ResizeObserver(() => { this.place(); this.kick(); }); this.ro.observe(host); this.ro.observe(picture);
       this.bindPointer();
@@ -325,16 +335,33 @@ html[lang=en] .studio-preview.has-3d figcaption::before{content:"3D view · rota
     launcher.style.left = (picture.offsetLeft + picture.offsetWidth / 2) + 'px';
     launcher.style.top = (picture.offsetTop + picture.offsetHeight - (launcher.offsetHeight || 34) - 10) + 'px';
   }
-  function showLauncher(host, picture, parts) {
+  // R16: parts = fertige Druckteile ODER null + prepare(): Druckteile werden erst beim Klick auf „In 3D drehen“
+  // erstellt (spart KI-Bilder, solange der Kunde die 3D-Ansicht nicht braucht). Die erstellten Teile werden
+  // fürs Bestellen weiterverwendet (kein zweites Mal).
+  function showLauncher(host, picture, parts, opt) {
     if (!document.getElementById('sbx3d-open-css')) { const st = document.createElement('style'); st.id = 'sbx3d-open-css'; st.textContent = LAUNCH_CSS; document.head.append(st); }
+    const en = document.documentElement.lang === 'en', label = en ? '🔄 Rotate in 3D' : '🔄 In 3D drehen';
     if (!launcher || launcher.parentElement !== host) {
       launcher?.remove();
       launcher = document.createElement('button'); launcher.type = 'button'; launcher.className = 'sbx3d-open';
-      launcher.textContent = document.documentElement.lang === 'en' ? '🔄 Rotate in 3D' : '🔄 In 3D drehen';
       host.append(launcher);
       new ResizeObserver(() => placeLauncher(picture)).observe(picture);
     }
-    launcher.onclick = e => { e.stopPropagation(); open3D(picture, parts, true); };
+    const key = lastParts;
+    launcher.textContent = label; launcher.disabled = false;
+    launcher.onclick = async e => {
+      e.stopPropagation();
+      let p = parts;
+      if (!p && opt.prepare) {
+        launcher.disabled = true; launcher.textContent = en ? '⏳ Preparing 3D view (approx. 1 min) …' : '⏳ 3D-Ansicht wird vorbereitet (ca. 1 Min.) …'; placeLauncher(picture);
+        try { p = await opt.prepare(); } catch (err) { console.warn('3D-Teile konnten nicht erstellt werden:', err); p = null; }
+        if (lastParts !== key) return;
+        launcher.disabled = false; launcher.textContent = label; placeLauncher(picture);
+        if (!p) { launcher.textContent = en ? '⚠️ 3D not available – try again' : '⚠️ 3D gerade nicht möglich – nochmals versuchen'; placeLauncher(picture); return; }
+        parts = p;
+      }
+      open3D(picture, p, true, opt.modell, key);
+    };
     launcher.hidden = false; placeLauncher(picture); showNote(host);
   }
   const hideLauncher = () => { if (launcher) launcher.hidden = true; if (note) note.hidden = true; };
@@ -352,30 +379,35 @@ html[lang=en] .studio-preview.has-3d figcaption::before{content:"3D view · rota
     note.hidden = false;
   }
 
-  async function open3D(picture, parts, withBack) {
+  async function open3D(picture, parts, withBack, modell = 'oversize', key = parts) {
     try {
       const T = await loadThree();
-      if (lastParts !== parts) return;
+      if (lastParts !== key) return;
       const host = picture.parentElement;
       if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
-      if (!view || view.host !== host) { const v = new Viewer(T, host, picture); view = v; }
+      if (view && (view.host !== host || view.modell !== modell)) { view.hide(); view.el.remove(); view.ro?.disconnect(); view.scene.dispose(); view = null; }
+      if (!view) view = new Viewer(T, host, picture, modell);
       view.backBtn.hidden = !withBack;
-      view.onClose = () => { view.hide(); showLauncher(host, picture, parts); };
+      view.onClose = () => { view.hide(); showLauncher(host, picture, parts, {modell}); };
       if (launcher) launcher.hidden = true;
       await view.show(parts);
     } catch (e) { console.warn('3D-Vorschau nicht verfügbar, Bildvorschau bleibt:', e); view?.hide(); hideLauncher(); }
   }
 
   let lastParts = null;
-  async function show(stage, parts) {
-    const picture = stage?.querySelector('#studio-image, img');
-    if (!parts || !PART_KEYS.every(k => parts[k] instanceof Blob) || !supported() || !picture) { lastParts = null; view?.hide(); hideLauncher(); return; }
-    if (parts === lastParts && ((view && !view.el.hidden) || (launcher && !launcher.hidden))) return;
-    lastParts = parts;
+  // show(stage, parts, {modell, prepare}) – parts: fertige Druckteile (Blobs) oder null mit prepare()
+  async function show(stage, parts, opt = {}) {
+    const picture = stage?.querySelector('#studio-image, img'), modell = opt.modell || 'oversize';
+    const ok = parts && PART_KEYS.every(k => parts[k] instanceof Blob);
+    if ((!ok && !opt.prepare) || !supported() || !picture) { lastParts = null; view?.hide(); hideLauncher(); return; }
+    const key = ok ? parts : opt.prepare;
+    if (key === lastParts && ((view && !view.el.hidden) || (launcher && !launcher.hidden))) return;
+    lastParts = key;
     const host = picture.parentElement;
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
-    view?.hide(); showLauncher(host, picture, parts);
+    view?.hide(); showLauncher(host, picture, ok ? parts : null, {modell, prepare: ok ? null : opt.prepare});
   }
 
   window.Oversize3D = {supported, snapshot, show, preferPicture, load: loadThree, version: VERSION, _ShirtScene: () => loadThree().then(T => (c, o) => new ShirtScene(T, c, o))};
+  window.Shirt3D = window.Oversize3D;
 })();
