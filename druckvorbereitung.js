@@ -17,6 +17,9 @@
   const P = S.PARAMETER;
   const PT = 72 / 2.54;              // pt pro cm
   const MAX_PIXELS = 8e6;            // Obergrenze pro Druckbild (Speicher iPhone, Mailgrösse)
+  const PDF_PX = 20, PDF_Q = 0.82;     // R16: Druckbogen-PDF der flachen Teile (klein, fürs Mail)
+  const PX_FLACH = 32;               // R16: flache KI-Druckteile haben 32 px/cm (ca. 81 dpi) -> nicht verkleinern
+  const farbe = c => { const m = String(c || '').match(/\d+/g); if (!m || m.length < 3) return /#fff/i.test(c) ? 'Weiss (#FFFFFF)' : String(c || 'Weiss'); const h = '#' + m.slice(0, 3).map(v => (+v).toString(16).padStart(2, '0')).join('').toUpperCase(); return `${h} (RGB ${m.slice(0, 3).join(', ')})`; };
   const LABEL = 1.6;                 // Platz für die Beschriftung über jedem Teil (cm)
 
   // ---------------------------------------------------------------- Geometrie
@@ -846,25 +849,26 @@
     x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0); bmp.close();
     const b = await toBlob(c, 'image/jpeg', q); c.width = c.height = 1; return b;
   }
-  async function druckZip(base, teile, uebersicht, liesmich) {
+  async function druckZip(base, teile, uebersicht, liesmich, extra = []) {
     const ordner = f => { const g = (f.name.match(/-([^-.]+)\.png$/) || [])[1] || 'Groesse'; return `Groesse-${g}/`; };
     const bytes = async b => new Uint8Array(await b.arrayBuffer());
     const zusatz = async format => [
       {name: 'LIESMICH.txt', data: new TextEncoder().encode([...liesmich, `Format der Schnittteile: ${format}`].join('\r\n'))},
-      ...(uebersicht ? [{name: 'Uebersicht.jpg', data: await bytes(uebersicht)}] : [])
+      ...(uebersicht ? [{name: 'Uebersicht.jpg', data: await bytes(uebersicht)}] : []),
+      ...await Promise.all(extra.map(async f => ({name: f.name, data: await bytes(f)})))
     ];
     let format = 'PNG (verlustfrei)', eintraege = [];
-    const summe = teile.reduce((n, f) => n + f.size, 0) + (uebersicht?.size || 0);
+    const summe = teile.reduce((n, f) => n + f.size, 0) + (uebersicht?.size || 0) + extra.reduce((n, f) => n + f.size, 0);
     if (summe <= ZIP_MAX) for (const f of teile) eintraege.push({name: ordner(f) + f.name, data: await bytes(f)});
     else {
       for (const q of [1, 0.95, 0.9]) {
         format = `JPG Qualitaet ${Math.round(q * 100)} % (PNG waere zu gross fuers Mail)`; eintraege = [];
         for (const f of teile) eintraege.push({name: ordner(f) + f.name.replace(/\.png$/, '.jpg'), data: await bytes(await alsJpg(f, q))});
-        if (eintraege.reduce((n, e) => n + e.data.length, 0) + (uebersicht?.size || 0) <= ZIP_MAX) break;
+        if (eintraege.reduce((n, e) => n + e.data.length, 0) + (uebersicht?.size || 0) + extra.reduce((n, f) => n + f.size, 0) <= ZIP_MAX) break;
       }
     }
     const blob = baueZip([...await zusatz(format), ...eintraege]);
-    return {file: new File([blob], `${base}_Druckvorlagen.zip`, {type: 'application/zip'}), format};
+    return {file: new File([blob], `${base}_Druckvorlagen.zip`, {type: 'application/zip'}), format, png: format.startsWith('PNG')};
   }
 
   // ---------------------------------------------------------------- Öffentliche Funktion
@@ -872,15 +876,19 @@
   const VORLAEUFIG = 'VORLAEUFIGE SCHNITTMASSE';
   const VORLAEUFIG_TEXT = 'VORLÄUFIGE SCHNITTMASSE: Der Originalschnitt des Herstellers liegt noch nicht vor. Masse vor der Produktion prüfen.';
   // design: {blob, model, number, rows:[{size, count|quantity}]}  ->  {files:[File], info}
+  // R16: auch Polo (Hersteller-Schnitt POLO.pdf) mit flachen KI-Druckteilen aus oversize-flat.js
+  const FLACH_KEYS = ["front","back","sleeveL","sleeveR","bg"];
+  const flachOk = sp => FLACH_KEYS.every(k => sp?.[k] instanceof Blob);
+  const DATEI = {front: 'Vorderteil', back: 'Rueckenteil', sleeveL: 'Aermel-links', sleeveR: 'Aermel-rechts', neck: 'Kragen', collar: 'Kragen-Oberseite', collar2: 'Kragen-Unterseite'};
   async function erstelleOversize(design) {
-    const modell = design.model in S.MODELLE ? design.model : null;
+    const modell = design.model in S.MODELLE ? design.model : null, test = modell === 'oversize';
     const nr = String(design.number || 1).padStart(2, '0'), base = `ShirtBOX_Design-${nr}`;
     const files = [new File([design.blob], `${base}_Vorschau.png`, {type: "image/png"})];
     if (!modell) return {files, info: {modell: design.model, fehler: 'Für dieses Modell gibt es keinen Schnitt.'}};
     const groessen = [...new Set(design.rows.map(r => (modell === "oversize" ? S.norm(r.size) : S.druckgroesse(r.size))).filter(Boolean))].sort((a, b) => S.LEITER.indexOf(a) - S.LEITER.indexOf(b));
     if (!groessen.length) throw Error(`Design ${nr}: keine gültige Grösse`);
-    const flat = modell === "oversize";
-    if(flat && !["front","back","sleeveL","sleeveR","bg"].every(k=>design.sidePrints?.[k] instanceof Blob)) throw Error("Oversize Originalmotive fehlen");
+    const flat = true;
+    if(!flachOk(design.sidePrints)) throw Error(`${S.MODELLE[modell].label}: Originalmotive (Druckteile) fehlen`);
     const q = flat ? null : await quelle(design.blob), m = S.MODELLE[modell];
     const zeilen = design.rows.map(r => ({kunde: S.norm(r.size), druck: modell === "oversize" ? S.norm(r.size) : S.druckgroesse(r.size), anzahl: Number(r.count ?? r.quantity)}));
     const bilder = {}, seiten = [];
@@ -890,43 +898,62 @@
       for (const t of grad.teile) {
         if (t.hidden) continue;
         t.bleed = versatz(t.pts, P.beschnitt);
-        const r = flat ? await (async()=>{const box=bbox(t.bleed), w=box[2]-box[0],h=box[3]-box[1],D=Math.min(P.pxProCm,Math.sqrt(MAX_PIXELS/(w*h))); const c=canvas(w*D,h*D),x=c.getContext('2d'),im=await createImageBitmap(design.sidePrints[t.art]); const scale=Math.max(c.width/im.width,c.height/im.height); x.drawImage(im,(c.width-im.width*scale)/2,(c.height-im.height*scale)/2,im.width*scale,im.height*scale); im.close();return {canvas:c,box,D};})() : rendere(t, abbildung(modell, t, grad.teile, q), q);
+        // Druckteil-Bild = Bildrahmen des Schnittteils (ohne Beschnitt): genau auf den Rahmen setzen; der Beschnitt
+        // (3 mm rundum) wird mit dem leicht vergrösserten Bild darunter gefüllt.
+        const r = await (async()=>{const box=bbox(t.bleed), pb=bbox(t.pts), w=box[2]-box[0],h=box[3]-box[1],D=Math.min(PX_FLACH,Math.sqrt(MAX_PIXELS/(w*h))); const c=canvas(w*D,h*D),x=c.getContext('2d'),im=await createImageBitmap(design.sidePrints[t.art]); x.imageSmoothingQuality='high'; const scale=Math.max(c.width/im.width,c.height/im.height); x.drawImage(im,(c.width-im.width*scale)/2,(c.height-im.height*scale)/2,im.width*scale,im.height*scale); x.drawImage(im,(pb[0]-box[0])*D,(pb[1]-box[1])*D,(pb[2]-pb[0])*D,(pb[3]-pb[1])*D); im.close();return {canvas:c,box,D};})();
         t.bildBox = r.box; t.bild = r; sichtbar.push(t);
         const c = canvas(r.canvas.width,r.canvas.height), x = c.getContext('2d');
         x.beginPath(); t.bleed.forEach(([a,b],i)=>i?x.lineTo((a-r.box[0])*c.width/(r.box[2]-r.box[0]),(b-r.box[1])*c.height/(r.box[3]-r.box[1])):x.moveTo((a-r.box[0])*c.width/(r.box[2]-r.box[0]),(b-r.box[1])*c.height/(r.box[3]-r.box[1]))); x.closePath(); x.clip(); x.drawImage(r.canvas,0,0);
-        const label = {front:'Vorderteil',back:'Rueckenteil',sleeveL:'Aermel-links',sleeveR:'Aermel-rechts',bg:'Kragen'}[t.art];
+        const label = (modell === 'polo' && DATEI[t.id]) || {front:'Vorderteil',back:'Rueckenteil',sleeveL:'Aermel-links',sleeveR:'Aermel-rechts',bg:'Kragen'}[t.art];
         files.push(new File([await toBlob(c,'image/png')], `${base}_${label}-${g}.png`, {type:'image/png'})); c.width=c.height=1;
       }
       const lage = lege(sichtbar), keys = [];
       for (const [i, t] of lage.teile.entries()) {
-        const k = `${n}x${i}`, c = t.bild.canvas;
-        bilder[k] = {jpg: new Uint8Array(await (await toBlob(c, 'image/jpeg', P.jpegQualitaet)).arrayBuffer()), w: c.width, h: c.height};
+        // R16: Druckbogen-PDF kleiner (ca. 4x kleiner): Bilder dort mit 20 px/cm (ca. 50 dpi) und JPG 82 %.
+        // Die Schnittteile im ZIP behalten die volle Auflösung – das PDF dient als Bogen/Lageplan mit Schnittlinie.
+        const k = `${n}x${i}`, src = t.bild.canvas, f = Math.min(1, PDF_PX / (t.bild.D || PDF_PX));
+        const c = f < 1 ? canvas(src.width * f, src.height * f) : src;
+        if (f < 1) { const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(src, 0, 0, c.width, c.height); }
+        bilder[k] = {jpg: new Uint8Array(await (await toBlob(c, 'image/jpeg', PDF_Q)).arrayBuffer()), w: c.width, h: c.height};
+        if (c !== src) c.width = c.height = 1;
         keys.push(k);
       }
       const kunden = zeilen.filter(z => z.druck === g).map(z => `${z.kunde} x${z.anzahl}`).join(', ');
       // R15: Oversize-Schnitt ist noch nicht vom Hersteller -> auf jeder Seite und in der Vorschau deutlich kennzeichnen.
-      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${flat ? VORLAEUFIG + ' · ' : ''}ShirtBOX Design ${nr} · ${m.label} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · Schnittlinie = CutContour`};
+      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${test ? VORLAEUFIG + ' · ' : ''}ShirtBOX Design ${nr} · ${m.label} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · Schnittlinie = CutContour`};
       seiten.push({lage, kopf, grad, inhalt: seitenInhalt(lage, kopf, keys)});
       if (!erste) erste = await vorschau(lage, kopf, lage.teile.map(t => t.bild), flat);
       for (const t of lage.teile) { t.bild.canvas.width = t.bild.canvas.height = 1; }
     }
+    // R16: zusätzlich ein Druckbogen-PDF (alle Teile in Originalgrösse, Schnittlinie als Sonderfarbe CutContour)
+    let pdfDatei = null;
+    try { pdfDatei = new File([await pdf(seiten, bilder, {titel: `${base} ${m.label}`, thema: `Flache KI-Druckteile auf Schnitt ${m.quelle}`})], `${base}_Druckbogen.pdf`, {type: 'application/pdf'}); }
+    catch (e) { console.warn('PDF nicht möglich:', e); }
     // R15.1: Alle Druckvorlagen in EINE ZIP fürs Mail "Zum Weiterleiten an die Druckerei" (statt PDF/Einzeldateien,
     // die der Mail-Worker bisher teils nicht durchliess). Verlustfrei PNG; ist die ZIP zu gross fürs Mail,
     // automatisch JPG in höchster Qualität (weisser Untergrund ausserhalb der Schnittform).
     const liesmich = [
-      `ShirtBOX Design ${nr} – ${m.label}`, flat ? VORLAEUFIG_TEXT : '',
+      `ShirtBOX Design ${nr} – ${m.label}`, test ? VORLAEUFIG_TEXT : '',
       'Bestellung: ' + zeilen.map(z => `Kunde ${z.kunde} -> Druckvorlage ${z.druck}: ${z.anzahl} Stueck`).join('; '),
-      `Inhalt: je Druckvorlagengroesse ein Ordner mit allen Schnittteilen (Vorderteil, Rueckenteil, Aermel links/rechts, Kragen),`,
-      `inkl. Nahtzugabe ${P.nahtzugabe} cm und Beschnitt ${P.beschnitt * 10} mm, Aufloesung ca. ${Math.round(P.pxProCm * 2.54)} dpi, Farbprofil ${P.farbprofil}.`,
+      `Inhalt: je Druckvorlagengroesse ein Ordner mit allen Schnittteilen (${modell === 'polo' ? 'Vorderteil, Rueckenteil, Aermel links/rechts, Kragen Ober- und Unterseite' : 'Vorderteil, Rueckenteil, Aermel links/rechts, Kragen'}),`,
+      `PNG mit transparentem Hintergrund ausserhalb der Schnittform, inkl. Nahtzugabe ${P.nahtzugabe} cm und Beschnitt ${P.beschnitt * 10} mm, Aufloesung ca. ${Math.round(PX_FLACH * 2.54)} dpi, Farbprofil ${P.farbprofil}.`,
+      ...(pdfDatei ? [`${pdfDatei.name} (falls enthalten): alle Teile je Groesse in Originalgroesse auf einem Bogen, Schnittlinie als Sonderfarbe "CutContour".`] : []),
+      ...(modell === 'polo' ? [`Knopfleiste: NICHT bedruckt, einfarbig ${farbe(design.sidePrints.placket)}. Kragen: mit dem Stoffmuster des Shirts bedruckt.`, 'Saum: 2 cm Umschlag angenommen (wie am Aermel des Herstellerschnitts).'] : []),
       'Uebersicht.jpg: Lage aller Teile (nur zur Kontrolle).'
     ].filter(Boolean);
-    const teile = files.filter(f => /_(Vorderteil|Rueckenteil|Aermel-links|Aermel-rechts|Kragen)-[^.]+\.png$/.test(f.name));
-    const zip = await druckZip(base, teile, erste, liesmich);
+    const teile = files.filter(f => /_(Vorderteil|Rueckenteil|Aermel-links|Aermel-rechts|Kragen(?:-Oberseite|-Unterseite)?)-[^.]+\.png$/.test(f.name));
+    // Reihenfolge (Mailgrenze ~18 MB): 1. PNG + PDF, 2. PNG ohne PDF (transparente PNG sind wichtiger),
+    // 3. JPG höchster Qualität (+ PDF, wenn es noch passt). Was weggelassen wurde, steht in LIESMICH.txt.
+    let zip = await druckZip(base, teile, erste, liesmich, pdfDatei ? [pdfDatei] : []);
+    if (pdfDatei && !zip.png) {
+      const ohne = await druckZip(base, teile, erste, [...liesmich, 'Druckbogen-PDF weggelassen (Mailgroesse) – die PNG-Teile enthalten alles fuer den Druck.']);
+      if (ohne.png || zip.file.size > ZIP_MAX * 1.02) zip = ohne;
+    }
     const ausgabe = [files[0], zip.file];
     return {files: ausgabe, info: {
       zip: {format: zip.format, mb: +(zip.file.size / 1048576).toFixed(1), dateien: teile.length},
-      modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: flat ? 'Flache KI-Originale; TEST, nicht produktionsfreigegeben' : '1:1 aus dem Shirt-Bild (gleiche Pixel und Farben, keine KI)', hinweise: flat ? [VORLAEUFIG_TEXT] : [],
-      dpi: {bild: Math.round(P.pxProCm * 2.54)},
+      modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: test ? 'Flache KI-Originale; TEST, nicht produktionsfreigegeben' : 'Flache KI-Druckteile auf dem Herstellerschnitt', hinweise: test ? [VORLAEUFIG_TEXT] : [],
+      dpi: {bild: Math.round(PX_FLACH * 2.54)},
       groessen: zeilen.map(z => ({...z, extrapoliert: gradiere(modell, z.druck).extrapoliert})),
       boegen: seiten.map(s => ({groesse: s.kopf.groesse, breite: s.lage.breite, hoehe: s.lage.hoehe, masse: s.grad.masse, extrapoliert: s.grad.extrapoliert})),
       parameter: {...P}
@@ -934,7 +961,7 @@
   }
 
   async function erstelle(design) {
-    if (design.model === "oversize") return erstelleOversize(design);
+    if (design.model === "oversize" || (design.model === "polo" && flachOk(design.sidePrints))) return erstelleOversize(design);
     const modell = design.model in S.MODELLE ? design.model : null;
     const nr = String(design.number || 1).padStart(2, '0'), base = `ShirtBOX_Design-${nr}`;
     const files = [new File([await weissePng(design.blob)], `${base}_Vorschau.png`, {type: 'image/png'})];
