@@ -70,10 +70,7 @@ export default {async fetch(request,env,ctx){
 const MAX_ORDER_BODY = 40 * 1024 * 1024;
 const MAX_MAIL_IMAGE = 1.5 * 1024 * 1024, MAX_PRINT_FILE = 12 * 1024 * 1024;
 const PRICE_FIRST = 8900, PRICE_MORE = 8010;
-// R10: Druckvorlage immer zwei Grössen grösser als die Bestellgrösse (alle Modelle, nur Erwachsene, 2XS bis 8XL).
-const SIZE_LADDER = ['2XS','XS','S','M','L','XL','XXL','3XL','4XL','5XL','6XL','7XL','8XL','9XL','10XL'];
-const ORDER_SIZE = Object.fromEntries(SIZE_LADDER.slice(0, 13).map((s, i) => [s, SIZE_LADDER[i + 2]]));
-const MODEL_LABELS = {oversize: 'Oversize T-Shirt',tshirt: 'T-Shirt', polo: 'Polo-Shirt', zip: 'Zip-Shirt', hoodie: 'Hoodie'};
+const ORDER_SIZE = {S:'L',M:'XL',L:'XXL',XL:'3XL',XXL:'4XL','3XL':'5XL','4XL':'6XL','5XL':'7XL'};
 const TWINT = '079 915 48 24', WHATSAPP = '076 469 01 00', WHATSAPP_LINK = 'https://wa.me/41764690100';
 const chf = cents => `CHF ${(cents / 100).toFixed(2)}`;
 const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -103,18 +100,18 @@ function readOrder(raw) {
   let firstUsed = false, quantity = 0;
   const designs = data.designs.map((design, index) => {
     const seen = new Set();
-
+    if (design.modell === 'oversize') throw Error('Oversize ist zurzeit ausverkauft.');
     const hoodie = design.modell === 'hoodie';
-    const sizeMap = ORDER_SIZE;
-    const rows = (Array.isArray(design.groessen) ? design.groessen : []).slice(0, 13).map(row => {
+    const sizeMap = hoodie ? Object.fromEntries(['XS','S','M','L','XL','XXL','3XL','4XL'].map(s=>[s,s])) : ORDER_SIZE;
+    const rows = (Array.isArray(design.groessen) ? design.groessen : []).slice(0, 8).map(row => {
       const size = String(row.groesse), count = Number(row.anzahl);
       if (!sizeMap[size] || seen.has(size) || !Number.isInteger(count) || count < 1 || count > 100) throw Error('Grössen ungültig.');
-      seen.add(size); return {size, ordered: design.modell === "oversize" ? size : sizeMap[size], count};
+      seen.add(size); return {size, ordered: sizeMap[size], count};
     });
     if (!rows.length) throw Error('Grösse fehlt.');
     const count = rows.reduce((sum, row) => sum + row.count, 0);
     const first = firstUsed ? 0 : 1; firstUsed = true; quantity += count;
-    return {model: hoodie ? 'Hoodie' : 'Shirt', modell: MODEL_LABELS[design.modell] || 'unbekannt', number: Number.isInteger(design.nummer) && design.nummer > 0 && design.nummer < 1000 ? design.nummer : index + 1, rows, count, subtotal: first * PRICE_FIRST + (count - first) * PRICE_MORE,
+    return {model: hoodie ? 'Hoodie' : 'Shirt', number: Number.isInteger(design.nummer) && design.nummer > 0 && design.nummer < 1000 ? design.nummer : index + 1, rows, count, subtotal: first * PRICE_FIRST + (count - first) * PRICE_MORE,
       rights: design.rechte === true, placement: typeof design.platzierung === 'string' ? design.platzierung.replace(/\r/g, '').slice(0, 4000).trim() : ''};
   });
   if (quantity > 200) throw Error('Zu viele Shirts.');
@@ -340,7 +337,7 @@ async function saveOrderToD1(env, order, number, clientId) {
     statements.push(db.prepare(`INSERT INTO bestell_designs (bestellung_id, design_nr, anzahl, einzelpreis_rappen,
       summe_rappen, farbe, details, rechte)
       SELECT id, ?, ?, ?, ?, ?, ?, ? FROM bestellungen WHERE bestellnummer = ?`)
-      .bind(d.number, d.count, d.count === 1 ? d.subtotal : 0, d.subtotal, null, `Modell: ${d.modell}\n` + d.placement, d.rights ? 1 : 0, number));
+      .bind(d.number, d.count, d.count === 1 ? d.subtotal : 0, d.subtotal, null, (d.model === 'Hoodie' ? 'Modell: Hoodie\n' : '') + d.placement, d.rights ? 1 : 0, number));
     for (const r of d.rows) {
       statements.push(db.prepare(`INSERT INTO bestell_groessen (design_id, groesse, bestellgroesse, anzahl)
         SELECT id, ?, ?, ? FROM bestell_designs
@@ -386,7 +383,7 @@ async function orderConfirmation(request, env, origin, ctx) {
     await env.ORDER_KV.delete(key);
     return reply(origin, 503, 'Bestellung konnte nicht gespeichert werden. Bitte erneut versuchen.');
   }
-  const inline = [], imageIds = [], prints = [], printNames = [], originals = [], originalNames = [], vectors = [], production = [];
+  const inline = [], imageIds = [], prints = [], printNames = [], originals = [], originalNames = [], vectors = [];
   for (let i = 0; i < order.designs.length; i++) {
     const d = order.designs[i], image = form.get(`bild_${i}`), print = form.get(`druck_${i}`);
     if (image && typeof image !== 'string' && image.size && image.size <= MAX_MAIL_IMAGE && IMAGE_TYPES.includes(image.type)) {
@@ -397,16 +394,6 @@ async function orderConfirmation(request, env, origin, ctx) {
       const name = `${number}-design-${d.number}.${extension(print.type)}`;
       prints.push({filename: name, content: base64(await print.arrayBuffer())}); printNames.push(name);
     } else printNames.push('');
-    // R10: Produktionsdateien (Designvorschau PNG, Schnittmuster PDF, Bogen-Vorschau PNG) nur fürs Hersteller-Mail.
-    let info = {};
-    try { const raw = form.get(`produktion_info_${i}`); if (typeof raw === 'string' && raw.length < 20000) info = JSON.parse(raw); } catch {}
-    const files = [];
-    for (const file of form.getAll(`produktion_${i}`)) {
-      if (typeof file === 'string' || !file.size || file.size > MAX_PRINT_FILE) continue;
-      const m = String(file.name || '').match(/^ShirtBOX_Design-\d+_(Vorschau\.png|Schnittmuster\.pdf|Schnittmuster-Vorschau\.(?:png|jpg)|Schnittmuster-(?:2XS|XS|S|M|L|XL|[2-9]XL|10XL)\.png)$/);
-      if (m) files.push({name: m[1], file});
-    }
-    production.push({info, files});
     const names = [];
     for (const [j, file] of form.getAll(`original_${i}`).entries()) {
       if (typeof file === 'string' || !file.size || file.size > MAX_PRINT_FILE) continue;
@@ -439,44 +426,40 @@ async function orderConfirmation(request, env, origin, ctx) {
   const result={bestellnummer:number,kunde,total:order.total/100};
   await env.ORDER_KV.put(key,JSON.stringify({status:'sent',result}),{expirationTtl:86400*14});
   // Erst nach erfolgreicher Originalbestellung zusätzlich senden. Kein erneuter Bestellversuch bei Mailfehlern.
-  const forwarding = forwardOrder(env, clientId, order, number, shop, production, prints, printNames);
+  const forwarding = forwardOrder(env, clientId, order, imageIds, printNames, originalNames, inline, prints, originals, vectors);
   if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(forwarding);
   else await forwarding;
   return new Response(JSON.stringify(result),{headers:headers(origin)});
 }
 
-// R10: Drittes Mail (Hersteller-Mail) an ShirtBOX zum Weiterleiten an die Druckerei.
-// Inhalt: Kunden- und Bestelldaten, je Design PNG-Designvorschau + fertiges Schnittmuster (PDF, eine Seite pro
-// Druckvorlagengrösse) + kleine Bogen-Vorschau. Die Dateien entstehen im Browser; hier wird nur verschickt.
-// Empfänger: nur ShirtBOX selbst (SHOP_EMAIL). Weitere Empfänger hier eintragen, z. B. ['druckerei@…'].
-const FORWARD_EXTRA = [];
+// Zusätzliche Bestellmail: nur Lieferadresse, vorhandene Shirtbilder und Grössen/Stückzahlen.
+// Keine KI-Aufrufe, keine neue Bildablage. Versand über den vorhandenen Mailanbieter.
+const FORWARD_EMAIL = 'jerome.straub@gmx.ch';
 
-function buildForwardMails(order, number, shop, production, prints, printNames) {
+// Pro Shirt genau zwei Motive (Vorderseite, Rueckseite), je als PNG, JPEG und PDF.
+// Fehlen die Seitendateien, werden wie bisher die vorhandenen Druckdateien angehaengt.
+// Die Dateien werden erst beim Versand des jeweiligen Mails kodiert (Speicher sparen).
+function buildForwardMails(order, imageIds, printNames, originalNames, inline, prints, originals, sideSets) {
   const c = order.customer;
   const address = [`${c.vorname} ${c.nachname}`, c.strasse, `${c.plz} ${c.ort}`, c.land];
-  const kunde = [`Name: ${c.vorname} ${c.nachname}`, `E-Mail: ${c.email}`, `Telefon: ${c.telefon || '–'}`];
-  const sortKey = n => ['Vorschau.png', 'Schnittmuster.pdf', 'Schnittmuster-Vorschau.jpg', 'Schnittmuster-Vorschau.png'].indexOf(n);
+  const order3 = ['Vorderseite.png', 'Vorderseite.jpg', 'Vorderseite.pdf', 'Rueckseite.png', 'Rueckseite.jpg', 'Rueckseite.pdf'];
   const parts = order.designs.map((d, i) => {
-    const p = production[i] || {info: {}, files: []}, info = p.info || {}, nr = String(d.number).padStart(2, '0');
-    // Designvorschau: die PNG-Druckdatei der Bestellung (wird nicht doppelt hochgeladen).
-    const pv = !p.files.some(f => f.name === 'Vorschau.png') && prints.find(f => f.filename === printNames[i]);
-    const files = [...(pv ? [{filename: `${number}_Design-${nr}_Vorschau.${pv.filename.split('.').pop()}`, content: pv.content, bytes: pv.content.length * 0.75}] : []), ...[...p.files].sort((a, b) => sortKey(a.name) - sortKey(b.name)).map(f => ({filename: `${number}_Design-${nr}_${f.name}`, file: f.file, bytes: f.file.size}))];
-    const ex = new Map((info.groessen || []).map(g => [g.kunde, g.extrapoliert]));
-    const rows = [
-      `Modell: ${info.modell || d.modell}${info.test ? ' – TEST-SCHNITT (selbst gezeichnet, kein Herstellerschnitt)' : ''}`,
-      ...d.rows.map(r => `Bestellgrösse ${r.size} → Druckvorlage ${r.ordered}: ${r.count} Stück${ex.get(r.size === 'XXL' ? '2XL' : r.size) ? ' (Masse EXTRAPOLIERT – bitte prüfen)' : ''}`),
-      info.schnitt ? `Schnitt: ${info.schnitt}` : '',
-      info.grafik ? `Grafik: ${info.grafik}` : '',
-      info.parameter ? `Parameter: Grundschnitt ${info.parameter.grundgroesse} (Annahme), Nahtzugabe ${info.parameter.nahtzugabe} cm inkl., Beschnitt ${info.parameter.beschnitt * 10} mm, ${info.parameter.farbprofil}, Bild ca. ${Object.values(info.dpi || {}).join('/')} dpi, Schnittlinie = Sonderfarbe CutContour` : '',
-      ...(info.boegen || []).map(b => `Bogen ${b.groesse}: ${b.breite} x ${b.hoehe} cm (A ${b.masse?.A} / B ${b.masse?.B} / C ${b.masse?.C}${b.masse?.D ? ` / D ${b.masse.D}` : ''} cm)`),
-      ...(info.hinweise || []).length ? [`Hinweise: ${info.hinweise.join('; ')}`] : [],
-      info.fehler ? `⚠ Druckvorbereitung fehlgeschlagen: ${info.fehler}` : '',
-      !files.some(f => f.filename.endsWith('Schnittmuster.pdf')) ? '⚠ Schnittmuster fehlt – bitte manuell erstellen.' : '',
-      d.placement ? `Platzierung/Einstellungen: ${d.placement}` : ''
-    ].filter(Boolean);
-    return {label: `Design ${nr}`, rows, files, bytes: files.reduce((n, f) => n + f.bytes, 0)};
+    const label = `Design ${String(i + 1).padStart(2, '0')}`, slug = label.replace(' ', '-');
+    const sides = sideSets.filter(f => f.design === i).sort((a, b) => order3.indexOf(a.name) - order3.indexOf(b.name));
+    let files = sides.map(f => ({filename: `${slug}_${f.name}`, file: f.file, bytes: f.file.size}));
+    if (!files.length) {
+      const print = prints.find(f => f.filename === printNames[i]);
+      const preview = inline.find(f => f.content_id === imageIds[i]);
+      const selected = [...(print ? [print] : []), ...originals.filter(f => (originalNames[i] || []).includes(f.filename))];
+      if (!selected.length && preview) selected.push(preview);
+      if (!selected.length) throw Error(`Shirtbild für Design ${i + 1} fehlt`);
+      files = selected.map((file, j) => ({filename: `${slug}${selected.length > 1 ? `-${j + 1}` : ''}.${file.filename.split('.').pop()}`, content: file.content, bytes: file.content.length * 0.75}));
+    }
+    const rows = [...d.rows.map(r => `Grösse ${r.size} (beim Lieferanten ${r.ordered}): ${r.count} Stück`),
+      ...(sides.length ? ['Dateien: Vorderseite und Rückseite je als PNG, JPEG und PDF – weisser Hintergrund, Druckgrösse 50 cm hoch (passend in 40 x 50 cm)'] : [])];
+    return {label, rows, files, bytes: files.reduce((n, f) => n + f.bytes, 0)};
   });
-  // Mailanbieter-Grenze 40 MB (inkl. Kodierung): pro Mail höchstens ca. 20 MB Dateien.
+  // Mailanbieter-Grenze 40 MB (inkl. Kodierung): pro Mail hoechstens ca. 20 MB Dateien.
   const LIMIT = 20 * 1024 * 1024, groups = [];
   for (const part of parts) {
     const last = groups[groups.length - 1];
@@ -484,15 +467,10 @@ function buildForwardMails(order, number, shop, production, prints, printNames) 
     else groups.push({items: [part], bytes: part.bytes});
   }
   return groups.map((group, g) => {
-    const subject = `Zum Weiterleiten an die Druckerei – ${number}${groups.length > 1 ? ` (Teil ${g + 1} von ${groups.length})` : ''}`;
-    const text = [subject, '', `Bestellnummer: ${number}`, `Total: ${chf(order.total)} · ${order.quantity} Stück`, '', 'Kunde', ...kunde, '', 'Lieferadresse', ...address, '',
-      ...group.items.flatMap(b => [b.label, ...b.rows, '']), 'Anhänge je Design: Vorschau.png (Design), Schnittmuster.pdf (Prüfentwurf, berechnete Grösse, eine Seite pro Druckgrösse), Schnittmuster-PNG je Druckgrösse. Nur Prüfentwürfe, keine Produktionsfreigabe.'].join('\n');
-    const html = `<!doctype html><html lang="de"><meta charset="utf-8"><body style="font-family:Arial,sans-serif;color:#090c13"><h1 style="font-size:20px">${esc(subject)}</h1>`
-      + `<p><b>Bestellnummer:</b> ${esc(number)}<br><b>Total:</b> ${esc(chf(order.total))} · ${order.quantity} Stück</p>`
-      + `<h2 style="font-size:16px">Kunde</h2><p>${kunde.map(esc).join('<br>')}</p><h2 style="font-size:16px">Lieferadresse</h2><p>${address.map(esc).join('<br>')}</p>`
-      + group.items.map(b => `<h2 style="font-size:16px">${esc(b.label)}</h2><p>${b.rows.map(r => /⚠|EXTRAPOLIERT|TEST|ERSATZ/.test(r) ? `<b style="color:#c42b1c">${esc(r)}</b>` : esc(r)).join('<br>')}</p>`).join('')
-      + `<p style="color:#6b7280;font-size:12px">Anhänge je Design: Vorschau.png (Design), Schnittmuster.pdf (Prüfentwurf in berechneter Grösse, eine Seite pro Druckgrösse, Schnittlinie als Sonderfarbe CutContour), Schnittmuster-PNG je Druckgrösse. Nur Prüfentwürfe, keine Produktionsfreigabe.</p></body></html>`;
-    return {to: [shop, ...FORWARD_EXTRA], reply_to: order.customer.email, subject, text, html, files: group.items.flatMap(b => b.files)};
+    const subject = groups.length > 1 ? `Zum Weiterleiten (Teil ${g + 1} von ${groups.length})` : 'Zum Weiterleiten';
+    const text = [subject, '', 'Lieferadresse', ...address, '', ...group.items.flatMap(b => [b.label, ...b.rows, ''])].join('\n');
+    const html = `<!doctype html><html lang="de"><meta charset="utf-8"><body style="font-family:Arial,sans-serif"><h1>${esc(subject)}</h1><h2>Lieferadresse</h2><p>${address.map(esc).join('<br>')}</p>${group.items.map(b => `<h2>${esc(b.label)}</h2><p>${b.rows.map(esc).join('<br>')}</p>`).join('')}</body></html>`;
+    return {to: [FORWARD_EMAIL, 'r-n@gmx.ch'], subject, text, html, files: group.items.flatMap(b => b.files)};
   });
 }
 
@@ -502,19 +480,19 @@ async function encodeAttachments(mail) {
   return {...rest, attachments};
 }
 
-async function forwardOrder(env, clientId, order, number, shop, production, prints, printNames) {
+async function forwardOrder(env, clientId, order, imageIds, printNames, originalNames, inline, prints, originals, vectors) {
   const statusKey = `forward:${clientId}`;
   try {
-    const mails = buildForwardMails(order, number, shop, production, prints, printNames);
+    const mails = buildForwardMails(order, imageIds, printNames, originalNames, inline, prints, originals, vectors);
     let sent = true;
     for (const [g, mail] of mails.entries()) {
       const ok = await sendMail(env, await encodeAttachments(mail), g ? `shirtbox-forward-${clientId}-${g + 1}` : `shirtbox-forward-${clientId}`);
       sent = sent && ok;
     }
     await env.ORDER_KV.put(statusKey, JSON.stringify({status: sent ? 'sent' : 'failed'}), {expirationTtl: 86400 * 14});
-    if (!sent) console.error('Hersteller-Mail: Mailanbieter hat die Anfrage nicht angenommen.');
-  } catch (e) {
-    console.error('Hersteller-Mail nicht versendet. Originalbestellung bleibt erhalten.', String(e?.message || e));
+    if (!sent) console.error('Zusätzliche Bestellmail: Mailanbieter hat die Anfrage nicht angenommen.');
+  } catch {
+    console.error('Zusätzliche Bestellmail nicht versendet. Originalbestellung bleibt erhalten.');
     try { await env.ORDER_KV.put(statusKey, JSON.stringify({status: 'failed'}), {expirationTtl: 86400 * 14}); } catch {}
   }
 }

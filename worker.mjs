@@ -23,35 +23,11 @@ async function readBody(request,limit=MAX_BODY) {
   while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();throw new Error('SIZE');}chunks.push(value);}
   const body=new Uint8Array(total);let pos=0;for(const c of chunks){body.set(c,pos);pos+=c.byteLength;}return body;
 }
-// R10: Flache Druckgrafiken für die automatische Druckvorbereitung (Weg 1).
-// Aus dem fertigen Shirt-Entwurf wird pro Bereich eine eigene, flache Grafik erzeugt – nicht das Vorschaubild zerschnitten.
-const PRINT_SIDES={
-  front:{size:'1024x1536',text:'die VORDERSEITE (linkes Shirt im Bild)'},
-  back:{size:'1024x1536',text:'die RÜCKSEITE (rechtes Shirt im Bild)'},
-  sleeveL:{size:'1536x1024',text:'den LINKEN Ärmel des Trägers'},
-  sleeveR:{size:'1536x1024',text:'den RECHTEN Ärmel des Trägers'}
-};
-async function printGraphic(form,env,origin){
-  const side=String(form.get('side')||''), image=form.get('image'), wish=String(form.get('prompt')||'').slice(0,1500);
-  if(!PRINT_SIDES[side]&&side!=='background')return reply(origin,400,'Unbekannter Druckbereich.');
-  if(!image||typeof image==='string'||!image.size||!['image/jpeg','image/png','image/webp'].includes(image.type))return reply(origin,400,'Shirt-Entwurf fehlt.');
-  const prompt=side==='background'
-    ?`Aus diesem Shirt-Entwurf: Erzeuge NUR die Grundfarbe und das wiederkehrende Hintergrundmuster des Stoffs als flache, nahtlos kachelbare quadratische Druckfläche (links/rechts und oben/unten nahtlos anschliessend). Keine Einzelmotive, keine Figuren, keine Schrift, keine Logos. Kein Shirt, keine Falten, keine Schatten, kein Licht, keine Stoffstruktur, kein Foto-Hintergrund. Farben exakt wie im Entwurf. Kundenwunsch zur Orientierung: ${wish}`
-    :`Aus diesem Shirt-Entwurf (links Vorderseite, rechts Rückseite): Erzeuge NUR ${PRINT_SIDES[side].text} als flache, frontale, unverzerrte Druckgrafik, die die gesamte Bildfläche randlos ausfüllt – so, wie sie auf das flach liegende Stoffteil gedruckt wird. Hintergrundfarbe/-muster läuft bis an alle Bildränder. Motive in gleicher relativer Position, Grösse und Farbe wie im Entwurf, vollständig sichtbar, nichts abgeschnitten. Kein Shirt-Umriss, kein Kragen, keine Knöpfe, kein Reissverschluss, keine Falten, keine Schatten, kein Licht, keine Stoffstruktur, kein Foto-Hintergrund, keine Ränder. Nichts Neues erfinden. Kundenwunsch zur Orientierung: ${wish}`;
-  const upstream=new FormData();
-  upstream.set('model',MODEL);upstream.set('n','1');upstream.set('size',side==='background'?'1024x1024':PRINT_SIDES[side].size);upstream.set('quality','high');upstream.set('output_format','png');
-  upstream.set('prompt',prompt);upstream.append('image[]',image,'entwurf.png');
-  try{
-    const response=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:`Bearer ${env.OPENAI_API_KEY}`},body:upstream,signal:AbortSignal.timeout(180000)});
-    if(!response.ok)return reply(origin,502,`Druckgrafik konnte nicht erstellt werden (HTTP ${response.status}).`);
-    return new Response(response.body,{status:200,headers:headers(origin)});
-  }catch(error){return reply(origin,504,'Druckgrafik: Zeitüberschreitung.');}
-}
 export default {
   async fetch(request,env) {
     const origin=request.headers.get('Origin') || '';
     const path=new URL(request.url).pathname;
-    if(path==='/health' && request.method==='GET')return new Response(JSON.stringify({ready:Boolean(env.OPENAI_API_KEY),mail:Boolean(env.RESEND_API_KEY),version:'20261201-r10-druckgrafik'}),{headers:headers(origin)});
+    if(path==='/health' && request.method==='GET')return new Response(JSON.stringify({ready:Boolean(env.OPENAI_API_KEY),mail:Boolean(env.RESEND_API_KEY),version:'20261116-vorlage-3x2'}),{headers:headers(origin)});
     if(!ALLOWED_SITES.has(origin))return reply(origin,403,'Diese Anfrage ist nicht freigegeben.');
     if(path!=='/generate'&&path!=='/bestaetigung')return reply(origin,404,'Nicht gefunden.');
     if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers(origin),'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'600'}});
@@ -64,16 +40,6 @@ export default {
     try{const body=await readBody(request);form=await new Request(request.url,{method:'POST',headers:{'Content-Type':request.headers.get('Content-Type')},body}).formData();}
     catch(e){return reply(origin,e.message==='SIZE'?413:400,'Die Bildanfrage konnte nicht gelesen werden.');}
     const prompt=form.get('prompt'), mode=form.get('mode'), image=form.get('image');
-    if(mode==='oversize-flat') {
-      if(typeof prompt!=='string'||!prompt.trim()||prompt.length>12000) return reply(origin,400,'Designwunsch fehlt.');
-      const side=String(form.get('side')); if(!['front','back','sleeveL','sleeveR','bg'].includes(side)) return reply(origin,400,'Druckteil fehlt.');
-      const fd=new FormData(); fd.set('model',MODEL); fd.set('n','1'); fd.set('size',side==='front'||side==='back'?'1024x1536':'1536x1024'); fd.set('quality','high'); fd.set('output_format','png');
-      fd.set('prompt','Create ONLY flat edge-to-edge textile artwork, no garment, no mockup, no folds, no fabric texture, no shadows, no margins. Keep motifs centered and safe from edges. Panel: '+side+'. Match palette of reference if supplied. Customer request: '+prompt);
-      const has=image&&typeof image!=='string'&&image.size&&['image/png','image/jpeg','image/webp'].includes(image.type);
-      if(has) fd.append('image[]',image,'reference.png');
-      try {const r=await fetch('https://api.openai.com/v1/images/'+(has?'edits':'generations'),{method:'POST',headers:{Authorization:`Bearer ${env.OPENAI_API_KEY}`},body:has?fd:JSON.stringify(Object.fromEntries(fd)),signal:AbortSignal.timeout(180000),...(has?{}:{headers:{Authorization:`Bearer ${env.OPENAI_API_KEY}`,'Content-Type':'application/json'}})}); if(!r.ok)return reply(origin,502,'Oversize Bildgenerator HTTP '+r.status); return new Response(r.body,{headers:headers(origin)});}catch(e){return reply(origin,504,'Oversize Bildgenerator nicht erreichbar.');}
-    }
-    if(mode==='print')return printGraphic(form,env,origin);
     if(typeof prompt!=='string'||prompt.trim().length<3||prompt.length>30000||!['new','edit'].includes(mode))return reply(origin,400,'Bitte beschreiben Sie Ihr gewünschtes Design (mindestens 3 Zeichen).');
     if(mode==='edit'&&(!image||typeof image==='string'||!image.size||!['image/jpeg','image/png','image/webp'].includes(image.type)))return reply(origin,400,'Bitte zuerst einen Entwurf erstellen.');
     try {
@@ -148,7 +114,7 @@ function readOrder(raw) {
   let firstUsed = false, quantity = 0;
   const designs = data.designs.map((design, index) => {
     const seen = new Set();
-
+    if (design.modell === 'oversize') throw Error('Oversize ist zurzeit ausverkauft.');
     const hoodie = design.modell === 'hoodie';
     const sizeMap = hoodie ? Object.fromEntries(['XS','S','M','L','XL','XXL','3XL','4XL'].map(s=>[s,s])) : ORDER_SIZE;
     const rows = (Array.isArray(design.groessen) ? design.groessen : []).slice(0, 8).map(row => {
