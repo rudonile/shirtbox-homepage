@@ -16,7 +16,7 @@
 // Öffentliche Schnittstelle unverändert: OversizeFlat.generate(api, wunsch, foto, bisherigeTeile) -> {parts, preview}
 window.OversizeFlat = (() => {
   'use strict';
-  const VERSION = 'r17';
+  const VERSION = 'r17c';
   const TEMPLATE = 'anleitung/oversize-vorlage-3x2.jpg?v=20261116';
   const TIMEOUT = 195000;
 
@@ -331,8 +331,9 @@ window.OversizeFlat = (() => {
   function fillPattern(x, w, h, tile, pxPerCm, ox = 0, oy = 0) {
     x.fillStyle = FALLBACK_BG; x.fillRect(0, 0, w, h);
     if (!tile) return;
-    const size = Math.max(8, Math.round(TILE_CM * pxPerCm * (tile.tileScale || 1))), t = canvas(size, size);
-    t.getContext('2d').drawImage(tile, 0, 0, size, size);
+    // R17c: Kachel aus dem Druckteil kennt ihre echte Breite in cm (tileCm); sonst wie bisher TILE_CM
+    const size = Math.max(8, Math.round((tile.tileCm || TILE_CM * (tile.tileScale || 1)) * pxPerCm)), hs = Math.max(8, Math.round(size * tile.height / tile.width)), t = canvas(size, hs);
+    t.getContext('2d').drawImage(tile, 0, 0, size, hs);
     const pat = x.createPattern(t, 'repeat');
     pat.setTransform(new DOMMatrix().translate(ox, oy));
     x.fillStyle = pat; x.fillRect(0, 0, w, h);
@@ -804,8 +805,11 @@ window.OversizeFlat = (() => {
   // Für den Stoff NUR die Hintergrund-Beschreibung mitgeben – mit dem ganzen Wunsch ("… Elefant …") malte die KI
   // im Test kleine Elefanten ins Stoffmuster (06.12.2026).
   const bgOnly = (plan, info) => `${plan?.bg || 'der Hintergrund bzw. das Stoffmuster des Shirts'} – NUR der Hintergrund/Stoff selbst: OHNE Tiere, Figuren, Personen, Motive, Symbole, Schrift oder Teile davon.`;
-  const SHIRT_NEW3 = (prof, w) => prof.modell === 'oversize' ? SHIRT_NEW(w) : `Neuer Entwurf auf der weissen Vorlage (Schnitt: ${prof.cut}, genau die Form der Vorlage beibehalten). Allover-Druck über das ganze Shirt inkl. Ärmel${prof.leiste ? ' und Kragen; die Knopfleiste bleibt einfarbig in der Grundfarbe des Shirts (nicht bedruckt), Knöpfe bleiben' : prof.zusatz || ''}. Motive vollständig sichtbar, Hauptmotive vorne und hinten mittig${prof.leiste ? ' (vorne unterhalb der Knopfleiste bzw. so, dass die Knopfleiste nichts Wichtiges verdeckt)' : prof.rv ? ' (vorne so, dass der Reissverschluss nichts Wichtiges verdeckt)' : ''}. ${w}`;
-  const SHIRT_CHANGE3 = (prof, c) => prof.modell === 'oversize' ? SHIRT_CHANGE(c) : `Bisheriges Shirt und Gestaltung beibehalten (Schnitt: ${prof.cut}). Ändere nur Folgendes: ${c}\nErhalte alle anderen Merkmale.`;
+  // R17c (Regel 08.12.2026): Bei Polo, Zip-Shirt und Hoodie liegt das Hauptmotiv vorne immer UNTER der Öffnung
+  // (Knopfleiste, Reissverschluss, Kapuzen-V), nie darin und nie von ihr geteilt.
+  const OEFFNUNG = prof => prof.leiste || prof.rv || prof.modell === 'hoodie' ? ` WICHTIG: Vorne beginnt das Hauptmotiv erst UNTERHALB des unteren Endes der ${prof.leiste ? 'Knopfleiste' : prof.rv ? 'Reissverschluss-Öffnung' : 'Kapuzen-Öffnung (V am Hals)'} – nichts vom Motiv liegt in der Öffnung oder wird von ihr geteilt.` : '';
+  const SHIRT_NEW3 = (prof, w) => prof.modell === 'oversize' ? SHIRT_NEW(w) : `Neuer Entwurf auf der weissen Vorlage (Schnitt: ${prof.cut}, genau die Form der Vorlage beibehalten). Allover-Druck über das ganze Shirt inkl. Ärmel${prof.leiste ? ' und Kragen; die Knopfleiste bleibt einfarbig in der Grundfarbe des Shirts (nicht bedruckt), Knöpfe bleiben' : prof.zusatz || ''}. Motive vollständig sichtbar, Hauptmotive vorne und hinten mittig${prof.leiste ? ' (vorne unterhalb der Knopfleiste bzw. so, dass die Knopfleiste nichts Wichtiges verdeckt)' : prof.rv ? ' (vorne so, dass der Reissverschluss nichts Wichtiges verdeckt)' : ''}.${OEFFNUNG(prof)} ${w}`;
+  const SHIRT_CHANGE3 = (prof, c) => prof.modell === 'oversize' ? SHIRT_CHANGE(c) : `Bisheriges Shirt und Gestaltung beibehalten (Schnitt: ${prof.cut}). Ändere nur Folgendes: ${c}\nErhalte alle anderen Merkmale.${OEFFNUNG(prof)}`;
   // Eigenes Foto (Polo): Foto vorne mittig auf die 3D-Vorlage legen; die KI baut es ins Design ein (1 Bild).
   async function withPhoto3(tplBlob, photo) {
     const base = await createImageBitmap(tplBlob), pic = await createImageBitmap(photo);
@@ -844,8 +848,68 @@ window.OversizeFlat = (() => {
     if (!h.teileP) h.teileP = buildParts(api, h).then(p => { h.parts = p; handles.set(p, h); return p; }).catch(e => { h.teileP = null; throw e; });
     return h.teileP;
   }
+  // R17c (08.12.2026): Druckteile GANZ aus dem Kundenbild. Bisher wurde nur die Mitte von Vorder-/Rückseite flach
+  // nachgemalt und der Rest mit einer separat erzeugten KI-Kachel gefüllt; die Ärmel kamen nur aus Kachel + Motiv.
+  // Ergebnis (Test Polo, 08.12.2026): helles Rechteck um die Mitte, anderes Muster, fehlende Ärmelmotive.
+  // Neu: Jedes Teil (Vorderteil, Rückenteil, beide Ärmel) wird als flaches Stoffteil aufgebaut: der sichtbare Bereich
+  // genau aus dem Kundenbild (Ärmel aus Vorder- UND Rückansicht über die vermessene Ärmel-Karte), unsichtbare Stellen
+  // neutral grau. Die KI malt das Teil flach nach und setzt nur das Graue im gleichen Stil fort (4 KI-Bilder).
+  // Kragen/Kapuze/Bündchen/Hüftbund bekommen den Stoff aus dem Rückenteil (Schulterbereich) – kein eigenes KI-Muster mehr.
+  const GRAU = '#808080';
+  const FILL = ' Das Bild zeigt bereits das FLACH ausgelegte Stoffteil (kein Shirt-Foto, kein Umriss). Die neutral grauen Flächen sind noch leer: dort den Hintergrund bzw. das Stoffmuster nahtlos im genau gleichen Stil, gleichen Farben und gleicher Grösse fortsetzen – ohne neue Motive, ohne neue Schrift. Alle vorhandenen Motive, Schriftzeichen und Muster genau an derselben Stelle, gleich gross, gleich gedreht und gleich gefärbt lassen. Keine grauen Reste, keine Ränder, keine Schatten; das Ergebnis füllt das ganze Bild.';
+  // Ärmel-Karte: Dreiecke des Gitters affin aus dem Shirt-Bild ins flache Teil übertragen
+  function warpGrid(ctx, img, grid, N, ox, oy, W, H) {
+    const P = (i, j) => { const k = (j * (N + 1) + i) * 2; return grid[k] < 0 ? null : [grid[k], grid[k + 1]]; };
+    const D = (i, j) => [ox + i / N * W, oy + (1 - j / N) * H];
+    const tri = (s0, s1, s2, d0, d1, d2) => {
+      const [x0, y0] = s0, [x1, y1] = s1, [x2, y2] = s2, [u0, v0] = d0, [u1, v1] = d1, [u2, v2] = d2;
+      const den = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0); if (Math.abs(den) < 1e-6) return;
+      const a = ((u1 - u0) * (y2 - y0) - (u2 - u0) * (y1 - y0)) / den, b = ((u2 - u0) * (x1 - x0) - (u1 - u0) * (x2 - x0)) / den;
+      const c = ((v1 - v0) * (y2 - y0) - (v2 - v0) * (y1 - y0)) / den, d = ((v2 - v0) * (x1 - x0) - (v1 - v0) * (x2 - x0)) / den;
+      const cx = (u0 + u1 + u2) / 3, cy = (v0 + v1 + v2) / 3, g = q => [q[0] + (q[0] - cx) * 0.03, q[1] + (q[1] - cy) * 0.03];
+      ctx.save(); ctx.beginPath(); ctx.moveTo(...g(d0)); ctx.lineTo(...g(d1)); ctx.lineTo(...g(d2)); ctx.closePath(); ctx.clip();
+      ctx.setTransform(a, c, b, d, u0 - a * x0 - b * y0, v0 - c * x0 - d * y0); ctx.drawImage(img, 0, 0); ctx.restore();
+    };
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const p = P(i, j), q = P(i + 1, j), r = P(i + 1, j + 1), t = P(i, j + 1);
+      if (p && q && r) tri(p, q, r, D(i, j), D(i + 1, j), D(i + 1, j + 1));
+      if (p && r && t) tri(p, r, t, D(i, j), D(i + 1, j + 1), D(i, j + 1));
+    }
+  }
+  // Teil-Rahmen (cm) in eine KI-Bildfläche (bw x bh px) einpassen
+  const fitBox = ([wc, hc], bw, bh) => { const k = Math.min(bw / wc, bh / hc), w = wc * k, hh = hc * k; return {ox: (bw - w) / 2, oy: (bh - hh) / 2, w, h: hh}; };
+  async function printFlat(api, input, side, hint) {
+    const fd = new FormData(); fd.set('mode', 'print'); fd.set('side', side); fd.set('prompt', (PANEL_HINT + FILL + hint).slice(0, 1500)); fd.set('image', input, 'stoffteil.png');
+    const r = await genFetch(api, fd);
+    const j = await r.json().catch(() => ({})), b64 = j.data?.[0]?.b64_json;
+    if (!r.ok || !b64) throw Error(j.error || 'Druckteil konnte nicht erstellt werden.');
+    const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return createImageBitmap(new Blob([bytes], {type: 'image/png'}));
+  }
+  // KI-Ergebnis (oder Ersatz) -> Druckteil in voller Auflösung (32 px/cm)
+  async function toPiece(src, box, [wc, hc], white) {
+    const c = canvas(wc * PX_CM, hc * PX_CM), x = c.getContext('2d', {willReadFrequently: true});
+    x.imageSmoothingQuality = 'high'; x.drawImage(src, box.ox * src.width / box.bw, box.oy * src.height / box.bh, box.w * src.width / box.bw, box.h * src.height / box.bh, 0, 0, c.width, c.height);
+    if (white) whiten(x, c.width, c.height);
+    return c;
+  }
+  // Sichtbaren Bereich (lay) mit weichem Rand über das KI-Ergebnis legen: die KI füllt nur das Graue, die Motive
+  // bleiben genau so gross und an der Stelle wie im Kundenbild (Test 08.12.2026: KI hatte den Löwen ~1.7x vergrössert).
+  function pasteBack(src, lay) {
+    const w = lay.width, h = lay.height, F = Math.round(Math.max(w, h) * 0.008);
+    const c = canvas(w, h), cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(src, 0, 0, w, h); src.close?.();
+    const m = canvas(w, h), mx = m.getContext('2d', {willReadFrequently: true});
+    mx.filter = `blur(${F}px)`; mx.drawImage(lay, 0, 0); mx.filter = 'none';
+    const d = mx.getImageData(0, 0, w, h), a = d.data;
+    for (let i = 3; i < a.length; i += 4) { const v = a[i] >= 250 ? 255 : 0; a[i - 3] = a[i - 2] = a[i - 1] = 0; a[i] = v; }
+    mx.putImageData(d, 0, 0);
+    const f = canvas(w, h), fx = f.getContext('2d'); fx.filter = `blur(${F}px)`; fx.drawImage(m, 0, 0); fx.filter = 'none';
+    fx.globalCompositeOperation = 'source-in'; fx.drawImage(lay, 0, 0);
+    cx.drawImage(f, 0, 0); m.width = m.height = f.width = f.height = 1;
+    return c;
+  }
   async function buildParts(api, h) {
-    const prof = h.prof, G = prof.geo, info = h.info || readWish(h.wish), shirt = h.shirt;
+    const prof = h.prof, G = prof.geo, shirt = h.shirt, karten = window.ShirtboxAermelKarten;
     const W = 1536, H = 1024;
     const bmp = await createImageBitmap(shirt);
     const full = canvas(W, H), fx = full.getContext('2d', {willReadFrequently: true}); fx.drawImage(bmp, 0, 0, W, H); bmp.close();
@@ -860,44 +924,65 @@ window.OversizeFlat = (() => {
       const mx = v => b.l + (v - a.l) * sx, cyT = y0, sy = (b.bot - cyT) / Math.max(1, a.bot - cyT);
       return [mx(x0), y0, mx(x1), cyT + (y1 - cyT) * sy];
     };
-    const res = async ([x0, y0, x1, y1], w, hh) => { const c = canvas(w, hh); c.getContext('2d').drawImage(full, x0, y0, x1 - x0, y1 - y0, 0, 0, w, hh); const b = await toBlob(c); c.width = c.height = 1; return b; };
-    const rF = rectFor('front'), rB = rectFor('back');
-    const crops = {front: await res(rF, 1024, 1536), back: await res(rB, 1024, 1536)};
-    const half = await res([0, 0, W / 2, H], 768, 1024);
+    const rF = rectFor('front');
     const sw = Math.round((rF[2] - rF[0]) * 0.1), sy = Math.round(rF[1] + (rF[3] - rF[1]) * 0.25), sh = Math.round((rF[3] - rF[1]) * 0.65);
     const base = mainColor([...fx.getImageData(Math.round(rF[0]), sy, sw, sh).data, ...fx.getImageData(Math.round(rF[2] - sw), sy, sw, sh).data]);
-    const SLEEVE = side => `the complete motif printed on the ${side} sleeve (shown on the ${side === 'right' ? 'LEFT' : 'RIGHT'} side of this front view) – show the WHOLE motif, not only the part visible on the sleeve (NOT the large main motif in the middle)`;
-    const planP = makePlan(api, info, h.prevPlan, false).catch(() => null);
-    const sleeveJob = async side => { const p = await planP, d = p?.[side === 'left' ? 'sleeveL' : 'sleeveR']; return d ? isolate(api, half, `${d} – ${SLEEVE(side)}`).catch(() => null) : null; };
-    const sameSleeves = planP.then(p => p && p.sleeveL && p.sleeveL === p.sleeveR);
-    const leftJob = sleeveJob('left');
-    const hint = prof.hint || '';
-    const got = await Promise.all([
-      printSide(api, crops.front, 'front', hint).catch(() => null),
-      printSide(api, crops.back, 'back', hint).catch(() => null),
-      planP.then(p => tileFromShirt(api, shirt, bgOnly(p, info), base)).catch(() => null),
-      leftJob,
-      sameSleeves.then(same => same ? leftJob : sleeveJob('right'))
-    ]);
-    let tile = got[2];
-    if (!tile) tile = await makeTile(api, bgOnly(await planP, info), '').catch(() => null);
-    const parts = {}, plan = await planP, fallback = [];
-    for (const [i, k] of ['front', 'back'].entries()) {
-      if (got[i]) { parts[k] = await panelPiece3(k, got[i], tile, base === '#ffffff', prof); continue; }
-      fallback.push(k);
-      const ref = k === 'front' ? half : await res([W / 2, 0, W, H], 768, 1024);
-      const motif = await isolate(api, ref, 'the large main motif in the middle of this shirt side (NOT the motifs on the sleeves)').catch(() => null);
-      parts[k] = await piece3(k, tile, motif, prof);
+    const white = base === '#ffffff', hint = prof.hint || '';
+    // Eingabebilder bauen: sichtbare Teile auf transparenter Ebene (für den Ersatz), dazu Grau dahinter (für die KI)
+    const jobs = [];
+    for (const view of ['front', 'back']) {
+      const bw = 1024, bh = 1536, box = {...fitBox(prof.teile[view], bw, bh), bw, bh};
+      const lay = canvas(bw, bh), lx = lay.getContext('2d'); lx.imageSmoothingQuality = 'high';
+      const rk = karten?.rumpf?.modelle?.[prof.modell]?.[view];
+      if (rk) warpGrid(lx, full, rk, karten.rumpf.N, box.ox, box.oy, box.w, box.h);   // R17c: vermessene Karte (ganzes Teil)
+      else { const [x0, y0, x1, y1] = view === 'front' ? rF : rectFor('back'), v0 = G[view].v0;
+        lx.drawImage(full, x0, y0, x1 - x0, y1 - y0, box.ox + G.u0 * box.w, box.oy + v0 * box.h, (G.u1 - G.u0) * box.w, (G.v1 - v0) * box.h); }
+      jobs.push({key: view, side: view, lay, box, teil: prof.teile[view]});
     }
-    parts.sleeveL = await piece3('sleeve', tile, got[3], prof);
-    parts.sleeveR = await piece3('sleeve', tile, got[4], prof);
-    parts.bg = await piece3('collar', tile, null, prof);
-    // Knopfleiste (Polo) / Reissverschluss (Zip): einfarbig (nicht bedruckt) in der häufigsten Farbe des Stoffs (Kachel), sonst Grundfarbe
-    if (prof.bgCm) parts.bgCm = prof.teile.collar.slice();   // R17 Hoodie: Stoffmuster-Fläche in cm (Kapuze, Bündchen, Hüftbund 1:1)
-    if (prof.leiste || prof.rv) parts.placket = tile ? (() => { const n = 96, c = canvas(n, n), x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(tile, 0, 0, n, n); const col = mainColor(x.getImageData(0, 0, n, n).data); c.width = c.height = 1; return col; })() : base;
+    for (const key of ['sleeveL', 'sleeveR']) {
+      const bw = 1536, bh = 1024, box = {...fitBox(prof.teile.sleeve, bw, bh), bw, bh};
+      const lay = canvas(bw, bh), lx = lay.getContext('2d'); lx.imageSmoothingQuality = 'high';
+      const k = karten?.modelle?.[prof.modell]?.[key];
+      if (k) for (const view of ['front', 'back']) warpGrid(lx, full, k[view], karten.N, box.ox, box.oy, box.w, box.h);
+      jobs.push({key, side: key, lay, box, teil: prof.teile.sleeve, leer: !k});
+    }
+    const parts = {}, fallback = [];
+    await Promise.all(jobs.map(async jb => {
+      const inp = canvas(jb.box.bw, jb.box.bh), ix = inp.getContext('2d'); ix.fillStyle = GRAU; ix.fillRect(0, 0, inp.width, inp.height); ix.drawImage(jb.lay, 0, 0);
+      let src = null;
+      try { src = await printFlat(api, await toBlob(inp), jb.side, hint); } catch (e) { console.warn('Druckteil ' + jb.key + ': KI nicht möglich, Ersatz:', e); }
+      if (!src) {   // Ersatz: sichtbarer Bereich unverändert, Rest in der Grundfarbe des Shirts
+        fallback.push(jb.key); const c = canvas(jb.box.bw, jb.box.bh), cx = c.getContext('2d'); cx.fillStyle = base; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(jb.lay, 0, 0); src = c;
+      } else if (jb.key === 'front' || jb.key === 'back') src = pasteBack(src, jb.lay);   // R17c: sichtbarer Bereich exakt aus dem Kundenbild (KI darf nichts verschieben/vergrössern)
+      // Ärmel: KI-Ergebnis direkt (Vorder- und Rückansicht stossen in der Ärmelmitte zusammen; die KI gleicht diese Naht aus)
+      jb.piece = await toPiece(src, jb.box, jb.teil, white); src.close?.(); inp.width = inp.height = 1; jb.lay.width = jb.lay.height = 1;
+    }));
+    for (const jb of jobs) { parts[jb.key] = await toBlob(jb.piece); }
+    // Stoff für Kragen/Kapuze/Bündchen/Hüftbund: wie im Kundenbild. An den vermessenen Stellen dieser Teile die Farbe
+    // messen: einfarbig (z. B. weisse Kapuze) -> genau diese Farbe; gemustert -> Muster aus der Ärmelmitte (dort nur Stoff).
+    const probe = pts => { if (!pts?.length) return null; const cs = [];
+      for (let i = 0; i < pts.length; i += 2) { const d = fx.getImageData(Math.max(0, pts[i] - 2), Math.max(0, pts[i + 1] - 2), 5, 5).data; let r = 0, g = 0, b = 0; for (let k = 0; k < d.length; k += 4) { r += d[k]; g += d[k + 1]; b += d[k + 2]; } cs.push([r / 25, g / 25, b / 25]); }
+      // Median-Farbe; einfarbig, wenn mind. 60 % der Messpunkte nahe daran liegen (Rest = Schatten/Falten/Randpunkte)
+      const med = [0, 1, 2].map(c => cs.map(v => v[c]).sort((x, y) => x - y)[cs.length >> 1]);
+      const near = cs.filter(v => Math.hypot(v[0] - med[0], v[1] - med[1], v[2] - med[2]) < 45);
+      const m = [0, 1, 2].map(c => near.reduce((a, v) => a + v[c], 0) / Math.max(1, near.length));
+      const weiss = Math.min(...m) >= 212 && Math.max(...m) - Math.min(...m) < 14;
+      return {hex: weiss ? '#ffffff' : '#' + m.map(v => Math.round(v).toString(16).padStart(2, '0')).join(''), plain: near.length >= cs.length * 0.6}; };
+    const rib = probe(karten?.rippe?.[prof.modell]), lei = probe(karten?.leiste?.[prof.modell]);
+    { let t2;
+      if (rib?.plain) { t2 = canvas(64, 64); const x2 = t2.getContext('2d'); x2.fillStyle = rib.hex; x2.fillRect(0, 0, 64, 64); t2.tileCm = 4; }
+      else { const sl = jobs.find(jb => jb.key === 'sleeveL').piece, [swc, shc] = prof.teile.sleeve;
+        const tw = Math.round(swc * 0.3 * PX_CM), th = Math.round(shc * 0.3 * PX_CM), sx0 = Math.round(swc * 0.35 * PX_CM), sy0 = Math.round(shc * 0.3 * PX_CM);
+        t2 = canvas(tw * 2, th * 2); const x2 = t2.getContext('2d');   // Ausschnitt + 3 gespiegelte Kopien (nahtlos)
+        for (const [fxs, fys] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { x2.save(); x2.translate(fxs < 0 ? tw * 2 : 0, fys < 0 ? th * 2 : 0); x2.scale(fxs, fys); x2.drawImage(sl, sx0, sy0, tw, th, 0, 0, tw, th); x2.restore(); }
+        t2.tileCm = 2 * tw / PX_CM; }
+      parts.bg = await piece3('collar', t2, null, prof);
+      if (prof.bgCm) parts.bgCm = prof.teile.collar.slice();
+      if (prof.leiste || prof.rv) { if (lei?.plain) parts.placket = lei.hex; else { const n = 96, c = canvas(n, n), x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(t2, 0, 0, n, n); parts.placket = mainColor(x.getImageData(0, 0, n, n).data); c.width = c.height = 1; } }
+      cache.set(parts, {plan: null, tile: t2, shirt}); }
+    for (const jb of jobs) { jb.piece.width = jb.piece.height = 1; }
     full.width = full.height = 1;
-    h.plan = plan; h.ersatz = fallback;
-    cache.set(parts, {plan, tile, shirt});
+    h.plan = null; h.ersatz = fallback;
     return parts;
   }
   // Alte Schnittstelle (R15.1): Entwurf + Druckteile in einem Schritt (Oversize)

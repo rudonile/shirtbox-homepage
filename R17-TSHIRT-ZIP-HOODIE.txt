@@ -1,0 +1,75 @@
+ShirtBOX R17 – T-Shirt, Zip-Shirt und Hoodie wie das Polo (08.12.2026)
+=====================================================================
+
+WAS NEU IST
+-----------
+1. T-Shirt, Zip-Shirt und Hoodie laufen jetzt wie Polo und Oversize:
+   Die KI malt das ganze Shirt auf eine Vorlage, die aus einem 3D-Modell nach dem Herstellerschnitt gerendert ist:
+     tshirt-vorlage-3d.jpg  – t-shirt.pdf (Rundhals mit Halsbündchen)
+     zip-vorlage-3d.jpg     – Polo-Masse aus POLO.pdf, Stehkragen 4 cm, Reissverschluss 14 cm (einfarbig, nicht bedruckt)
+     hoodie-vorlage-3d.jpg  – hoodies.pdf (Kapuze, Kängurutasche, lange Ärmel mit Bündchen, Hüftbund, ohne Kordeln)
+   Das 3D-Modell steht in shirt-3d-modell.js (wird nur zum Erstellen der Vorlagen gebraucht, nicht auf der Homepage geladen).
+2. Design = 1 KI-Bild, Änderung = 1 KI-Bild. Druckteile (ca. 4 KI-Bilder) erst beim Klick auf „T-Shirt zur Bestellung“.
+3. KEINE 3D-Ansicht mehr (Wunsch 08.12.2026) – auch nicht bei Oversize und Polo. Der Kunde sieht nur das KI-Bild.
+4. Druckvorlagen-ZIP im Mail „Zum Weiterleiten an die Druckerei“, je Druckgrösse (Bestellgrösse + 2):
+     T-Shirt:  Vorderteil, Rückenteil, Ärmel links/rechts, Halsbündchen
+     Zip:      Vorderteil, Rückenteil, Ärmel links/rechts, Stehkragen aussen + innen; LIESMICH nennt die Farbe des Reissverschlusses
+     Hoodie:   Vorderteil, Rückenteil, Ärmel links/rechts, Kapuze links/rechts, Kängurutasche, Hüftbund, Bündchen links/rechts
+               (Kängurutasche = Bild des Vorderteils an genau derselben Stelle; Kapuze/Bündchen/Hüftbund = Stoffmuster in echter Grösse)
+5. Alte T-Shirt-, Zip- und Hoodie-Designs (vor R17) laufen unverändert über den alten Druckweg.
+
+SCHNITT ZIP-SHIRT (schnittmuster-daten.js)
+-----------------------------------------
+Vorderteil, Rückenteil und Ärmel = POLO.pdf. Stehkragen aussen/innen je 54.77 x 6 cm inkl. 1 cm Naht (4 cm sichtbar).
+Reissverschluss 14 cm vorne mittig in einem Schlitz (wie die Polo-Knopfleiste). Angaben ShirtBOX vom 08.12.2026.
+
+HOODIE NACHGEBESSERT (R17b, 08.12.2026 abends)
+----------------------------------------------
+- Kapuze realistisch: liegt hinten flach auf (Tropfenform mit Mittelnaht, ca. 32 cm breit, 33 cm lang, oben am Nacken
+  umgeschlagen), vorne weicher Kapuzenrand als V. Die KI wird angewiesen, die Kapuze abgelegt zu lassen.
+- Ärmel voller: breiterer, flacherer Querschnitt. Der Umfang folgt weiterhin dem Schnitt hoodies.pdf
+  (geprüft: Abweichung höchstens ca. 2 cm über die ganze Ärmellänge).
+- Rückenteil wird ab 40 % der Höhe aus dem KI-Bild genommen; die Kapuzenspitze lässt die KI beim Nachmalen weg.
+- Schnittteile, Masse und Druckteile sind unverändert (Herstellerschnitt).
+
+DRUCKTEILE NEU (R17c, 08.12.2026 abends) – Rückmeldung Polo "stimmt hinten und vorne nicht"
+-----------------------------------------------------------------------------------------------
+Ursache: Bisher wurde nur die Mitte von Vorder- und Rückenteil aus dem KI-Bild genommen. Den Rest füllte ein
+separat von der KI erzeugtes Muster (daher das Rechteck und fremde Zeichen), die Ärmel kamen nur aus diesem Muster.
+Neu (gilt für Polo, T-Shirt, Zip-Shirt, Hoodie):
+- Vorder- und Rückenteil werden über eine vermessene Karte (Gitter 25 x 25) aus dem KI-Bild auf das flache Schnittteil
+  übertragen, inkl. Schultern und Seiten. Die KI füllt nur die Stellen, die man im Bild nicht sieht (grau).
+  Danach wird der sichtbare Bereich wieder genau aus dem Kundenbild darübergelegt: Motive bleiben gleich gross und
+  an derselben Stelle (die KI hatte den Löwen im Test sonst ca. 1.7-fach vergrössert).
+- Ärmel: aus Vorder- und Rückansicht des Bildes (Ärmel-Karte), die KI gleicht die Naht in der Ärmelmitte aus.
+- Kragen / Stehkragen / Kapuze / Bündchen / Hüftbund: Farbe wird im Bild an diesen Teilen gemessen.
+  Einfarbig im Bild (z. B. weisse Kapuze) -> genau diese Farbe. Gemustert -> Stoffmuster aus der Ärmelmitte.
+  Knopfleiste / Reissverschluss-Blende ebenso.
+- Kein eigenes KI-Musterbild mehr (1 KI-Bild weniger pro Bestellung: Entwurf 1 + Druckteile 4).
+- Öffnung vorne: Bei Polo, Zip-Shirt und Hoodie wird die KI angewiesen, das Hauptmotiv vorne erst UNTER der
+  Knopfleiste / Reissverschluss-Öffnung / Kapuzen-Öffnung zu beginnen (nichts in der Öffnung, nichts geteilt).
+Neue Datei: aermel-karten.js (Messdaten, automatisch erzeugt). Geändert: oversize-flat.js, designhilfe.html.
+
+GETESTET R17c (echte KI im eingebauten Browser, nur Test-Tab, nichts veröffentlicht)
+- Polo: Löwe zwischen Wolken mit koreanischen Schriftzeichen (wie dein Beispiel) -> Vorder-/Rückenteil entsprechen dem
+  Bild, kein Rechteck, Schriftzeichen an derselben Stelle, Ärmel Wolken wie im Bild.
+- Zip-Shirt: Tiger im Holzschnitt-Stil, hinten TOKYO -> Teile entsprechen dem Bild, Motiv unter dem Reissverschluss.
+- Hoodie: Astronaut, hinten SPACE -> Teile entsprechen dem Bild; Kapuze/Bündchen weiss wie im Bild.
+- T-Shirt: gleicher Ablauf, lokal geprüft; Prüfung mit echter KI online nach dem Hochladen.
+- Lokal: Polo, Zip, Hoodie, T-Shirt bis ZIP (12 bzw. 20 Dateien) ohne Fehler.
+
+GETESTET (R17/R17b)
+-------------------
+- Lokal mit simulierter KI: T-Shirt (mit Änderung), Zip-Shirt, Hoodie (mit Änderung), Polo (mit Änderung), Oversize,
+  alte T-Shirt/Zip/Hoodie-Designs ohne Druckteile (alter Weg). Kein 3D-Knopf mehr sichtbar. ZIP-Inhalt geprüft.
+- Echte KI im eingebauten Browser auf shirtbox.ch (Code nur im Test-Tab, nichts veröffentlicht):
+  Dunkelblau mit Sternen, Löwe vorne, ZÜRICH hinten, Schweizerkreuz auf den Ärmeln ->
+  Entwurf T-Shirt, Zip, Hoodie (je 1 Bild) + Druckteile Zip und Hoodie (je 4 Bilder + Plan).
+
+GRENZEN (ehrlich)
+-----------------
+- Mailgrenze 18 MB: Hoodie hat 10 Teile je Grösse (ca. 11 MB PNG pro Grösse). Bei 2 und mehr Grössen kommen die Teile
+  als JPG in hoher Qualität statt PNG. Lösung bleibt: Download-Link (Cloudflare R2) statt Mail-Anhang.
+- Stellen, die im KI-Bild verdeckt sind (unter den Armen, unter der Kapuze, unter der Kängurutasche), ergänzt die KI im
+  gleichen Stil – dort kann der Druck leicht anders aussehen als erwartet, weil man sie im Bild nicht sieht.
+- Die Schattierung des Bildes (Falten) bleibt im sichtbaren Bereich leicht erhalten, weil dieser 1:1 übernommen wird.
