@@ -39,7 +39,8 @@
   const MODELLE = {
     tshirt: {label: 'T-Shirt', tabelle: 'shirt', quelle: 'Hersteller-PDF t-shirt.pdf'},
     polo: {label: 'Polo-Shirt', tabelle: 'shirt', quelle: 'Hersteller-PDF POLO.pdf'},
-    zip: {label: 'Zip-Shirt (Stehkragen)', tabelle: 'shirt', quelle: 'TEST-Schnitt, aus t-shirt.pdf abgeleitet – kein Herstellerschnitt', test: true},
+    // R17 (08.12.2026): Zip-Shirt mit den Polo-Massen (POLO.pdf); Stehkragen 4 cm sichtbar (2 Lagen je 6 cm), Reissverschluss 14 cm – Angaben ShirtBOX
+    zip: {label: 'Zip-Shirt (Stehkragen)', tabelle: 'shirt', quelle: 'Hersteller-PDF POLO.pdf (Polo-Masse) + Stehkragen 2 x 6 cm, Reissverschluss 14 cm (Angaben ShirtBOX)'},
     hoodie: {label: 'Hoodie', tabelle: 'hoodie', quelle: 'Hersteller-PDF hoodies.pdf (ohne Reissverschluss)'}
   };
 
@@ -83,6 +84,11 @@
   const body=(depth)=>[[0,76],[0,30],[2,24],[2,6],[22,0],[24,depth*.65],[28,depth],[36,depth],[40,depth*.65],[42,0],[62,6],[62,24],[64,30],[64,76]];
   const sleeve=[[0,10],[8,4],[16,1],[25,0],[34,1],[42,4],[50,10],[44,38],[6,38]];
   TEILE.oversize=[{id:'front',name:'Vorderteil',group:'body',art:'front',pts:body(10)},{id:'back',name:'Rueckenteil',group:'back',art:'back',pts:body(3)},{id:'sleeveL',name:'Aermel links',group:'sleeve',art:'sleeveL',pts:sleeve},{id:'sleeveR',name:'Aermel rechts',group:'sleeve',art:'sleeveR',pts:sleeve},{id:'collar',name:'Kragen',group:'neck',art:'bg',pts:[[0,0],[55,0],[55,7],[0,7]]}];
+  // R17: Zip-Shirt = Polo-Schnitt (Vorderteil ganz – der Reissverschluss sitzt in einem Schlitz wie die Polo-Knopfleiste),
+  // Rückenteil, Ärmel; dazu Stehkragen aussen/innen je 54.77 x 6 cm (Länge wie Polo-Kragen an der Halsnaht, 1 cm Naht oben/unten).
+  TEILE.zip = [...TEILE.polo.filter(t => !/^collar/.test(t.id)).map(t => ({...t, pts: t.pts.map(p => p.slice())})),
+    {id: 'collar', name: 'Stehkragen aussen', group: 'neck', art: 'bg', pts: [[58.62, 40.36], [113.39, 40.36], [113.39, 46.36], [58.62, 46.36]]},
+    {id: 'collar2', name: 'Stehkragen innen', group: 'neck', art: 'bg', pts: [[119.17, 40.36], [173.94, 40.36], [173.94, 46.36], [119.17, 46.36]]}];
   const api = {PARAMETER, VORLAGEN, LEITER, BESTELLBAR, TABELLEN, MODELLE, GRADIERUNG, TEILE, wert, druckgroesse, norm};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.ShirtboxSchnitt = api;

@@ -20,7 +20,9 @@
   const MAX_TEX = 2048;                         // reicht für scharfe Vorschau, passt auf jedes Handy/Tablet
   const PART_KEYS = ['front', 'back', 'sleeveL', 'sleeveR', 'bg'];   // bedruckte Teile (Bilder); Polo zusätzlich: Knopfleiste einfarbig
   // R16: gleiche Ansicht für das Polo-Shirt (polo-3d-modell.js). modell = 'oversize' (Standard) oder 'polo'.
-  const MODELL = m => m === 'polo' ? window.PoloModell : window.OversizeModell;
+  // R17: T-Shirt, Zip-Shirt und Hoodie (shirt-3d-modell.js) – nur noch zum Rendern der leeren Vorlagen (*-vorlage-3d.jpg).
+  const MODELL = m => m === 'polo' ? window.PoloModell : ['tshirt', 'zip', 'hoodie'].includes(m) ? window.ShirtModell.modell(m) : window.OversizeModell;
+  const RIB = ['bg', 'band', 'cuffL', 'cuffR'];
 
   let threeP = null;
   // Three.js wird erst geladen, wenn ein Oversize-Shirt gezeigt wird (andere Modelle laden nichts zusätzlich).
@@ -131,7 +133,7 @@
         const col = new Float32Array(p.shade.length * 3); for (let i = 0; i < p.shade.length; i++) col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = p.shade[i];
         g.setAttribute('color', new T.BufferAttribute(col, 3));
         g.setIndex(p.index); g.computeVertexNormals();
-        const isRib = key === 'bg', [cmW, cmH] = isRib ? M.masse.teil.kragen : key.startsWith('sleeve') ? M.masse.teil.aermel : key === 'placket' ? [4, 14] : M.masse.teil.rumpf;
+        const isRib = RIB.includes(key), [cmW, cmH] = M.masse.teile?.[key] || (isRib ? M.masse.teil.kragen : key.startsWith('sleeve') ? M.masse.teil.aermel : key === 'placket' ? [4, 14] : M.masse.teil.rumpf);
         const nrm = (isRib ? this.rib : this.knit).clone(); nrm.needsUpdate = true;
         // Struktur in echter Grösse: eine Kachel = 4 cm Stoff (Rippe: 2.4 cm)
         nrm.repeat.set(cmW / (isRib ? 2.4 : 4), cmH / (isRib ? 7 : 4));

@@ -861,7 +861,7 @@
     const summe = teile.reduce((n, f) => n + f.size, 0) + (uebersicht?.size || 0) + extra.reduce((n, f) => n + f.size, 0);
     if (summe <= ZIP_MAX) for (const f of teile) eintraege.push({name: ordner(f) + f.name, data: await bytes(f)});
     else {
-      for (const q of [1, 0.95, 0.9]) {
+      for (const q of [1, 0.95, 0.9, 0.85, 0.8]) {   // R17: Hoodie hat 10 Teile je Grösse -> notfalls etwas stärker komprimieren
         format = `JPG Qualitaet ${Math.round(q * 100)} % (PNG waere zu gross fuers Mail)`; eintraege = [];
         for (const f of teile) eintraege.push({name: ordner(f) + f.name.replace(/\.png$/, '.jpg'), data: await bytes(await alsJpg(f, q))});
         if (eintraege.reduce((n, e) => n + e.data.length, 0) + (uebersicht?.size || 0) + extra.reduce((n, f) => n + f.size, 0) <= ZIP_MAX) break;
@@ -880,6 +880,19 @@
   const FLACH_KEYS = ["front","back","sleeveL","sleeveR","bg"];
   const flachOk = sp => FLACH_KEYS.every(k => sp?.[k] instanceof Blob);
   const DATEI = {front: 'Vorderteil', back: 'Rueckenteil', sleeveL: 'Aermel-links', sleeveR: 'Aermel-rechts', neck: 'Kragen', collar: 'Kragen-Oberseite', collar2: 'Kragen-Unterseite'};
+  // R17: Dateinamen je Modell (T-Shirt, Zip-Shirt, Hoodie)
+  const DATEI_MODELL = {
+    tshirt: {neck: 'Halsbuendchen'},
+    zip: {collar: 'Stehkragen-aussen', collar2: 'Stehkragen-innen'},
+    hoodie: {hoodL: 'Kapuze-links', hoodR: 'Kapuze-rechts', pocket: 'Kaengurutasche', band: 'Hueftbund', cuffL: 'Buendchen-links', cuffR: 'Buendchen-rechts'}
+  };
+  const INHALT = {
+    polo: 'Vorderteil, Rueckenteil, Aermel links/rechts, Kragen Ober- und Unterseite',
+    tshirt: 'Vorderteil, Rueckenteil, Aermel links/rechts, Halsbuendchen',
+    zip: 'Vorderteil, Rueckenteil, Aermel links/rechts, Stehkragen aussen und innen',
+    hoodie: 'Vorderteil, Rueckenteil, Aermel links/rechts, Kapuze links/rechts, Kaengurutasche, Hueftbund, Buendchen links/rechts'
+  };
+  const FLACH_MODELLE = ['polo', 'tshirt', 'zip', 'hoodie'];
   async function erstelleOversize(design) {
     const modell = design.model in S.MODELLE ? design.model : null, test = modell === 'oversize';
     const nr = String(design.number || 1).padStart(2, '0'), base = `ShirtBOX_Design-${nr}`;
@@ -900,11 +913,18 @@
         t.bleed = versatz(t.pts, P.beschnitt);
         // Druckteil-Bild = Bildrahmen des Schnittteils (ohne Beschnitt): genau auf den Rahmen setzen; der Beschnitt
         // (3 mm rundum) wird mit dem leicht vergrösserten Bild darunter gefüllt.
-        const r = await (async()=>{const box=bbox(t.bleed), pb=bbox(t.pts), w=box[2]-box[0],h=box[3]-box[1],D=Math.min(PX_FLACH,Math.sqrt(MAX_PIXELS/(w*h))); const c=canvas(w*D,h*D),x=c.getContext('2d'),im=await createImageBitmap(design.sidePrints[t.art]); x.imageSmoothingQuality='high'; const scale=Math.max(c.width/im.width,c.height/im.height); x.drawImage(im,(c.width-im.width*scale)/2,(c.height-im.height*scale)/2,im.width*scale,im.height*scale); x.drawImage(im,(pb[0]-box[0])*D,(pb[1]-box[1])*D,(pb[2]-pb[0])*D,(pb[3]-pb[1])*D); im.close();return {canvas:c,box,D};})();
+        const r = await (async()=>{const box=bbox(t.bleed), pb=bbox(t.pts), w=box[2]-box[0],h=box[3]-box[1],D=Math.min(PX_FLACH,Math.sqrt(MAX_PIXELS/(w*h))); const c=canvas(w*D,h*D),x=c.getContext('2d'),im=await createImageBitmap(design.sidePrints[t.art]); x.imageSmoothingQuality='high'; const scale=Math.max(c.width/im.width,c.height/im.height);
+          const cm = design.sidePrints.bgCm;
+          if (t.artBox) {   // R17 Kängurutasche: Bild des Vorderteils an gleicher Stelle (Motiv läuft über die Tasche)
+            const ab = t.artBox; x.drawImage(im,(ab[0]-box[0])*D,(ab[1]-box[1])*D,(ab[2]-ab[0])*D,(ab[3]-ab[1])*D);
+          } else if (t.art === 'bg' && Array.isArray(cm) && cm[0] > 0) {   // R17 Hoodie: Stoffmuster in echter Grösse (Kapuze, Bündchen, Hüftbund)
+            const k = Math.max(D * cm[0] / im.width, scale); x.drawImage(im,(c.width-im.width*k)/2,(c.height-im.height*k)/2,im.width*k,im.height*k);
+          } else { x.drawImage(im,(c.width-im.width*scale)/2,(c.height-im.height*scale)/2,im.width*scale,im.height*scale); x.drawImage(im,(pb[0]-box[0])*D,(pb[1]-box[1])*D,(pb[2]-pb[0])*D,(pb[3]-pb[1])*D); }
+          im.close();return {canvas:c,box,D};})();
         t.bildBox = r.box; t.bild = r; sichtbar.push(t);
         const c = canvas(r.canvas.width,r.canvas.height), x = c.getContext('2d');
         x.beginPath(); t.bleed.forEach(([a,b],i)=>i?x.lineTo((a-r.box[0])*c.width/(r.box[2]-r.box[0]),(b-r.box[1])*c.height/(r.box[3]-r.box[1])):x.moveTo((a-r.box[0])*c.width/(r.box[2]-r.box[0]),(b-r.box[1])*c.height/(r.box[3]-r.box[1]))); x.closePath(); x.clip(); x.drawImage(r.canvas,0,0);
-        const label = (modell === 'polo' && DATEI[t.id]) || {front:'Vorderteil',back:'Rueckenteil',sleeveL:'Aermel-links',sleeveR:'Aermel-rechts',bg:'Kragen'}[t.art];
+        const label = DATEI_MODELL[modell]?.[t.id] || (FLACH_MODELLE.includes(modell) && DATEI[t.id]) || {front:'Vorderteil',back:'Rueckenteil',sleeveL:'Aermel-links',sleeveR:'Aermel-rechts',bg:'Kragen'}[t.art];
         files.push(new File([await toBlob(c,'image/png')], `${base}_${label}-${g}.png`, {type:'image/png'})); c.width=c.height=1;
       }
       const lage = lege(sichtbar), keys = [];
@@ -935,13 +955,16 @@
     const liesmich = [
       `ShirtBOX Design ${nr} – ${m.label}`, test ? VORLAEUFIG_TEXT : '',
       'Bestellung: ' + zeilen.map(z => `Kunde ${z.kunde} -> Druckvorlage ${z.druck}: ${z.anzahl} Stueck`).join('; '),
-      `Inhalt: je Druckvorlagengroesse ein Ordner mit allen Schnittteilen (${modell === 'polo' ? 'Vorderteil, Rueckenteil, Aermel links/rechts, Kragen Ober- und Unterseite' : 'Vorderteil, Rueckenteil, Aermel links/rechts, Kragen'}),`,
+      `Inhalt: je Druckvorlagengroesse ein Ordner mit allen Schnittteilen (${INHALT[modell] || 'Vorderteil, Rueckenteil, Aermel links/rechts, Kragen'}),`,
       `PNG mit transparentem Hintergrund ausserhalb der Schnittform, inkl. Nahtzugabe ${P.nahtzugabe} cm und Beschnitt ${P.beschnitt * 10} mm, Aufloesung ca. ${Math.round(PX_FLACH * 2.54)} dpi, Farbprofil ${P.farbprofil}.`,
       ...(pdfDatei ? [`${pdfDatei.name} (falls enthalten): alle Teile je Groesse in Originalgroesse auf einem Bogen, Schnittlinie als Sonderfarbe "CutContour".`] : []),
       ...(modell === 'polo' ? [`Knopfleiste: NICHT bedruckt, einfarbig ${farbe(design.sidePrints.placket)}. Kragen: mit dem Stoffmuster des Shirts bedruckt.`, 'Saum: 2 cm Umschlag angenommen (wie am Aermel des Herstellerschnitts).'] : []),
+      ...(modell === 'tshirt' ? ['Halsbuendchen: mit dem Stoffmuster des Shirts bedruckt (doppelt gelegt, 1.8 cm sichtbar).', 'Saum: 2 cm Umschlag (wie am Aermel des Herstellerschnitts).'] : []),
+      ...(modell === 'zip' ? [`Reissverschluss: NICHT bedruckt, einfarbig ${farbe(design.sidePrints.placket)}, Laenge 14 cm, vorne mittig (Schlitz im Vorderteil wie bei der Polo-Knopfleiste).`, 'Schnitt: Polo-Masse (POLO.pdf). Stehkragen: 2 Lagen (aussen/innen) je 54.77 x 6 cm inkl. Naht = 4 cm sichtbar, mit dem Stoffmuster bedruckt (Angaben ShirtBOX, bitte mit der Druckerei bestaetigen).', 'Saum: 2 cm Umschlag angenommen.'] : []),
+      ...(modell === 'hoodie' ? ['Kapuze (beide Haelften), Hueftbund und Aermelbuendchen: mit dem Stoffmuster des Shirts bedruckt.', 'Kaengurutasche: mit dem Bild des Vorderteils an genau derselben Stelle bedruckt (Motiv laeuft ueber die Tasche).'] : []),
       'Uebersicht.jpg: Lage aller Teile (nur zur Kontrolle).'
     ].filter(Boolean);
-    const teile = files.filter(f => /_(Vorderteil|Rueckenteil|Aermel-links|Aermel-rechts|Kragen(?:-Oberseite|-Unterseite)?)-[^.]+\.png$/.test(f.name));
+    const teile = files.slice(1);   // R17: alle Schnittteile (Datei 0 = Vorschau)
     // Reihenfolge (Mailgrenze ~18 MB): 1. PNG + PDF, 2. PNG ohne PDF (transparente PNG sind wichtiger),
     // 3. JPG höchster Qualität (+ PDF, wenn es noch passt). Was weggelassen wurde, steht in LIESMICH.txt.
     let zip = await druckZip(base, teile, erste, liesmich, pdfDatei ? [pdfDatei] : []);
@@ -961,7 +984,7 @@
   }
 
   async function erstelle(design) {
-    if (design.model === "oversize" || (design.model === "polo" && flachOk(design.sidePrints))) return erstelleOversize(design);
+    if (design.model === "oversize" || (FLACH_MODELLE.includes(design.model) && flachOk(design.sidePrints))) return erstelleOversize(design);
     const modell = design.model in S.MODELLE ? design.model : null;
     const nr = String(design.number || 1).padStart(2, '0'), base = `ShirtBOX_Design-${nr}`;
     const files = [new File([await weissePng(design.blob)], `${base}_Vorschau.png`, {type: 'image/png'})];

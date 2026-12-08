@@ -19,14 +19,18 @@
   const MODELS = {
     // R16: Polo wie Oversize – KI malt auf die Vorlage aus dem 3D-Polo-Modell (Hersteller-Schnitt POLO.pdf), Druckteile flach.
     polo: {label: 'Polo-Shirt', template: 'polo-vorlage-3d.jpg?v=r16', cut: 'Polo-Shirt mit umgelegtem Polo-Kragen und kurzer einfarbiger Knopfleiste'},
-    zip: {label: 'Zip-Shirt', template: 'anleitung/zip-vorlage-3x2.jpg?v=20261116', cut: 'Sport-Jersey mit niedrigem Stehkragen und kurzem Reissverschluss vorne (kein Polo-Kragen, keine Knöpfe)'},
-    tshirt: {label: 'T-Shirt', template: 'anleitung/tshirt-vorlage-3x2.jpg?v=20261116', cut: 'Klassisches Rundhals-T-Shirt mit regulärer Passform (kein Polo-Kragen, keine Knopfleiste, kein Reissverschluss)'},
-    hoodie: {label: 'Hoodie', template: 'hoodie-vorlage-r8.jpg', cut: 'Hoodie ohne Kordeln, mit Kapuze, langen Ärmeln, Kängurutasche und Bündchen; getrennte Druckbereiche'},
+    // R17: T-Shirt, Zip-Shirt und Hoodie ebenfalls wie Polo (Vorlage aus 3D-Modell nach Herstellerschnitt, shirt-3d-modell.js)
+    zip: {label: 'Zip-Shirt', template: 'zip-vorlage-3d.jpg?v=r17', cut: 'Zip-Shirt mit Stehkragen und kurzem Reissverschluss vorne mittig (kein Polo-Kragen, keine Knöpfe)'},
+    tshirt: {label: 'T-Shirt', template: 'tshirt-vorlage-3d.jpg?v=r17', cut: 'Klassisches Rundhals-T-Shirt mit regulärer Passform (kein Polo-Kragen, keine Knopfleiste, kein Reissverschluss)'},
+    hoodie: {label: 'Hoodie', template: 'hoodie-vorlage-3d.jpg?v=r17b', cut: 'Hoodie ohne Kordeln, mit Kapuze, langen Ärmeln, Kängurutasche und Bündchen; getrennte Druckbereiche'},
     oversize: {label: 'Oversize T-Shirt', template: 'oversize-vorlage-3d.jpg?v=r151', cut: 'Weites Oversize-Rundhals-T-Shirt mit überschnittenen Schultern und weitem geradem Schnitt (kein Polo-Kragen, keine Knopfleiste)'}
   };
   let model = '';
-  // R16: Modelle mit flachen KI-Druckteilen (Oversize; Polo ab R16 – ältere Polo-Designs ohne flat3d bleiben beim alten Druckweg)
-  const isFlat = d => d.model === 'oversize' || (d.model === 'polo' && !!d.flat3d);
+  // R16/R17: Modelle mit flachen KI-Druckteilen. Oversize immer; Polo (ab R16), T-Shirt, Zip-Shirt und Hoodie (ab R17) nur
+  // für neue Designs (flat3d) – ältere Designs dieser Modelle bleiben beim alten Druckweg.
+  const FLAT = ['oversize', 'polo', 'tshirt', 'zip', 'hoodie'];
+  const flatModel = m => FLAT.includes(m) && !!window.OversizeFlat?.profile?.[m];
+  const isFlat = d => d.model === 'oversize' || (flatModel(d.model) && !!d.flat3d);
   const prepareFor = d => d.prepare || (d.prepare = () => d.teileP || (d.teileP = (async () => {
     const e = d.entwurf = d.entwurf || window.OversizeFlat.ausBild(d.blob, d.prompt, d.model);
     const parts = await window.OversizeFlat.druckteile(API, e);
@@ -57,10 +61,9 @@
     const d = designs[active];
     picture.src = d?.url || TEMPLATE();
     picture.alt = d ? `Design ${active + 1}: Vorderseite und Rückseite` : `Weisse ${MODELS[model]?.label || 'Polo-Shirt'}-Vorlage, Vorderseite und Rückseite`;
-    // R15/R16: Oversize T-Shirt und Polo -> drehbare 3D-Ansicht (oversize-3d.js). Die Druckteile entstehen erst beim
-    // Klick auf „In 3D drehen“ oder beim Bestellen (prepare), danach werden sie für beides verwendet.
-    const d3 = d && isFlat(d) && !busy;
-    window.Oversize3D?.show(stage, d3 ? d.sidePrints : null, d3 ? {modell: d.model, prepare: d.sidePrints ? null : prepareFor(d)} : {});
+    // R17 (Wunsch 08.12.2026): keine drehbare 3D-Ansicht mehr – der Kunde sieht nur das KI-Bild auf der Vorlage.
+    // Die Druckteile entstehen erst beim Bestellen (prepareFor). Ein evtl. noch offener 3D-Knopf wird ausgeblendet.
+    window.Oversize3D?.show(stage, null, {});
     editRow.hidden = !d;
     list.replaceChildren();
     designs.forEach((item, i) => {
@@ -925,7 +928,7 @@
     await run(async () => {
       // Alle Modelle (auch Polo) schicken ihre leere 3:2-Vorlage mit – so gilt immer die saubere Vorlage,
       // unabhängig davon, welche Vorlage der Bild-Worker selbst laden würde.
-      const flat = model === "oversize" || model === "polo" ? await window.OversizeFlat.entwurf(API, word + (styleChoice ? " Stil: " + STYLES[styleChoice].label : ""), file, null, model) : null;
+      const flat = flatModel(model) ? await window.OversizeFlat.entwurf(API, word + (styleChoice ? " Stil: " + STYLES[styleChoice].label : ""), file, null, model) : null;
       const blob = flat ? flat.preview : model === "hoodie" ? await hoodieDesign(word + (styleChoice ? " Stil: " + STYLES[styleChoice].label : "") + (file ? " Eigenes Foto nur vorne integrieren." : ""), file ? await withPhoto(file) : null) : await keepInside(await request(surprisePrompt(word, !!file), file ? await withPhoto(file) : await template()), model);
       const summary = [`Modell: ${MODELS[model].label}`, styleChoice && `Stil: ${STYLES[styleChoice].label}`, word && `Design: ${word}`, file && 'mit eigenem Foto'].filter(Boolean).join(' · ');
       designs.push({blob, url: URL.createObjectURL(blob), prompt: `KI-Design – ${summary}`, model, sidePrints: flat?.entwurf.parts || null, entwurf: flat?.entwurf || null, flat3d: !!flat, selected: true, number: editingOrder ? Math.max(0, ...designs.map(d => d.number || 0)) + 1 : null});
@@ -1009,7 +1012,7 @@
     try {
       // Vorder- und Rueckseite werden beim Bestellen direkt aus dem Shirt-Bild geschnitten
       // (weisser-hintergrund.js). Keine zusaetzlichen KI-Aufrufe mehr -> sofort zur Bestellung.
-      // R16: Druckteile (Oversize/Polo) erst jetzt erstellen – nur für Designs, die bestellt werden und noch keine haben.
+      // R16/R17: Druckteile (Oversize/Polo/T-Shirt/Zip/Hoodie) erst jetzt erstellen – nur für Designs, die bestellt werden und noch keine haben.
       const need = picked.filter(d => isFlat(d) && !d.sidePrints);
       if (need.length) {
         loader.hidden = false; fail('');
@@ -1019,7 +1022,7 @@
         }
         loader.hidden = true; say('');
       }
-      const itemsWithPrints = items.map(item => { const d = picked.find(x => x.blob === item.blob); return {...item, flat3d: !!d?.flat3d || !!item.flat3d, sidePrints: (item.model === "oversize" || item.model === "polo") ? d?.sidePrints || item.sidePrints || null : null, uploadOnly:false}; });
+      const itemsWithPrints = items.map(item => { const d = picked.find(x => x.blob === item.blob); return {...item, flat3d: !!d?.flat3d || !!item.flat3d, sidePrints: FLAT.includes(item.model) ? d?.sidePrints || item.sidePrints || null : null, uploadOnly:false}; });
       const previous = (await window.ShirtboxDesignTransfer.load())?.blobs || [];
       let saved;
       if (editingOrder) {

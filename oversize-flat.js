@@ -16,7 +16,7 @@
 // Öffentliche Schnittstelle unverändert: OversizeFlat.generate(api, wunsch, foto, bisherigeTeile) -> {parts, preview}
 window.OversizeFlat = (() => {
   'use strict';
-  const VERSION = 'r16';
+  const VERSION = 'r17';
   const TEMPLATE = 'anleitung/oversize-vorlage-3x2.jpg?v=20261116';
   const TIMEOUT = 195000;
 
@@ -731,9 +731,41 @@ window.OversizeFlat = (() => {
       // Hersteller-Schnitt POLO.pdf (Bildrahmen der Schnittteile in cm, Grösse M, inkl. 1 cm Naht / 2 cm Saum)
       teile: {front: [55.1, 78.47], back: [55.11, 79.32], sleeve: [55.74, 28.05], collar: [54.77, 11.14]},
       // vermessen 07.12.2026 (polo-vorlage-3d.jpg): 1 cm = 8.76 px; vorne erst unter den Kragenspitzen
-      geo: {front: {cx: 384.5, y0: 170, pxV: 688, v0: 0.2}, back: {cx: 1152, y0: 169.3, pxV: 687.5, v0: 0.14}, pxU: 482.5, u0: 0.16, u1: 0.84, v1: 0.97}
+      geo: {front: {cx: 384.5, y0: 170, pxV: 688, v0: 0.2}, back: {cx: 1152, y0: 169.3, pxV: 687.5, v0: 0.14}, pxU: 482.5, u0: 0.16, u1: 0.84, v1: 0.97},
+      hint: ' Kragen, Kragenspitzen, Knopfleiste und Knöpfe NICHT mitmalen – dort Hintergrund bzw. Motiv natürlich fortsetzen.'
+    },
+    // R17 (08.12.2026): T-Shirt, Zip-Shirt, Hoodie wie Polo. Vorlagen aus shirt-3d-modell.js gerendert, vermessen über die
+    // UV-Koordinaten des Modells (Projektion ins Bild, Abweichung < 1.5 px). v0 = erste Zeile unter Kragen/Kapuze.
+    tshirt: {
+      modell: 'tshirt', vorlage: 'tshirt-vorlage-3d.jpg?v=r17',
+      cut: 'Klassisches Rundhals-T-Shirt mit schmalem Rippbündchen am Hals, eingesetzte kurze Ärmel, gerader Saum (kein Polo-Kragen, keine Knopfleiste, kein Reissverschluss)',
+      zusatz: ' und Halsbündchen (Halsbündchen nur im Stoffmuster bzw. in der Grundfarbe, ohne Motive)',
+      // Hersteller-Schnitt t-shirt.pdf (Grösse M, inkl. 1 cm Naht / 2 cm Saum)
+      teile: {front: [55.1, 77.88], back: [55.1, 78.8], sleeve: [55.72, 28.06], collar: [54.95, 5.6]},
+      geo: {front: {cx: 384, y0: 168, pxV: 680.9, v0: 0.2}, back: {cx: 1152, y0: 158.9, pxV: 690.5, v0: 0.12}, pxU: 481.8, u0: 0.16, u1: 0.84, v1: 0.97},
+      hint: ' Das Halsbündchen NICHT mitmalen – dort Hintergrund bzw. Motiv natürlich fortsetzen.'
+    },
+    zip: {
+      modell: 'zip', vorlage: 'zip-vorlage-3d.jpg?v=r17', rv: true,
+      cut: 'Zip-Shirt mit Stehkragen und kurzem Reissverschluss vorne mittig, eingesetzte kurze Ärmel, gerader Saum (kein Polo-Kragen, keine Knöpfe)',
+      zusatz: ' und Stehkragen; der Reissverschluss bleibt einfarbig in der Grundfarbe des Shirts (nicht bedruckt, Zähne und Zipper unverändert)',
+      // Polo-Masse (POLO.pdf) + Stehkragen je 54.77 x 6 cm (Wunsch 08.12.2026)
+      teile: {front: [55.1, 78.47], back: [55.11, 79.32], sleeve: [55.74, 28.05], collar: [54.77, 6]},
+      geo: {front: {cx: 384, y0: 174.9, pxV: 686.8, v0: 0.18}, back: {cx: 1152, y0: 167.1, pxV: 694.8, v0: 0.12}, pxU: 482, u0: 0.16, u1: 0.84, v1: 0.97},
+      hint: ' Stehkragen, Reissverschluss und Zipper NICHT mitmalen – dort Hintergrund bzw. Motiv natürlich fortsetzen.'
+    },
+    hoodie: {
+      modell: 'hoodie', vorlage: 'hoodie-vorlage-3d.jpg?v=r17b', lang: true,
+      cut: 'Hoodie ohne Kordeln mit abgelegter Kapuze, Kängurutasche vorne, langen Ärmeln mit Bündchen und Hüftbund',
+      zusatz: '; Kapuze, Ärmelbündchen und Hüftbund nur im Stoffmuster bzw. in der Grundfarbe, ohne Motive; die Kängurutasche wird mitbedruckt, das Vordermotiv läuft durchgehend über die Tasche; die Kapuze bleibt genau wie in der Vorlage hinten flach auf dem Rücken abgelegt (nicht aufgestellt); das Rückenmotiv mittig unterhalb der abgelegten Kapuze',
+      // Hersteller-Schnitt hoodies.pdf (Grösse M, inkl. 1 cm Naht). collar = Stoffmuster-Fläche für Kapuze/Bündchen/Hüftbund (90 x 46 cm)
+      teile: {front: [61.16, 66.48], back: [61.14, 66.52], sleeve: [56.29, 59.02], collar: [90, 46]}, bgCm: true,
+      geo: {front: {cx: 384, y0: 272.5, pxV: 449.2, v0: 0.3}, back: {cx: 1152, y0: 271.7, pxV: 450.4, v0: 0.4}, pxU: 413.3, u0: 0.16, u1: 0.84, v1: 0.98},
+      hint: ' Kapuze, Kapuzenrand, Hüftbund und die Kanten/Nähte der Kängurutasche NICHT mitmalen – Hintergrund und Motiv laufen durchgehend über die Taschenfläche.'
     }
   };
+  // R17: Modelle mit KI-Vorlage + flachen Druckteilen
+  const MODELLE = Object.keys(PROFILE);
   const TEMPLATE_3D = PROFILE.oversize.vorlage;
   const GEO = PROFILE.oversize.geo;
   const geoRect = (view, G = GEO) => { const g = G[view]; return [g.cx + (G.u0 - 0.5) * G.pxU, g.y0 + g.v0 * g.pxV, g.cx + (G.u1 - 0.5) * G.pxU, g.y0 + G.v1 * g.pxV]; };
@@ -764,13 +796,15 @@ window.OversizeFlat = (() => {
     const [wc, hc] = prof.teile[kind], c = canvas(wc * PX_CM, hc * PX_CM), x = c.getContext('2d');
     fillPattern(x, c.width, c.height, tile, PX_CM, c.width / 2, c.height / 2);
     // Polo-Ärmel: Armkugel oben (Bildmitte oben) -> Motiv etwas unterhalb der Mitte, im sichtbaren Bereich
-    if (motif) { const [fw, fh] = MOTIF_BOX[kind === 'collar' ? 'sleeve' : kind]; drawMotif(x, motif, c.width / 2, c.height * (prof.leiste && kind === 'sleeve' ? 0.58 : 0.5), c.width * fw, c.height * fh * (prof.leiste ? 0.85 : 1)); }
+    // Hoodie-Ärmel lang: Motiv im oberen Drittel (Oberarm, sichtbar in der Vorderansicht), nicht über die ganze Länge
+    const eingesetzt = prof.modell !== 'oversize';
+    if (motif) { const [fw, fh] = MOTIF_BOX[kind === 'collar' ? 'sleeve' : kind]; drawMotif(x, motif, c.width / 2, c.height * (prof.lang ? 0.36 : eingesetzt && kind === 'sleeve' ? 0.58 : 0.5), c.width * fw, c.height * fh * (prof.lang ? 0.45 : eingesetzt ? 0.85 : 1)); }
     const blob = await toBlob(c); c.width = c.height = 1; return blob;
   }
   // Für den Stoff NUR die Hintergrund-Beschreibung mitgeben – mit dem ganzen Wunsch ("… Elefant …") malte die KI
   // im Test kleine Elefanten ins Stoffmuster (06.12.2026).
   const bgOnly = (plan, info) => `${plan?.bg || 'der Hintergrund bzw. das Stoffmuster des Shirts'} – NUR der Hintergrund/Stoff selbst: OHNE Tiere, Figuren, Personen, Motive, Symbole, Schrift oder Teile davon.`;
-  const SHIRT_NEW3 = (prof, w) => prof.modell === 'oversize' ? SHIRT_NEW(w) : `Neuer Entwurf auf der weissen Vorlage (Schnitt: ${prof.cut}, genau die Form der Vorlage beibehalten). Allover-Druck über das ganze Shirt inkl. Ärmel${prof.leiste ? ' und Kragen; die Knopfleiste bleibt einfarbig in der Grundfarbe des Shirts (nicht bedruckt), Knöpfe bleiben' : ''}. Motive vollständig sichtbar, Hauptmotive vorne und hinten mittig${prof.leiste ? ' (vorne unterhalb der Knopfleiste bzw. so, dass die Knopfleiste nichts Wichtiges verdeckt)' : ''}. ${w}`;
+  const SHIRT_NEW3 = (prof, w) => prof.modell === 'oversize' ? SHIRT_NEW(w) : `Neuer Entwurf auf der weissen Vorlage (Schnitt: ${prof.cut}, genau die Form der Vorlage beibehalten). Allover-Druck über das ganze Shirt inkl. Ärmel${prof.leiste ? ' und Kragen; die Knopfleiste bleibt einfarbig in der Grundfarbe des Shirts (nicht bedruckt), Knöpfe bleiben' : prof.zusatz || ''}. Motive vollständig sichtbar, Hauptmotive vorne und hinten mittig${prof.leiste ? ' (vorne unterhalb der Knopfleiste bzw. so, dass die Knopfleiste nichts Wichtiges verdeckt)' : prof.rv ? ' (vorne so, dass der Reissverschluss nichts Wichtiges verdeckt)' : ''}. ${w}`;
   const SHIRT_CHANGE3 = (prof, c) => prof.modell === 'oversize' ? SHIRT_CHANGE(c) : `Bisheriges Shirt und Gestaltung beibehalten (Schnitt: ${prof.cut}). Ändere nur Folgendes: ${c}\nErhalte alle anderen Merkmale.`;
   // Eigenes Foto (Polo): Foto vorne mittig auf die 3D-Vorlage legen; die KI baut es ins Design ein (1 Bild).
   async function withPhoto3(tplBlob, photo) {
@@ -837,7 +871,7 @@ window.OversizeFlat = (() => {
     const sleeveJob = async side => { const p = await planP, d = p?.[side === 'left' ? 'sleeveL' : 'sleeveR']; return d ? isolate(api, half, `${d} – ${SLEEVE(side)}`).catch(() => null) : null; };
     const sameSleeves = planP.then(p => p && p.sleeveL && p.sleeveL === p.sleeveR);
     const leftJob = sleeveJob('left');
-    const hint = prof.leiste ? ' Kragen, Kragenspitzen, Knopfleiste und Knöpfe NICHT mitmalen – dort Hintergrund bzw. Motiv natürlich fortsetzen.' : '';
+    const hint = prof.hint || '';
     const got = await Promise.all([
       printSide(api, crops.front, 'front', hint).catch(() => null),
       printSide(api, crops.back, 'back', hint).catch(() => null),
@@ -858,8 +892,9 @@ window.OversizeFlat = (() => {
     parts.sleeveL = await piece3('sleeve', tile, got[3], prof);
     parts.sleeveR = await piece3('sleeve', tile, got[4], prof);
     parts.bg = await piece3('collar', tile, null, prof);
-    // Knopfleiste: einfarbig (nicht bedruckt) in der häufigsten Farbe des gedruckten Stoffs (Kachel), sonst Grundfarbe
-    if (prof.leiste) parts.placket = tile ? (() => { const n = 96, c = canvas(n, n), x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(tile, 0, 0, n, n); const col = mainColor(x.getImageData(0, 0, n, n).data); c.width = c.height = 1; return col; })() : base;
+    // Knopfleiste (Polo) / Reissverschluss (Zip): einfarbig (nicht bedruckt) in der häufigsten Farbe des Stoffs (Kachel), sonst Grundfarbe
+    if (prof.bgCm) parts.bgCm = prof.teile.collar.slice();   // R17 Hoodie: Stoffmuster-Fläche in cm (Kapuze, Bündchen, Hüftbund 1:1)
+    if (prof.leiste || prof.rv) parts.placket = tile ? (() => { const n = 96, c = canvas(n, n), x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(tile, 0, 0, n, n); const col = mainColor(x.getImageData(0, 0, n, n).data); c.width = c.height = 1; return col; })() : base;
     full.width = full.height = 1;
     h.plan = plan; h.ersatz = fallback;
     cache.set(parts, {plan, tile, shirt});
@@ -871,5 +906,5 @@ window.OversizeFlat = (() => {
     const parts = await druckteile(api, h);
     return {parts, preview, plan: h.plan || {}, painted: true, ersatz: h.ersatz};
   }
-  return {generate, entwurf, druckteile, ausBild, profile: PROFILE, version: VERSION, _test: {readWish, localPlan, localSplit, piece}};
+  return {generate, entwurf, druckteile, ausBild, profile: PROFILE, modelle: MODELLE, version: VERSION, _test: {readWish, localPlan, localSplit, piece}};
 })();
