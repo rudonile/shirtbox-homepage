@@ -22,6 +22,9 @@ const AI = 'https://black-snow-2fdf.r-n.workers.dev';
 const VORHER_DRUCK = require('child_process').execSync('git show ff6bf0c:druckvorbereitung.js', {cwd: ROOT}).toString();
 
 const FAELLE = [
+  {name: 'polo-ki-elefant-streifen', modell: 'polo', ki: true},
+  {name: 'polo-ki-elefant-streifen-jpg', modell: 'polo', ki: true, abweichung: true},
+  {name: 'tshirt-ki-elefant-streifen', modell: 'tshirt', ki: true},
   {name: 'polo-elefant', modell: 'polo', design: 'elefant'},
   {name: 'polo-elefant-ki-abweichung', modell: 'polo', design: 'elefant', abweichung: true},
   {name: 'polo-zuerich', modell: 'polo', design: 'zuerich'},
@@ -76,8 +79,8 @@ async function fall(browser, base, F) {
   // Soll-Teile und Vorschau (Rendering immer mit dem R18-Modul, damit Profil/Masse bekannt sind)
   const gen = await page.evaluate(async ({d, m}) => {
     if (!window.OversizeFlat) { await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'oversize-flat.js?v=r17c'; s.onload = res; s.onerror = rej; document.head.append(s); }); }
-    return window.SBTest.make(d, m);
-  }, {d: F.design, m: F.modell});
+    return d ? window.SBTest.make(d, m) : window.SBTest.makeKi(m);
+  }, {d: F.ki ? null : F.design, m: F.modell});
   for (const [k, v] of Object.entries(gen.soll)) save(dir, `soll_${k}.png`, v);
   preview = gen.vorschau;
   if (F.abweichung) {   // wie ein echtes KI-Bild: leicht verschoben, skaliert, unscharf, JPG

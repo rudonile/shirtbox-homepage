@@ -46,4 +46,29 @@ Neu: oversize-flat-r18.js. Geändert: druckvorbereitung.js. designhilfe.html mus
 Empfehlung (braucht Ihre Freigabe, da Bestellseite): in bestellen.html "druckvorbereitung.js?v=r17" -> "?v=r18", damit kein
 Browser die alte Datei aus dem Zwischenspeicher nimmt.
 
+R18b – NACHBESSERUNG NACH DEM ERSTEN ECHTEN KI-BILD (12.12.2026)
+-----------------------------------------------------------------
+Mit der echten KI (Elefanten-Polo, gelb-rot gestreift) waren die Druckteile noch unbrauchbar:
+ - 2 Elefantenköpfe je Ärmel mit Naht dazwischen: Die KI malt auf JEDEN Ärmel in JEDER Ansicht (vorne UND hinten) einen Kopf.
+   Die Projektion setzt den Ärmel aus beiden Ansichten zusammen -> beide Köpfe nebeneinander.
+ - Kragenreste/Streifen am Hals des Vorderteils: Die KI zeichnet den 3D-Kragen etwas anders als das 3D-Modell.
+ - grüne Fetzen an den Seitennähten: Die Ärmelmotive ragen im Bild über den Ärmel auf den Körper.
+ - wellige, unterbrochene Streifen: Falten im Vorschaubild werden mitprojiziert.
+ Die Tests vorher hatten das nicht gezeigt, weil ihre Testbilder aus flachen Teilen gerendert waren (immer passend zum Modell).
+ Neuer Test "polo-ki-elefant-streifen" malt die Motive wie die echte KI direkt ins Bild und zeigte genau diese Fehler.
+
+Lösung R18b (oversize-flat-r18.js, Version r18b): Hintergrund und Motive werden getrennt.
+ 1. Stoff: Farben und Wiederholung (z. B. Streifen alle 3 cm) werden aus dem Rückenteil bestimmt und als gerade, scharfe Kachel
+    neu aufgebaut (Flächenanteil jeder Farbe bleibt -> Streifenbreite stimmt). Auf allen Teilen ab Saum gleich angesetzt,
+    die Streifen laufen über die Seitennähte weiter. Kragen bekommt denselben Stoff.
+ 2. Motive: nur was sich klar vom Stoff unterscheidet; zusammenhängend, Löcher gefüllt. Kleine Reste am Rand eines Teils
+    (Kragen, Seitennaht, Armloch) werden verworfen.
+ 3. Ärmel: genau EIN Motiv je Ärmel – aus der Ansicht, in der es am vollständigsten zu sehen ist, so wie es im Bild aussieht
+    (unverzerrt, echte Grösse, entlang des Ärmels ausgerichtet) und waagrecht MITTIG (Linie Scheitel der Ärmelkugel -> Saum).
+ 4. Ohne erkennbare Wiederholung (z. B. Sternenhimmel, Wolken): Stoff bleibt wie projiziert; Ärmel trotzdem mit genau einem
+    Motiv in der Mitte, Reste am Rand werden mit Stoff überdeckt.
+ 5. Fast weisser Stoff wird reines Weiss.
+Geändert: oversize-flat-r18.js; Versionsnummern (Cache) in designhilfe.html (oversize-flat-r18.js?v=r18b),
+druckvorbereitung.js (lädt ?v=r18b) und bestellen.html (druckvorbereitung.js?v=r18b).
+
 TESTS: siehe tests/druckvorlagen/LIESMICH.md und tests/druckvorlagen/nachweis/.

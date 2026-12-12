@@ -21,7 +21,7 @@
 // Öffentliche Schnittstelle unverändert: OversizeFlat.generate(api, wunsch, foto, bisherigeTeile) -> {parts, preview}
 window.OversizeFlat = (() => {
   'use strict';
-  const VERSION = 'r18';
+  const VERSION = 'r18b';
   const TEMPLATE = 'anleitung/oversize-vorlage-3x2.jpg?v=20261116';
   const TIMEOUT = 195000;
 
@@ -1276,6 +1276,289 @@ window.OversizeFlat = (() => {
       best = best || {fx: 0.06, fy: 0.5, fw: 0.18, fh: 0.12};
       const t = kachel(bc, wcm, hcm, best.fx, best.fy, best.fw, best.fh); t.info = {x: best.fx, y: best.fy}; return t;
     }
+    // ================================================================ R18b: Hintergrund und Motive getrennt
+    // Erfahrung mit der echten KI (Elefanten-Polo 12.12.2026): Die KI malt die Motive frei ins Vorschaubild – auf jeden
+    // Ärmel in JEDER Ansicht einen Kopf, Kragen etwas anders als im 3D-Modell, Ärmelmotive ragen auf den Körper. Eine reine
+    // Rückprojektion übernimmt das alles (2 Köpfe je Ärmel, Kragenreste am Hals, Fetzen an der Seitennaht, wellige Streifen).
+    // Darum werden Hintergrund und Motive getrennt:
+    //  1. Hintergrund-Stoff: Farben (Palette) und Wiederholung (Periode) aus dem Rückenteil -> gerade, durchgehende Kachel,
+    //     auf allen Teilen ab Saum gleich angesetzt (Streifen laufen über die Seitennähte weiter).
+    //  2. Motive = was sich klar vom Stoff unterscheidet (zusammenhängend, Löcher gefüllt). Kleine Reste am Rand des Teils
+    //     (Kragen, Seitennaht, Armloch) werden verworfen.
+    //  3. Ärmel: genau EIN Motiv, aus der Ansicht, in der es am vollständigsten zu sehen ist, so wie es im Bild aussieht
+    //     (unverzerrt, echte Grösse) und mittig auf dem Ärmel (Linie Ärmelkugel-Scheitel -> Saum).
+    const TF = 60;   // Abstand zur Stoff-Palette, ab dem ein Bildpunkt zum Motiv gehört
+    const lum = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
+    function palAbstand(pal) {   // Abstand zur nächsten Palettenfarbe, Helligkeit (Licht/Falten) nur teilweise gewertet
+      const P = pal.map(p => [p[0], p[1], p[2], lum(p[0], p[1], p[2])]);
+      return (r, g, b) => { const lc = Math.max(1, lum(r, g, b)); let best = 1e9;
+        for (const p of P) { const s = Math.min(1.5, Math.max(0.65, p[3] / lc)), d = Math.hypot(r * s - p[0], g * s - p[1], b * s - p[2]) + 0.25 * Math.abs(p[3] - lc); if (d < best) best = d; }
+        return best; };
+    }
+    function rasterBild(c, gw, gh) { const t = canvas(gw, gh), x = t.getContext('2d', {willReadFrequently: true}); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, gw, gh); const d = x.getImageData(0, 0, gw, gh).data; t.width = t.height = 1; return d; }
+    function palette(px, k = 6) {
+      if (px.length < 50) return [];
+      const C = [px[(px.length / 2) | 0].slice()];
+      while (C.length < k) { let bi = 0, bd = -1; for (let i = 0; i < px.length; i += 3) { let d = 1e9; for (const c of C) d = Math.min(d, Math.hypot(px[i][0] - c[0], px[i][1] - c[1], px[i][2] - c[2])); if (d > bd) { bd = d; bi = i; } } if (bd < 28) break; C.push(px[bi].slice()); }
+      let cnt = C.map(() => 0);
+      for (let it = 0; it < 12; it++) {
+        const s = C.map(() => [0, 0, 0, 0]);
+        for (const q of px) { let bi = 0, bd = 1e9; for (let i = 0; i < C.length; i++) { const d = Math.hypot(q[0] - C[i][0], q[1] - C[i][1], q[2] - C[i][2]); if (d < bd) { bd = d; bi = i; } } const e = s[bi]; e[0] += q[0]; e[1] += q[1]; e[2] += q[2]; e[3]++; }
+        C.forEach((c, i) => { if (s[i][3]) { c[0] = s[i][0] / s[i][3]; c[1] = s[i][1] / s[i][3]; c[2] = s[i][2] / s[i][3]; } }); cnt = s.map(e => e[3]);
+      }
+      let K2 = C.map((c, i) => ({c, n: cnt[i]})).filter(e => e.n >= px.length * 0.04);
+      // Mischfarben (Übergang zwischen zwei Stofffarben, z. B. orange zwischen gelb und rot) sind keine eigene Farbe
+      K2 = K2.filter(e => !K2.some(a => K2.some(b => a !== b && a !== e && b !== e && e.n < a.n + b.n && (() => {
+        const ab = [0, 1, 2].map(i => b.c[i] - a.c[i]), l2 = ab.reduce((s2, v) => s2 + v * v, 0); if (l2 < 900) return false;
+        const t = Math.max(0, Math.min(1, [0, 1, 2].reduce((s2, i) => s2 + (e.c[i] - a.c[i]) * ab[i], 0) / l2));
+        return t > 0.15 && t < 0.85 && Math.hypot(...[0, 1, 2].map(i => e.c[i] - a.c[i] - t * ab[i])) < 22; })())));
+      // Kernfarbe: nur eindeutige Bildpunkte mitteln (nicht von Übergängen verfälscht)
+      const kern = K2.map(e => { const s2 = [0, 0, 0]; let m = 0; for (const q of px) { if (Math.hypot(q[0] - e.c[0], q[1] - e.c[1], q[2] - e.c[2]) < 30) { s2[0] += q[0]; s2[1] += q[1]; s2[2] += q[2]; m++; } } return {c: m > 20 ? s2.map(v => v / m) : e.c, n: e.n}; });
+      // fast gleiche Farben zusammenlegen; fast Weiss (Licht der Vorlage nicht ganz herausgerechnet) = Weiss
+      const res = []; for (const e of kern.sort((a, b) => b.n - a.n)) { if (!res.some(r => Math.hypot(r[0] - e.c[0], r[1] - e.c[1], r[2] - e.c[2]) < 26)) res.push(e.c); }
+      return res.map(c => Math.min(...c) >= 212 && Math.max(...c) - Math.min(...c) < 18 ? [255, 255, 255] : c);
+    }
+    // Morphologie auf 0/1-Gittern (Quadrat, Radius r); ausserhalb zählt beim Verkleinern als 1
+    function morph(m, w, h, r, gross) {
+      if (r <= 0) return m.slice();
+      const t = new Uint8Array(w * h), o = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) { let cnt = 0; const row = y * w;
+        const val = x => x < 0 || x >= w ? (gross ? 0 : 1) : m[row + x];
+        for (let x = -r; x <= r; x++) cnt += val(x);
+        for (let x = 0; x < w; x++) { t[row + x] = gross ? (cnt > 0 ? 1 : 0) : (cnt === 2 * r + 1 ? 1 : 0); cnt += val(x + r + 1) - val(x - r); } }
+      for (let x = 0; x < w; x++) { let cnt = 0;
+        const val = y => y < 0 || y >= h ? (gross ? 0 : 1) : t[y * w + x];
+        for (let y = -r; y <= r; y++) cnt += val(y);
+        for (let y = 0; y < h; y++) { o[y * w + x] = gross ? (cnt > 0 ? 1 : 0) : (cnt === 2 * r + 1 ? 1 : 0); cnt += val(y + r + 1) - val(y - r); } }
+      return o;
+    }
+    function loecherFuellen(m, w, h) {
+      const n = w * h, aussen = new Uint8Array(n), st = new Int32Array(n); let sp = 0;
+      const push = k => { if (!m[k] && !aussen[k]) { aussen[k] = 1; st[sp++] = k; } };
+      for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); } for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+      while (sp) { const k = st[--sp], x = k % w; if (x > 0) push(k - 1); if (x < w - 1) push(k + 1); if (k >= w) push(k - w); if (k < n - w) push(k + w); }
+      const o = new Uint8Array(n); for (let k = 0; k < n; k++) o[k] = aussen[k] ? 0 : 1; return o;
+    }
+    // Zusammenhängende Gebiete; Nachbarschaft über eine vergrösserte Maske (nahe Teile, z. B. Buchstaben, gehören zusammen)
+    function gebiete(m, w, h, nah) {
+      const g = morph(m, w, h, nah, true), lab = new Int32Array(w * h).fill(-1), list = [], st = new Int32Array(w * h);
+      for (let s = 0; s < w * h; s++) {
+        if (!g[s] || lab[s] >= 0) continue;
+        const id = list.length, e = {id, n: 0, x0: w, x1: 0, y0: h, y1: 0, sx: 0, sy: 0, pix: []}; let sp = 0; st[sp++] = s; lab[s] = id;
+        while (sp) { const k = st[--sp], x = k % w, y = (k / w) | 0;
+          if (m[k]) { e.n++; e.sx += x; e.sy += y; e.pix.push(k); if (x < e.x0) e.x0 = x; if (x > e.x1) e.x1 = x; if (y < e.y0) e.y0 = y; if (y > e.y1) e.y1 = y; }
+          for (const q of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k >= w ? k - w : -1, k < w * h - w ? k + w : -1]) if (q >= 0 && g[q] && lab[q] < 0) { lab[q] = id; st[sp++] = q; } }
+        if (e.n) list.push(e);
+      }
+      list.lab = lab; list.nach = new Map(list.map(e => [e.id, e])); return list;
+    }
+    // Fläche des Schnittteils im Gitter (UV-Dreiecke; 1 = Stoff) und Abstand zum Rand (Gitterpunkte)
+    function flaeche(M, name, gw, gh) {
+      const p = M.parts[name], uv = p.uv, I = p.index, m = new Uint8Array(gw * gh);
+      for (let t = 0; t < I.length; t += 3) {
+        const ua = uv[I[t] * 2] * gw, va = (1 - uv[I[t] * 2 + 1]) * gh, ub = uv[I[t + 1] * 2] * gw, vb = (1 - uv[I[t + 1] * 2 + 1]) * gh, uc = uv[I[t + 2] * 2] * gw, vc = (1 - uv[I[t + 2] * 2 + 1]) * gh;
+        const den = (vb - vc) * (ua - uc) + (uc - ub) * (va - vc); if (Math.abs(den) < 1e-12) continue;
+        const x0 = Math.max(0, Math.floor(Math.min(ua, ub, uc))), x1 = Math.min(gw - 1, Math.ceil(Math.max(ua, ub, uc))), y0 = Math.max(0, Math.floor(Math.min(va, vb, vc))), y1 = Math.min(gh - 1, Math.ceil(Math.max(va, vb, vc)));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const px = x + 0.5, py = y + 0.5, l1 = ((vb - vc) * (px - uc) + (uc - ub) * (py - vc)) / den, l2 = ((vc - va) * (px - uc) + (ua - uc) * (py - vc)) / den;
+          if (l1 >= -1e-3 && l2 >= -1e-3 && 1 - l1 - l2 >= -1e-3) m[y * gw + x] = 1; }
+      }
+      const d = new Float32Array(gw * gh);
+      for (let k = 0; k < gw * gh; k++) d[k] = m[k] ? 1e6 : 0;
+      for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const k = y * gw + x; if (!m[k]) continue; d[k] = Math.min(d[k], x > 0 ? d[k - 1] + 1 : 1, y > 0 ? d[k - gw] + 1 : 1); }
+      for (let y = gh - 1; y >= 0; y--) for (let x = gw - 1; x >= 0; x--) { const k = y * gw + x; if (!m[k]) continue; d[k] = Math.min(d[k], x < gw - 1 ? d[k + 1] + 1 : 1, y < gh - 1 ? d[k + gw] + 1 : 1); }
+      return {m, d};
+    }
+    // Hintergrund-Stoff aus dem Rückenteil: Palette + Periode (Autokorrelation) -> gerade Kachel (OUT px/cm)
+    function hintergrund(c, R) {
+      const {gw, gh, al} = R, gd = rasterBild(c, gw, gh), px = [];
+      for (let y = Math.floor(gh * 0.28); y < gh * 0.94; y++) for (const [a, b] of [[0, 0.17], [0.83, 1]]) for (let x = Math.floor(gw * a); x < gw * b; x++) { const k = y * gw + x; if (al[k] >= 0.99) px.push([gd[k * 4], gd[k * 4 + 1], gd[k * 4 + 2]]); }
+      const pal = palette(px); if (!pal.length) return null;
+      const dist = palAbstand(pal), n = gw * gh, fg = new Uint8Array(n);
+      for (let k = 0; k < n; k++) if (al[k] >= 0.5 && dist(gd[k * 4], gd[k * 4 + 1], gd[k * 4 + 2]) > TF) fg[k] = 1;
+      const fgW = morph(morph(fg, gw, gh, 1, false), gw, gh, GRID, true), B = new Uint8Array(n); let nb = 0;
+      for (let k = 0; k < n; k++) if (al[k] >= 0.99 && !fgW[k]) { B[k] = 1; nb++; }
+      if (nb < n * 0.15) return {pal, dist, periodisch: false};
+      const L = new Float32Array(n); let mL = 0; for (let k = 0; k < n; k++) if (B[k]) { L[k] = lum(gd[k * 4], gd[k * 4 + 1], gd[k * 4 + 2]); mL += L[k]; } mL /= nb;
+      const korr = (dx, dy) => { let sab = 0, saa = 0, sbb = 0, cnt = 0;
+        for (let y = 0; y + dy < gh; y += 2) for (let x = 0; x + dx < gw; x += 2) { const k = y * gw + x, q = k + dy * gw + dx; if (!B[k] || !B[q]) continue; const a = L[k] - mL, b = L[q] - mL; sab += a * b; saa += a * a; sbb += b * b; cnt++; }
+        return cnt > 200 && saa > 1 && sbb > 1 ? sab / Math.sqrt(saa * sbb) : 0; };
+      const achse = ax => {   // {gleich:true} | {lag} | null (keine Wiederholung erkennbar)
+        const max = Math.min(15 * GRID, Math.floor((ax ? gh : gw) / 2)), cs = [];
+        for (let l = 0; l <= max; l++) cs.push(l < 2 ? 1 : (ax ? korr(0, l) : korr(l, 0)));
+        if (cs[2] > 0.88 && [1, 2, 4, 6, 8].every(cm => cm * GRID > max || cs[cm * GRID] > 0.8)) return {gleich: true};
+        let mx = 0; for (let l = Math.round(0.4 * GRID); l < max; l++) if (cs[l] > cs[l - 1] && cs[l] >= cs[l + 1]) mx = Math.max(mx, cs[l]);
+        if (mx < 0.5) return null;
+        for (let l = Math.round(0.4 * GRID); l < max; l++) if (cs[l] > cs[l - 1] && cs[l] >= cs[l + 1] && cs[l] >= 0.85 * mx) {   // fein: Parabel durch die Nachbarn
+          const a = cs[l - 1], b = cs[l], cc = cs[l + 1], den = a - 2 * b + cc, off = Math.abs(den) > 1e-6 ? 0.5 * (a - cc) / den : 0; return {lag: l + Math.max(-0.5, Math.min(0.5, off))};
+        }
+        return null;
+      };
+      const ex = achse(0), ey = achse(1);
+      if (!ex || !ey) return {pal, dist, periodisch: false};
+      // Kachel in voller Auflösung: alle sicheren Hintergrund-Bildpunkte nach Lage in der Periode mitteln (y ab Saum)
+      const W = c.width, H = c.height, d = c.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, W, H).data;
+      const Px = ex.gleich ? 1 : Math.max(2, Math.round(ex.lag / GRID * OUT)), Py = ey.gleich ? 1 : Math.max(2, Math.round(ey.lag / GRID * OUT));
+      const pxf = ex.gleich ? 1 : ex.lag / GRID * OUT, pyf = ey.gleich ? 1 : ey.lag / GRID * OUT;
+      const sum = new Float64Array(Px * Py * 3), cnt = new Float64Array(Px * Py);
+      for (let j = 0; j < H; j += 1) { const gy = Math.min(gh - 1, Math.floor(j / H * gh)), yb = H - 1 - j, ty = Py === 1 ? 0 : Math.floor((yb % pyf) / pyf * Py) % Py;
+        for (let i = 0; i < W; i += 1) { if (!B[gy * gw + Math.min(gw - 1, Math.floor(i / W * gw))]) continue; const tx = Px === 1 ? 0 : Math.floor((i % pxf) / pxf * Px) % Px, b = ty * Px + tx, p = (j * W + i) * 4;
+          sum[b * 3] += d[p]; sum[b * 3 + 1] += d[p + 1]; sum[b * 3 + 2] += d[p + 2]; cnt[b]++; } }
+      const T = new Uint8ClampedArray(Px * Py * 4), NB = Px * Py;
+      for (let b = 0; b < NB; b++) { let k = b, r = 0; while (!cnt[k] && r < NB) { r++; k = (b + r) % NB; } const c0 = cnt[k] || 1;
+        T[b * 4] = sum[k * 3] / c0; T[b * 4 + 1] = sum[k * 3 + 1] / c0; T[b * 4 + 2] = sum[k * 3 + 2] / c0; T[b * 4 + 3] = 255; }
+      if (NB <= 4 || pal.length === 1) { const q = pal[0]; for (let b = 0; b < NB; b++) { T[b * 4] = q[0]; T[b * 4 + 1] = q[1]; T[b * 4 + 2] = q[2]; } }
+      // Wenige klare Stofffarben (Streifen, Karos): Falten/Wellen im Bild verwischen das Mittel. Darum jede Lage in der Periode
+      // genau einer Stofffarbe zuordnen – so, dass jede Farbe denselben Flächenanteil behält wie im Bild (Streifenbreite stimmt).
+      else if (pal.length >= 2 && pal.length <= 4) {
+        const H2 = new Float64Array(NB * pal.length), anteil = new Float64Array(pal.length); let tot = 0;
+        for (let j = 0; j < H; j++) { const gy = Math.min(gh - 1, Math.floor(j / H * gh)), yb = H - 1 - j, ty = Py === 1 ? 0 : Math.floor((yb % pyf) / pyf * Py) % Py;
+          for (let i = 0; i < W; i += 2) { if (!B[gy * gw + Math.min(gw - 1, Math.floor(i / W * gw))]) continue; const p = (j * W + i) * 4; let bi = 0, bd = 1e9;
+            for (let q = 0; q < pal.length; q++) { const dd = Math.hypot(d[p] - pal[q][0], d[p + 1] - pal[q][1], d[p + 2] - pal[q][2]); if (dd < bd) { bd = dd; bi = q; } }
+            const tx = Px === 1 ? 0 : Math.floor((i % pxf) / pxf * Px) % Px; H2[(ty * Px + tx) * pal.length + bi]++; anteil[bi]++; tot++; } }
+        const zu = new Int8Array(NB).fill(-1), ord = [...pal.keys()].sort((a, b) => anteil[a] - anteil[b]);
+        for (const q of ord.slice(0, -1)) {
+          const soll = Math.round(anteil[q] / tot * NB), cand = [...Array(NB).keys()].filter(b => zu[b] < 0).sort((a, b) => H2[b * pal.length + q] / (cnt[b] || 1) - H2[a * pal.length + q] / (cnt[a] || 1));
+          for (let k = 0; k < soll && k < cand.length; k++) zu[cand[k]] = q;
+        }
+        for (let b = 0; b < NB; b++) { const q = zu[b] < 0 ? ord[ord.length - 1] : zu[b]; T[b * 4] = pal[q][0]; T[b * 4 + 1] = pal[q][1]; T[b * 4 + 2] = pal[q][2]; }
+      }
+      return {pal, dist, periodisch: true, T, Px, Py, pxf, pyf, info: {palette: pal.map(p => '#' + p.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')), periodeCm: [ex.gleich ? 0 : +(ex.lag / GRID).toFixed(2), ey.gleich ? 0 : +(ey.lag / GRID).toFixed(2)]}};
+    }
+    // Stoff auf ein Teil legen (y ab Saum, damit Streifen an den Nähten zusammenpassen)
+    function stoffBild(HG, W, H) {
+      const c = canvas(W, H), x = c.getContext('2d'), im = x.createImageData(W, H), o = im.data, {T, Px, Py, pxf, pyf} = HG;
+      for (let j = 0; j < H; j++) { const yb = H - 1 - j, ty = Py === 1 ? 0 : Math.floor((yb % pyf) / pyf * Py) % Py;
+        for (let i = 0; i < W; i++) { const tx = Px === 1 ? 0 : Math.floor((i % pxf) / pxf * Px) % Px, s = (ty * Px + tx) * 4, p = (j * W + i) * 4; o[p] = T[s]; o[p + 1] = T[s + 1]; o[p + 2] = T[s + 2]; o[p + 3] = 255; } }
+      x.putImageData(im, 0, 0);
+      if (Px > 3 || Py > 3) { const c2 = canvas(W, H), x2 = c2.getContext('2d'); x2.filter = 'blur(0.6px)'; x2.drawImage(c, 0, 0); c.width = c.height = 1; return c2; }
+      return c;
+    }
+    // Kachel-Canvas für Kragen (piece3) aus dem Stoff
+    function stoffKachelHG(HG) { const w = Math.max(16, HG.Px === 1 ? 16 : Math.round(HG.pxf * Math.ceil(16 / HG.pxf))), h = Math.max(16, HG.Py === 1 ? 16 : Math.round(HG.pyf * Math.ceil(16 / HG.pyf))); const t = stoffBild(HG, w, h); t.tileCm = w / OUT; return t; }
+    // Motiv-Maske eines Teils (Gitter): klar vom Stoff verschieden, bereinigt, Löcher gefüllt, Reste am Teilrand verworfen
+    function motivMaske(gd, R, F, HG, opt = {}) {
+      const {gw, gh, al} = R, n = gw * gh, fg = new Uint8Array(n);
+      for (let k = 0; k < n; k++) if (F.m[k] && al[k] >= 0.5 && HG.dist(gd[k * 4], gd[k * 4 + 1], gd[k * 4 + 2]) > TF) fg[k] = 1;
+      let m = morph(morph(fg, gw, gh, 1, false), gw, gh, 1, true);
+      m = morph(morph(m, gw, gh, 3, true), gw, gh, 3, false);
+      m = loecherFuellen(m, gw, gh);
+      const list = gebiete(m, gw, gh, Math.round(GRID * 0.75));
+      for (const e of list) { let sa = 0, sd = 0; for (const k of e.pix) { sa += al[k]; sd += F.d[k]; } e.al = sa / e.n; e.rand = sd / e.n; }
+      const gross = Math.max(0, ...list.map(e => e.n));
+      const behalten = list.filter(e => e.n >= 1.2 * GRID * GRID && e.al >= 0.55 && e.n >= 0.03 * gross && !(e.n < 0.12 * gross && (e.rand < 6 * GRID || e.al < 0.9 || opt.nurGross)));
+      const out = new Uint8Array(n); for (const e of behalten) for (const k of e.pix) out[k] = 1;
+      return {m: out, alle: m, list, behalten};
+    }
+    // Motiv (Gitter-Maske) über Stoff legen: Kante in voller Auflösung nach Farbe verfeinert
+    function zusammensetzen(grund, proj, mg, gw, gh, HG) {
+      const W = proj.width, H = proj.height, core = morph(mg, gw, gh, 1, false), band = morph(mg, gw, gh, 2, true);
+      const pd = proj.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, W, H).data, gx = grund.getContext('2d', {willReadFrequently: true}), gi = gx.getImageData(0, 0, W, H), o = gi.data, a = new Float32Array(W * H);
+      for (let j = 0; j < H; j++) { const gy = Math.min(gh - 1, Math.floor(j / H * gh)); for (let i = 0; i < W; i++) { const k = gy * gw + Math.min(gw - 1, Math.floor(i / W * gw)); if (!band[k]) continue; const p = (j * W + i) * 4; a[j * W + i] = core[k] ? 1 : ramp(TF - 30, TF + 10, HG.dist(pd[p], pd[p + 1], pd[p + 2])); } }
+      for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) { const q = j * W + i; let s = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s += a[q + dy * W + dx]; const t = s / 9; if (t <= 0) continue; const p = q * 4; o[p] = o[p] * (1 - t) + pd[p] * t; o[p + 1] = o[p + 1] * (1 - t) + pd[p + 1] * t; o[p + 2] = o[p + 2] * (1 - t) + pd[p + 2] * t; }
+      gx.putImageData(gi, 0, 0); return grund;
+    }
+    // Bildpunkte -> Druckteil-Massstab: px (Kundenbild) pro cm an frontalen Stellen eines Teils
+    function pxProCm(K, A, vi) {
+      const V = K.v[vi], ds = [], t = A.t[vi];
+      for (let y = 0; y < K.gh; y += 3) for (let x = 0; x < K.gw - 1; x += 3) { const k = y * K.gw + x; if (V.x[k] < 0 || V.x[k + 1] < 0 || V.f[k] < 0.85 || V.f[k + 1] < 0.85) continue; ds.push(Math.hypot((V.x[k + 1] - V.x[k]) * t.sx, (V.y[k + 1] - V.y[k]) * t.sy) * GRID); }
+      ds.sort((p, q) => p - q); return ds.length ? ds[ds.length >> 1] : 8.8;
+    }
+    // Ärmel: ein Motiv aus einer Ansicht, wie im Bild (Bildausschnitt), mittig auf den Ärmel
+    function aermelMotiv(K, F, img, A, HG, skalaCm, farbe, zone) {
+      const {gw, gh} = K, kand = [];
+      for (let vi = 0; vi < K.v.length; vi++) {
+        const V = K.v[vi], n = gw * gh, gd = new Uint8ClampedArray(n * 4), al = new Float32Array(n), o = [0, 0, 0];
+        for (let k = 0; k < n; k++) { if (V.x[k] < 0 || !F.m[k]) continue; const fv = ramp(0.12, 0.38, V.f[k]); if (fv <= 0) continue; farbe(V.x[k], V.y[k], o); gd[k * 4] = o[0]; gd[k * 4 + 1] = o[1]; gd[k * 4 + 2] = o[2]; al[k] = ramp(0.25, 0.9, fv); }
+        const mm = motivMaske(gd, {gw, gh, al}, F, HG, {nurGross: true});
+        for (const e of mm.behalten) {
+          // vollständig? Rand des Motivs (Ring) muss sichtbar und Stoff sein, nicht verdeckt
+          const ring = new Uint8Array(n); for (const k of e.pix) ring[k] = 1;
+          const gr = morph(ring, gw, gh, 3, true); let rs = 0, rv = 0; for (let k = 0; k < n; k++) if (gr[k] && !ring[k] && F.m[k]) { rs++; if (al[k] > 0.5) rv++; }
+          const voll = rs ? rv / rs : 0; kand.push({vi, e, voll, score: e.n * voll * voll * (vi === 0 ? 1.15 : 1)});
+        }
+      }
+      if (!kand.length) return null;
+      kand.sort((p, q) => q.score - p.score); const best = kand[0], V = K.v[best.vi], t = A.t[best.vi];
+      // Bildausschnitt: Rahmen der Motiv-Punkte im Kundenbild
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const saat = [];
+      for (const k of best.e.pix) { if (V.x[k] < 0) continue; const xi = V.x[k] * t.sx + t.tx, yi = V.y[k] * t.sy + t.ty; saat.push([xi, yi]); x0 = Math.min(x0, xi); x1 = Math.max(x1, xi); y0 = Math.min(y0, yi); y1 = Math.max(y1, yi); }
+      if (!saat.length) return null;
+      const rnd = 10; x0 = Math.max(0, Math.floor(x0 - rnd)); y0 = Math.max(0, Math.floor(y0 - rnd)); x1 = Math.min(IW - 1, Math.ceil(x1 + rnd)); y1 = Math.min(IH - 1, Math.ceil(y1 + rnd));
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1, half = best.vi, col = new Float32Array(bw * bh * 3), fg = new Uint8Array(bw * bh), o = [0, 0, 0];
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+        const xi = x0 + x, yi = y0 + y, k = yi * IW + xi; if (!A.stoff[k]) continue;
+        const xt = (xi - t.tx) / t.sx, yt = (yi - t.ty) / t.sy; if (xt < half * VW || xt >= (half + 1) * VW || !zone[Math.min(IH - 1, Math.max(0, Math.round(yt))) * IW + Math.min(IW - 1, Math.max(0, Math.round(xt)))]) continue;
+        farbe(xt, yt, o); const q = y * bw + x; col[q * 3] = o[0]; col[q * 3 + 1] = o[1]; col[q * 3 + 2] = o[2];
+        if (HG.dist(o[0], o[1], o[2]) > TF) fg[q] = 1;
+      }
+      let m = morph(morph(fg, bw, bh, 1, false), bw, bh, 1, true); m = morph(morph(m, bw, bh, 2, true), bw, bh, 2, false); m = loecherFuellen(m, bw, bh);
+      // nur das Gebiet, das zum gewählten Motiv gehört
+      const ls = gebiete(m, bw, bh, 3), treff = new Set();
+      for (const [xi, yi] of saat) { const q = Math.round(yi - y0) * bw + Math.round(xi - x0), id = ls.lab[q]; if (id >= 0 && ls.nach.has(id)) treff.add(id); }
+      const mk = new Float32Array(bw * bh); for (const e of ls) if (treff.has(e.id)) for (const q of e.pix) mk[q] = 1;
+      let mx0 = bw, mx1 = -1, my0 = bh, my1 = -1; for (let q = 0; q < bw * bh; q++) if (mk[q]) { const x = q % bw, y = (q / bw) | 0; mx0 = Math.min(mx0, x); mx1 = Math.max(mx1, x); my0 = Math.min(my0, y); my1 = Math.max(my1, y); }
+      if (mx1 < 0) return null;
+      // Kante: weich nach Farbe (wie zusammensetzen), dann Ausschnitt als RGBA
+      const cw = mx1 - mx0 + 3, ch = my1 - my0 + 3, c = canvas(cw, ch), cx = c.getContext('2d'), im = cx.createImageData(cw, ch);
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const sx = mx0 - 1 + x, sy = my0 - 1 + y; if (sx < 0 || sy < 0 || sx >= bw || sy >= bh) continue; const q = sy * bw + sx;
+        let a = 0, nn = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = sx + dx, yy = sy + dy; if (xx < 0 || yy < 0 || xx >= bw || yy >= bh) continue; a += mk[yy * bw + xx]; nn++; }
+        a /= nn; if (a < 1 && a > 0) a = Math.max(a, ramp(TF - 30, TF + 10, HG.dist(col[q * 3], col[q * 3 + 1], col[q * 3 + 2])) * a * 1.5);
+        const p = (y * cw + x) * 4; im.data[p] = col[q * 3]; im.data[p + 1] = col[q * 3 + 1]; im.data[p + 2] = col[q * 3 + 2]; im.data[p + 3] = Math.min(1, a) * 255; }
+      cx.putImageData(im, 0, 0);
+      // Lage des Ärmels im Bild (er hängt schräg): Richtung Ärmelkugel->Saum im Bild = senkrecht im Schnitt; Massstab entlang
+      // dieser Richtung (nicht verkürzt). Spiegelung der Teil-Koordinaten gegenüber der Ansicht ausgleichen.
+      let dux = 0, duy = 0, dvx = 0, dvy = 0, nj = 0;
+      for (const k of best.e.pix) { const x = k % gw; if (x >= gw - 1 || k + gw >= gw * gh) continue; if (V.x[k] < 0 || V.x[k + 1] < 0 || V.x[k + gw] < 0) continue;
+        dux += (V.x[k + 1] - V.x[k]) * t.sx; duy += (V.y[k + 1] - V.y[k]) * t.sy; dvx += (V.x[k + gw] - V.x[k]) * t.sx; dvy += (V.y[k + gw] - V.y[k]) * t.sy; nj++; }
+      let c2 = c, massPx = skalaCm, winkel = 0, gespiegelt = false;
+      if (nj > 20) {
+        dux /= nj; duy /= nj; dvx /= nj; dvy /= nj; const lv = Math.hypot(dvx, dvy);
+        if (lv > 0.2) {
+          winkel = Math.atan2(dvx, dvy); massPx = lv * GRID; gespiegelt = dux * Math.cos(winkel) - duy * Math.sin(winkel) < 0;
+          const co = Math.abs(Math.cos(winkel)), si = Math.abs(Math.sin(winkel)), rw = Math.ceil(cw * co + ch * si) + 2, rh = Math.ceil(cw * si + ch * co) + 2;
+          c2 = canvas(rw, rh); const x2 = c2.getContext('2d'); x2.imageSmoothingQuality = 'high'; x2.translate(rw / 2, rh / 2); if (gespiegelt) x2.scale(-1, 1); x2.rotate(winkel); x2.drawImage(c, -cw / 2, -ch / 2);
+          // leere Ränder nach dem Drehen abschneiden
+          const dd = x2.getImageData(0, 0, rw, rh).data; let a0 = rw, a1 = -1, b0 = rh, b1 = -1;
+          for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) if (dd[(y * rw + x) * 4 + 3] > 8) { if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; }
+          if (a1 >= a0) { const c3 = canvas(a1 - a0 + 1, b1 - b0 + 1); c3.getContext('2d').drawImage(c2, -a0, -b0); c2.width = c2.height = 1; c2 = c3; }
+          c.width = c.height = 1;
+        }
+      }
+      // Grösse in cm (Bild-Massstab), Höhe auf dem Ärmel wie im Bild, waagrecht mittig (Scheitel der Ärmelkugel)
+      let top = gh, sum = 0, cnt = 0; for (let x = 0; x < gw; x++) { let y = 0; while (y < gh && !F.m[y * gw + x]) y++; if (y >= gh) continue; if (y < top) { top = y; sum = x; cnt = 1; } else if (y === top) { sum += x; cnt++; } }
+      const mitteX = cnt ? (sum / cnt + 0.5) / GRID : K.wc / 2, mitteY = (best.e.sy / best.e.n + 0.5) / GRID;
+      return {canvas: c2, wCm: c2.width / massPx, hCm: c2.height / massPx, mitteX, mitteY, ansicht: best.vi, voll: +best.voll.toFixed(2), winkel: +(winkel * 180 / Math.PI).toFixed(0), gespiegelt};
+    }
+    // Motiv auf den Ärmel setzen: passt es nicht ganz in den Schnitt (1 cm Rand), wird es verkleinert bzw. verschoben
+    function aermelSetzen(grund, F, K, mot) {
+      const W = grund.width, H = grund.height, {gw, gh} = K, rand = GRID;
+      const passt = (s, cy) => { const w = mot.wCm * s * GRID, h = mot.hCm * s * GRID, x0 = Math.floor(mot.mitteX * GRID - w / 2), y0 = Math.floor(cy * GRID - h / 2);
+        for (let y = y0; y <= y0 + h; y += 2) for (let x = x0; x <= x0 + w; x += 2) { if (x < 0 || y < 0 || x >= gw || y >= gh || F.d[y * gw + x] < rand) {
+          const u = (x - x0) / w - 0.5, v = (y - y0) / h - 0.5; if (u * u + v * v < 0.2) return false; } } return true; };
+      let s = 1, cy = mot.mitteY;
+      for (let it = 0; it < 40 && !passt(s, cy); it++) { let ok = false; for (const dy of [-1, 1, -2, 2, -3, 3]) if (passt(s, cy + dy)) { cy += dy; ok = true; break; } if (ok) break; s *= 0.95; }
+      const x = grund.getContext('2d'), w = mot.wCm * s * OUT, h = mot.hCm * s * OUT; x.imageSmoothingQuality = 'high';
+      x.drawImage(mot.canvas, mot.mitteX * OUT - w / 2, cy * OUT - h / 2, w, h);
+      return {massstab: +s.toFixed(2), mitteCm: [+mot.mitteX.toFixed(1), +cy.toFixed(1)], groesseCm: [+(mot.wCm * s).toFixed(1), +(mot.hCm * s).toFixed(1)], ansicht: mot.ansicht ? 'hinten' : 'vorne'};
+    }
+    const farbeFn = (img, A, Li) => (x, y, out) => {
+      const half = x < VW ? 0 : 1, t = A.t[half]; bikubisch(img, x * t.sx + t.tx, y * t.sy + t.ty, out);
+      const kk = Math.min(IH - 1, Math.max(0, Math.round(y - 0.5))) * IW + Math.min(IW - 1, Math.max(0, Math.round(x - 0.5)));
+      const g = 1 + (Math.min(MAXGAIN, Math.max(1, Li.ref[half] / Math.max(1, Li.L[kk]))) - 1) * STAERKE;
+      for (let c = 0; c < 3; c++) { const v = out[c] * g; out[c] = v > 255 ? 255 : v; }
+    };
+    // Bereich eines 3D-Teils in der Vorlage, um r px erweitert
+    function teilZone(P, name, r) { const id = P.names.indexOf(name) + 1, m = new Uint8Array(IW * IH); for (let k = 0; k < IW * IH; k++) if (P.teilId[k] === id) m[k] = 1; return morph(m, IW, IH, r, true); }
+    // Flächen (Gitter-Maske) mit Stoff überdecken (für Hintergründe ohne erkennbare Wiederholung)
+    function flicken(grund, mg, gw, gh, stoff) {
+      const W = grund.width, H = grund.height, mk = canvas(gw, gh), mx = mk.getContext('2d'), im = mx.createImageData(gw, gh), m2 = morph(mg, gw, gh, 2, true);
+      for (let k = 0; k < gw * gh; k++) { im.data[k * 4 + 3] = m2[k] ? 255 : 0; } mx.putImageData(im, 0, 0);
+      const t = canvas(W, H), tx = t.getContext('2d'), sc = OUT * stoff.tileCm / stoff.width, pat = tx.createPattern(stoff, 'repeat');
+      pat.setTransform?.(new DOMMatrix([sc, 0, 0, sc, 0, 0])); tx.fillStyle = pat; tx.fillRect(0, 0, W, H);
+      tx.globalCompositeOperation = 'destination-in'; tx.filter = 'blur(2px)'; tx.imageSmoothingQuality = 'high'; tx.drawImage(mk, 0, 0, W, H);
+      grund.getContext('2d').drawImage(t, 0, 0); t.width = t.height = mk.width = mk.height = 1; return grund;
+    }
+    const kopie = c => { const k = canvas(c.width, c.height); k.getContext('2d').drawImage(c, 0, 0); return k; };
     // Passt das Bild zur 3D-Vorlage dieses Modells? (Umriss-Übereinstimmung 0..1; alte 3x2-Vorlage ca. 0.6)
     async function treffer(blob, modell) {
       const P = await projektion(modell), img = await pixel(blob);
@@ -1307,13 +1590,39 @@ window.OversizeFlat = (() => {
       await job('sleeveL', 'sleeveL', T.sleeve, null, {stoff: sd, f0: 0.12, f1: 0.38});
       await job('sleeveR', 'sleeveR', T.sleeve, null, {stoff: sd, f0: 0.12, f1: 0.38});
       for (const k of ['front', 'back', 'sleeveL', 'sleeveR']) if (!(parts[k] instanceof Blob)) throw Error('Druckteil ' + k + ' konnte nicht aus dem Bild erstellt werden.');
+      // R18b: Hintergrund-Stoff neu aufbauen, nur echte Motive übernehmen, je Ärmel genau ein Motiv in der Mitte
+      info.version = 'r18b';
+      let HG = null;
+      try { HG = hintergrund(keep.back, keep['back:al']); } catch (e) { info.r18bFehler = String(e?.message || e); }
+      if (HG) {
+        const fb = farbeFn(img, A, Li); info.hintergrund = HG.periodisch ? HG.info : {periodisch: false, palette: HG.pal.length}; info.motive = {}; info.aermel = {};
+        for (const key of ['back', 'front']) {
+          const R = keep[key + ':al'], F = flaeche(P.M, key, R.gw, R.gh), gd = rasterBild(keep[key], R.gw, R.gh), mm = motivMaske(gd, R, F, HG);
+          let grund;
+          if (HG.periodisch) grund = stoffBild(HG, keep[key].width, keep[key].height);
+          else { grund = kopie(keep[key]); const weg = new Uint8Array(R.gw * R.gh); for (const e of mm.list) if (!mm.behalten.includes(e) && e.n >= 1.2 * GRID * GRID) for (const k of e.pix) weg[k] = 1; flicken(grund, weg, R.gw, R.gh, stoff); }
+          zusammensetzen(grund, keep[key], mm.m, R.gw, R.gh, HG);
+          info.motive[key] = mm.behalten.map(e => +(e.n / GRID / GRID).toFixed(0));
+          parts[key] = await toBlob(grund); grund.width = grund.height = 1;
+        }
+        const skala = pxProCm(karteFuer(P, 'front', T.front[0], T.front[1], 0), A, 0);
+        for (const key of ['sleeveL', 'sleeveR']) {
+          const R = keep[key + ':al'], K = karteFuer(P, key, T.sleeve[0], T.sleeve[1], null), F = flaeche(P.M, key, R.gw, R.gh);
+          let grund;
+          if (HG.periodisch) grund = stoffBild(HG, keep[key].width, keep[key].height);
+          else { grund = kopie(keep[key]); const gd = rasterBild(keep[key], R.gw, R.gh), mm = motivMaske(gd, R, F, HG), weg = new Uint8Array(R.gw * R.gh); for (const e of mm.list) if (e.n >= 1.2 * GRID * GRID) for (const k of e.pix) weg[k] = 1; flicken(grund, weg, R.gw, R.gh, stoff); }
+          const mot = aermelMotiv(K, F, img, A, HG, skala, fb, teilZone(P, key, 14));
+          info.aermel[key] = mot ? {...aermelSetzen(grund, F, K, mot), vollstaendig: mot.voll, winkel: mot.winkel, gespiegelt: mot.gespiegelt} : 'kein Motiv';
+          parts[key] = await toBlob(grund); grund.width = grund.height = 1;
+        }
+      }
       // Kragen / Halsbündchen / Stehkragen (Polo: Ober- und Unterkragen; Zip: aussen und innen): Im Kundenbild sind diese Teile
       // klein und stark verkürzt (ca. 9 px pro cm, zur Hälfte verdeckt) – eine Projektion ergäbe Streifen. Darum:
       // einfarbig im Bild -> genau diese Farbe; gemustert -> nahtloser Hintergrund-Stoff des Designs in echter Grösse.
       // Hoodie: dasselbe Stoffbild für Kapuze, Bündchen und Hüftbund (bgCm = echte Grösse).
       let t2;
       if (rib?.plain) { t2 = canvas(64, 64); const x2 = t2.getContext('2d'); x2.fillStyle = rib.hex; x2.fillRect(0, 0, 64, 64); t2.tileCm = 4; }
-      else t2 = stoff;
+      else t2 = HG?.periodisch ? stoffKachelHG(HG) : stoff;
       parts.bg = await piece3('collar', t2, null, prof);
       if (prof.bgCm) parts.bgCm = prof.teile.collar.slice();
       info.kragen = rib?.plain ? 'einfarbig ' + rib.hex : 'Hintergrund-Stoff des Designs';
