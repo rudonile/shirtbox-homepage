@@ -1,0 +1,49 @@
+ShirtBOX R18 – Druckvorlagen (Schnittmuster) repariert (12.12.2026, Branch claude/lucid-archimedes-l3i3rq)
+==========================================================================================================
+
+FEHLERURSACHE (Elefanten-Polo 12.12.2026)
+-----------------------------------------
+designhilfe.html lädt seit dem Upload vom 12.12.2026 "oversize-flat-r18.js?v=r18" (statt aermel-karten.js + oversize-flat.js).
+Diese Datei war im Projekt nie vorhanden (der Upload-Commit 8081d04 vom 12.12. ist leer). Folge:
+ 1. window.OversizeFlat fehlt -> gestalter-r9.js behandelt Polo/T-Shirt/Zip nicht mehr als "flache" Modelle:
+    Das KI-Bild entsteht zwar korrekt auf der 3D-Vorlage (daher ist die PNG-Vorschau richtig),
+    aber es werden keine Druckteile erstellt (flat3d = false, sidePrints = null).
+ 2. druckvorbereitung.js fällt dann auf den ALTEN Weg (R10, "Foto herausrechnen") zurück. Dieser arbeitet mit festen
+    Messpunkten der ALTEN 3x2-Vorlage (schnittmuster-daten.js, VORLAGEN). Das Bild ist aber auf der NEUEN 3D-Vorlage gemalt
+    (andere Lage, andere Form; Umriss-Übereinstimmung nur ca. 64 %). Dadurch:
+      - Köpfe/Motive horizontal zerschnitten und verschoben, gestaucht (Zeilen-Abbildung zwischen falschen Messpunkten)
+      - graue Schultern und untere Ecken (abgetastet wird der graue Hintergrund neben dem Shirt)
+      - beide Kragenteile grau (Kragen-Rechteck der alten Vorlage liegt im Hintergrund)
+      - Ärmel doppelt/überlagert (alter Weg mischt Vorder- und Rückansicht über falsche Ärmelpunkte)
+      - Kragen, Knopfleiste und Innenhals der 3D-Vorschau landen im Vorderteil
+ Der Verdacht "Rückfall auf ein fehlerhaftes älteres Verfahren" stimmt also – ausgelöst durch die fehlende Datei.
+ Im Test wurde genau dieses Fehlerbild mit dem Stand vom 12.12.2026 reproduziert (tests/druckvorlagen/nachweis/VORHER_NACHHER.jpg).
+
+LÖSUNG
+------
+1. oversize-flat-r18.js (NEU, genau die Datei, die designhilfe.html erwartet): wie R17c (Entwurf = 1 KI-Bild auf der 3D-Vorlage),
+   aber die Druckteile entstehen OHNE KI und deterministisch per 3D-Projektion:
+   Die Vorlagen *-vorlage-3d.jpg sind aus den 3D-Modellen (polo-3d-modell.js, shirt-3d-modell.js, oversize-3d-modell.js) gerendert;
+   deren UV-Koordinaten sind die Bildrahmen der Hersteller-Schnittteile. Die Kamera wird ohne WebGL nachgerechnet
+   (Übereinstimmung mit den Vorlagen 95-99 %). Für jeden Punkt jedes Schnittteils ist damit bekannt, wo er im Kundenbild liegt.
+   - Motive unverzerrt, ganz, an derselben Stelle; jede Stelle aus genau EINER Ansicht (keine doppelten Ärmelmotive)
+   - Kragen/Knopfleiste/Reissverschluss/Innenseiten werden per Tiefenpuffer erkannt und nie übernommen
+   - Hintergrund im Kundenbild wird nie übernommen (kein Grau); leichte Verschiebung/Skalierung des KI-Bildes wird ausgeglichen
+   - Licht/Falten der Vorlage werden abgeschwächt herausgerechnet; Vorder-/Rückansicht der Ärmel farblich angeglichen
+   - verdeckte Stellen (Seitennaht, unter dem Arm, Saumumschlag, unter der Knopfleiste): gespiegelt fortgesetzt + nahtloser
+     Hintergrund-Stoff des Designs in echter Grösse
+   - Kragen Ober-/Unterseite (Zip: Stehkragen aussen/innen, T-Shirt: Halsbündchen): einfarbig wie im Bild bzw. Hintergrund-Stoff
+   - 0 statt 4 zusätzliche KI-Bilder pro Bestellung; Dauer ca. 5-8 s statt 1-2 Min.
+2. druckvorbereitung.js: Fehlen die Druckteile, wird geprüft, ob das Bild auf der 3D-Vorlage gemalt ist. Wenn ja, werden die
+   Druckteile dort berechnet (Modul wird nachgeladen) – der alte Weg läuft nur noch für echte alte Designs (alte Vorlage).
+   Das repariert auch Designs, die am 12.12. mit dem fehlerhaften Stand erstellt wurden.
+UNVERÄNDERT: Schnittteile/Herstellerschnitte, Grössen (Bestellgrösse + 2), Naht 1 cm, Beschnitt 3 mm, CutContour, Farbprofil,
+ZIP/PDF-Aufbau, Benutzeroberfläche, Homepage, Bestellabwicklung (formular.js, bestellen.html), Preise. oversize-flat.js (R17c) bleibt als Sicherung.
+
+FREIGABE / HOCHLADEN (erst nach Ihrer Freigabe)
+------------------------------------------------
+Neu: oversize-flat-r18.js. Geändert: druckvorbereitung.js. designhilfe.html muss NICHT geändert werden.
+Empfehlung (braucht Ihre Freigabe, da Bestellseite): in bestellen.html "druckvorbereitung.js?v=r17" -> "?v=r18", damit kein
+Browser die alte Datei aus dem Zwischenspeicher nimmt.
+
+TESTS: siehe tests/druckvorlagen/LIESMICH.md und tests/druckvorlagen/nachweis/.

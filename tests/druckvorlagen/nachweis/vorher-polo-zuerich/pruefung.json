@@ -1,0 +1,29 @@
+{
+  "fall": "vorher-polo-zuerich",
+  "modul": null,
+  "ki_aufrufe": 1,
+  "fehler": null,
+  "teile": {
+    "front": {
+      "vorhanden": false
+    },
+    "back": {
+      "vorhanden": false
+    },
+    "sleeveL": {
+      "vorhanden": false
+    },
+    "sleeveR": {
+      "vorhanden": false
+    }
+  },
+  "dateien": [
+    "ShirtBOX_Design-01_Vorschau.png",
+    "ShirtBOX_Design-01_Schnittmuster.pdf",
+    "ShirtBOX_Design-01_Schnittmuster-Vorschau.jpg"
+  ],
+  "pdf": {
+    "ok": true,
+    "seiten": 2
+  }
+}

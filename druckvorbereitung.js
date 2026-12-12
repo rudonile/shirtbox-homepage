@@ -983,7 +983,36 @@
     }};
   }
 
+  // R18 (12.12.2026): Fehlen die flachen Druckteile (z. B. weil das Druckteil-Modul im Designer nicht geladen war), darf der
+  // alte Weg (R10, Messpunkte der alten 3x2-Vorlage) NIE auf ein Bild der neuen 3D-Vorlage angewendet werden – das ergab die
+  // zerschnittenen Motive, grauen Kragen/Schultern und Kragen/Knopfleiste im Vorderteil (Elefanten-Polo 12.12.2026).
+  // Darum: Passt der Umriss des Bildes zur 3D-Vorlage, werden die Druckteile hier ohne KI aus dem Bild berechnet
+  // (oversize-flat-r18.js, wird bei Bedarf nachgeladen). Nur echte alte Designs (alte Vorlage) gehen den alten Weg.
+  const R18_SKRIPT = (() => { try { return new URL('oversize-flat-r18.js?v=r18', document.currentScript?.src || location.href).href; } catch { return 'oversize-flat-r18.js?v=r18'; } })();
+  let r18P = null;
+  const r18 = () => window.OversizeFlat?.teileAusBild ? Promise.resolve(window.OversizeFlat) : (r18P || (r18P = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = R18_SKRIPT; s.async = true;
+    s.onload = () => window.OversizeFlat?.teileAusBild ? res(window.OversizeFlat) : rej(Error('Druckteil-Modul R18 unvollständig'));
+    s.onerror = () => { r18P = null; rej(Error('Druckteil-Modul R18 konnte nicht geladen werden')); };
+    document.head.append(s);
+  })));
+  async function ergaenzeDruckteile(design) {
+    if (!(design.model === 'oversize' || FLACH_MODELLE.includes(design.model)) || flachOk(design.sidePrints)) return design;
+    const F = await r18();
+    if (!F.profile?.[design.model]) return design;
+    const iou = await F.treffer(design.blob, design.model);
+    if (iou < 0.85) return design;   // Bild auf einer alten Vorlage -> alter Weg (dafür ist er gemacht)
+    const sidePrints = await F.teileAusBild(design.blob, design.model, design.prompt || '');
+    return {...design, sidePrints};
+  }
+
   async function erstelle(design) {
+    if (FLACH_MODELLE.includes(design.model) || design.model === 'oversize') {
+      try { design = await ergaenzeDruckteile(design); }
+      catch (e) {   // lieber eine klare Meldung im Mail als unbrauchbare Druckvorlagen
+        if (!flachOk(design.sidePrints)) throw Error('Druckteile fehlen und konnten nicht berechnet werden (' + (e?.message || e) + ') – bitte Design im Designer neu öffnen oder manuell erstellen.');
+      }
+    }
     if (design.model === "oversize" || (FLACH_MODELLE.includes(design.model) && flachOk(design.sidePrints))) return erstelleOversize(design);
     const modell = design.model in S.MODELLE ? design.model : null;
     const nr = String(design.number || 1).padStart(2, '0'), base = `ShirtBOX_Design-${nr}`;
