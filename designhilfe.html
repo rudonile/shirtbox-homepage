@@ -8,6 +8,15 @@
 <script>if ("scrollRestoration" in history) history.scrollRestoration = "manual";</script>
 <link href="shirtbox-icon.svg" rel="icon" type="image/svg+xml"/><link href="shirtbox.css?v=20261025-raster" rel="stylesheet"/><link href="marke.css?v=20261025-raster" rel="stylesheet"/>
 <link href="gestalter-r3.css?v=r12-clean1" rel="stylesheet"/>
+<style id="sb-sold-out">
+/* 12.12.2026: Oversize und Hoodie ausverkauft – rot durchgestrichen mit "SOLD OUT", nicht wählbar */
+#studio-models > button[data-model].is-sold-out{position:relative!important;overflow:hidden!important;cursor:not-allowed!important;opacity:1!important}
+#studio-models > button[data-model].is-sold-out img{filter:grayscale(.55) brightness(.92)}
+#studio-models > button[data-model].is-sold-out::before,#studio-models > button[data-model].is-sold-out::after{content:"";position:absolute;left:-10%;top:50%;width:120%;height:5px;background:#e3001b;z-index:9;pointer-events:none;box-shadow:0 0 0 1px #fff}
+#studio-models > button[data-model].is-sold-out::before{transform:rotate(-38deg)}
+#studio-models > button[data-model].is-sold-out::after{transform:rotate(38deg)}
+#studio-models > button[data-model].is-sold-out > .sold-out-label{display:block!important;position:absolute!important;inset:auto!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%) rotate(-12deg)!important;width:auto!important;margin:0!important;padding:3px 8px!important;background:#fff!important;color:#e3001b!important;border:2px solid #e3001b!important;border-radius:6px!important;font-size:clamp(11px,1.3vw,15px)!important;font-weight:900!important;letter-spacing:.06em!important;line-height:1.1!important;white-space:nowrap!important;z-index:10!important;opacity:1!important;pointer-events:none!important;text-align:center!important}
+</style>
 </head>
 <body class="design-page">
 <main class="shell">
@@ -37,8 +46,8 @@
 <button type="button" data-model="polo" aria-pressed="false"><img src="anleitung/polo-auswahl.jpg?v=20261024" width="800" height="800" alt=""/><span>Polo-Shirt<small>Kragen mit Knopfleiste</small></span></button>
 <button type="button" data-model="zip" aria-pressed="false"><img src="anleitung/zip-auswahl.jpg?v=20261024" width="800" height="800" alt=""/><span>Zip-Shirt<small>Stehkragen mit Reissverschluss</small></span></button>
 <button type="button" data-model="tshirt" aria-pressed="false"><img src="anleitung/tshirt-auswahl.jpg?v=20261114c" width="800" height="800" alt=""/><span>T-Shirt<small>Normaler Schnitt · Rundhals</small></span></button>
-<button type="button" data-model="oversize" aria-pressed="false"><img src="anleitung/oversize-auswahl.jpg?v=20261114c" width="800" height="800" alt=""/><span>Oversize T-Shirt<small>Weiter Schnitt · Rundhals</small></span></button>
-<button type="button" data-model="hoodie" aria-pressed="false"><img src="hoodie-auswahl-r8.jpg" width="800" height="800" alt=""/><span>Hoodie<small>Kapuze · Kängurutasche</small></span></button>
+<button type="button" data-model="oversize" aria-pressed="false" aria-disabled="true" class="is-sold-out" title="Ausverkauft"><img src="anleitung/oversize-auswahl.jpg?v=20261114c" width="800" height="800" alt=""/><span>Oversize T-Shirt<small>Weiter Schnitt · Rundhals</small></span><b class="sold-out-label">SOLD OUT</b></button>
+<button type="button" data-model="hoodie" aria-pressed="false" aria-disabled="true" class="is-sold-out" title="Ausverkauft"><img src="hoodie-auswahl-r8.jpg" width="800" height="800" alt=""/><span>Hoodie<small>Kapuze · Kängurutasche</small></span><b class="sold-out-label">SOLD OUT</b></button>
 </div></div>
 <div class="studio-step" id="studio-idea">
 <p class="studio-step-title"><b>2</b><span>Ihre Idee<small>Beschreiben Sie Ihr Wunsch-Shirt – ein eigenes Foto ist optional.</small></span></p>
@@ -105,7 +114,7 @@
 </main>
 <script defer src="design-uebernahme.js?v=20261128-fix2"></script>
 <script defer src="bestell-logik.js?v=r12"></script>
-<script defer src="oversize-3d-modell.js?v=r15"></script><script defer src="polo-3d-modell.js?v=r16"></script><script defer src="oversize-3d.js?v=r17"></script><script defer src="aermel-karten.js?v=r17c"></script><script defer src="oversize-flat.js?v=r17c"></script><script defer src="gestalter-r9.js?v=r17c"></script>
+<script defer src="oversize-3d-modell.js?v=r15"></script><script defer src="polo-3d-modell.js?v=r16"></script><script defer src="oversize-3d.js?v=r17"></script><script defer src="oversize-flat-r18.js?v=r18"></script><script defer src="gestalter-r9.js?v=r17"></script>
 <script defer src="navigation.js?v=20261114-hochformat-2"></script>
 <script defer src="language.js?v=20261114-vier-modelle"></script>
 <script defer src="shirti.js?v=20261031-5mb"></script>
