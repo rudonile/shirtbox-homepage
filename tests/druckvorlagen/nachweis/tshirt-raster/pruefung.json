@@ -1,0 +1,82 @@
+{
+  "fall": "tshirt-raster",
+  "modul": "r18",
+  "ki_aufrufe": 1,
+  "fehler": null,
+  "teile": {
+    "front": {
+      "vorhanden": true,
+      "mae": 28.9,
+      "fehlpixel_pct": 14.9,
+      "grau_pct": 1.34
+    },
+    "back": {
+      "vorhanden": true,
+      "mae": 28.4,
+      "fehlpixel_pct": 14.67,
+      "grau_pct": 1.41
+    },
+    "sleeveL": {
+      "vorhanden": true,
+      "mae": 39.5,
+      "fehlpixel_pct": 24.13,
+      "grau_pct": 2.23
+    },
+    "sleeveR": {
+      "vorhanden": true,
+      "mae": 41.5,
+      "fehlpixel_pct": 25.81,
+      "grau_pct": 2.14
+    },
+    "bg": {
+      "vorhanden": true,
+      "grau_pct": 0.97,
+      "farbabstand_mittel": 4.4
+    }
+  },
+  "dateien": [
+    "ShirtBOX_Design-01_Vorschau.png",
+    "ShirtBOX_Design-01_Druckvorlagen.zip"
+  ],
+  "zip": {
+    "dateien": 13,
+    "test": true,
+    "inhalt": [
+      "LIESMICH.txt",
+      "Uebersicht.jpg",
+      "ShirtBOX_Design-01_Druckbogen.pdf",
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-links-XL.jpg",
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-rechts-XL.jpg",
+      "Groesse-XL/ShirtBOX_Design-01_Halsbuendchen-XL.jpg",
+      "Groesse-XL/ShirtBOX_Design-01_Vorderteil-XL.jpg",
+      "Groesse-XL/ShirtBOX_Design-01_Rueckenteil-XL.jpg",
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-links-3XL.jpg",
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-rechts-3XL.jpg",
+      "Groesse-3XL/ShirtBOX_Design-01_Halsbuendchen-3XL.jpg",
+      "Groesse-3XL/ShirtBOX_Design-01_Vorderteil-3XL.jpg",
+      "Groesse-3XL/ShirtBOX_Design-01_Rueckenteil-3XL.jpg"
+    ],
+    "groessen": {
+      "Groesse-XL": 5,
+      "Groesse-3XL": 5
+    },
+    "grau_pct_je_datei": {
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-links-XL.jpg": 1.8,
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-rechts-XL.jpg": 1.54,
+      "Groesse-XL/ShirtBOX_Design-01_Halsbuendchen-XL.jpg": 0.89,
+      "Groesse-XL/ShirtBOX_Design-01_Vorderteil-XL.jpg": 1.29,
+      "Groesse-XL/ShirtBOX_Design-01_Rueckenteil-XL.jpg": 1.42,
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-links-3XL.jpg": 1.8,
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-rechts-3XL.jpg": 1.54,
+      "Groesse-3XL/ShirtBOX_Design-01_Halsbuendchen-3XL.jpg": 0.89,
+      "Groesse-3XL/ShirtBOX_Design-01_Vorderteil-3XL.jpg": 1.28,
+      "Groesse-3XL/ShirtBOX_Design-01_Rueckenteil-3XL.jpg": 1.42
+    }
+  },
+  "pdf": {
+    "ok": true,
+    "seiten": 2,
+    "cutcontour": true,
+    "stderr": ""
+  }
+}

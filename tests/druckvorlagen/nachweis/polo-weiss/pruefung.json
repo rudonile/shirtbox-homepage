@@ -1,0 +1,86 @@
+{
+  "fall": "polo-weiss",
+  "modul": "r18",
+  "ki_aufrufe": 1,
+  "fehler": null,
+  "teile": {
+    "front": {
+      "vorhanden": true,
+      "mae": 13.0,
+      "fehlpixel_pct": 0.34,
+      "grau_pct": 0.32
+    },
+    "back": {
+      "vorhanden": true,
+      "mae": 13.6,
+      "fehlpixel_pct": 0.58,
+      "grau_pct": 0.42
+    },
+    "sleeveL": {
+      "vorhanden": true,
+      "mae": 11.5,
+      "fehlpixel_pct": 0.0,
+      "grau_pct": 0.0
+    },
+    "sleeveR": {
+      "vorhanden": true,
+      "mae": 11.5,
+      "fehlpixel_pct": 0.0,
+      "grau_pct": 0.0
+    },
+    "bg": {
+      "vorhanden": true,
+      "grau_pct": 0.0,
+      "farbabstand_mittel": 0.0
+    }
+  },
+  "dateien": [
+    "ShirtBOX_Design-01_Vorschau.png",
+    "ShirtBOX_Design-01_Druckvorlagen.zip"
+  ],
+  "zip": {
+    "dateien": 15,
+    "test": true,
+    "inhalt": [
+      "LIESMICH.txt",
+      "Uebersicht.jpg",
+      "ShirtBOX_Design-01_Druckbogen.pdf",
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-links-XL.png",
+      "Groesse-XL/ShirtBOX_Design-01_Kragen-Oberseite-XL.png",
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-rechts-XL.png",
+      "Groesse-XL/ShirtBOX_Design-01_Kragen-Unterseite-XL.png",
+      "Groesse-XL/ShirtBOX_Design-01_Vorderteil-XL.png",
+      "Groesse-XL/ShirtBOX_Design-01_Rueckenteil-XL.png",
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-links-3XL.png",
+      "Groesse-3XL/ShirtBOX_Design-01_Kragen-Oberseite-3XL.png",
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-rechts-3XL.png",
+      "Groesse-3XL/ShirtBOX_Design-01_Kragen-Unterseite-3XL.png",
+      "Groesse-3XL/ShirtBOX_Design-01_Vorderteil-3XL.png",
+      "Groesse-3XL/ShirtBOX_Design-01_Rueckenteil-3XL.png"
+    ],
+    "groessen": {
+      "Groesse-XL": 6,
+      "Groesse-3XL": 6
+    },
+    "grau_pct_je_datei": {
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-links-XL.png": 0.0,
+      "Groesse-XL/ShirtBOX_Design-01_Kragen-Oberseite-XL.png": 0.0,
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-rechts-XL.png": 0.0,
+      "Groesse-XL/ShirtBOX_Design-01_Kragen-Unterseite-XL.png": 0.0,
+      "Groesse-XL/ShirtBOX_Design-01_Vorderteil-XL.png": 0.36,
+      "Groesse-XL/ShirtBOX_Design-01_Rueckenteil-XL.png": 0.55,
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-links-3XL.png": 0.0,
+      "Groesse-3XL/ShirtBOX_Design-01_Kragen-Oberseite-3XL.png": 0.0,
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-rechts-3XL.png": 0.0,
+      "Groesse-3XL/ShirtBOX_Design-01_Kragen-Unterseite-3XL.png": 0.0,
+      "Groesse-3XL/ShirtBOX_Design-01_Vorderteil-3XL.png": 0.36,
+      "Groesse-3XL/ShirtBOX_Design-01_Rueckenteil-3XL.png": 0.55
+    }
+  },
+  "pdf": {
+    "ok": true,
+    "seiten": 2,
+    "cutcontour": true,
+    "stderr": ""
+  }
+}

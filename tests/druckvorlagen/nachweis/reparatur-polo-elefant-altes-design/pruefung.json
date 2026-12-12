@@ -1,0 +1,69 @@
+{
+  "fall": "reparatur-polo-elefant-altes-design",
+  "modul": null,
+  "ki_aufrufe": 1,
+  "fehler": null,
+  "teile": {
+    "front": {
+      "vorhanden": false
+    },
+    "back": {
+      "vorhanden": false
+    },
+    "sleeveL": {
+      "vorhanden": false
+    },
+    "sleeveR": {
+      "vorhanden": false
+    }
+  },
+  "dateien": [
+    "ShirtBOX_Design-01_Vorschau.png",
+    "ShirtBOX_Design-01_Druckvorlagen.zip"
+  ],
+  "zip": {
+    "dateien": 15,
+    "test": true,
+    "inhalt": [
+      "LIESMICH.txt",
+      "Uebersicht.jpg",
+      "ShirtBOX_Design-01_Druckbogen.pdf",
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-links-XL.jpg",
+      "Groesse-XL/ShirtBOX_Design-01_Kragen-Oberseite-XL.jpg",
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-rechts-XL.jpg",
+      "Groesse-XL/ShirtBOX_Design-01_Kragen-Unterseite-XL.jpg",
+      "Groesse-XL/ShirtBOX_Design-01_Vorderteil-XL.jpg",
+      "Groesse-XL/ShirtBOX_Design-01_Rueckenteil-XL.jpg",
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-links-3XL.jpg",
+      "Groesse-3XL/ShirtBOX_Design-01_Kragen-Oberseite-3XL.jpg",
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-rechts-3XL.jpg",
+      "Groesse-3XL/ShirtBOX_Design-01_Kragen-Unterseite-3XL.jpg",
+      "Groesse-3XL/ShirtBOX_Design-01_Vorderteil-3XL.jpg",
+      "Groesse-3XL/ShirtBOX_Design-01_Rueckenteil-3XL.jpg"
+    ],
+    "groessen": {
+      "Groesse-XL": 6,
+      "Groesse-3XL": 6
+    },
+    "grau_pct_je_datei": {
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-links-XL.jpg": 0.16,
+      "Groesse-XL/ShirtBOX_Design-01_Kragen-Oberseite-XL.jpg": 0.29,
+      "Groesse-XL/ShirtBOX_Design-01_Aermel-rechts-XL.jpg": 0.16,
+      "Groesse-XL/ShirtBOX_Design-01_Kragen-Unterseite-XL.jpg": 0.29,
+      "Groesse-XL/ShirtBOX_Design-01_Vorderteil-XL.jpg": 0.21,
+      "Groesse-XL/ShirtBOX_Design-01_Rueckenteil-XL.jpg": 0.17,
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-links-3XL.jpg": 0.16,
+      "Groesse-3XL/ShirtBOX_Design-01_Kragen-Oberseite-3XL.jpg": 0.29,
+      "Groesse-3XL/ShirtBOX_Design-01_Aermel-rechts-3XL.jpg": 0.16,
+      "Groesse-3XL/ShirtBOX_Design-01_Kragen-Unterseite-3XL.jpg": 0.29,
+      "Groesse-3XL/ShirtBOX_Design-01_Vorderteil-3XL.jpg": 0.21,
+      "Groesse-3XL/ShirtBOX_Design-01_Rueckenteil-3XL.jpg": 0.17
+    }
+  },
+  "pdf": {
+    "ok": true,
+    "seiten": 2,
+    "cutcontour": true,
+    "stderr": ""
+  }
+}

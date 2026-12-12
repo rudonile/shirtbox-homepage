@@ -1,0 +1,125 @@
+{
+  "fall": {
+    "name": "tshirt-raster",
+    "modell": "tshirt",
+    "design": "raster"
+  },
+  "flatVersion": "r18",
+  "aiAufrufe": 1,
+  "vorbereitungMs": 7035,
+  "erstelleMs": 14970,
+  "modell": "tshirt",
+  "fehler": null,
+  "info": {
+    "zip": {
+      "format": "JPG Qualitaet 95 % (PNG waere zu gross fuers Mail)",
+      "mb": 7.1,
+      "dateien": 10
+    },
+    "modell": "T-Shirt",
+    "test": false,
+    "schnitt": "Hersteller-PDF t-shirt.pdf",
+    "grafik": "Flache KI-Druckteile auf dem Herstellerschnitt",
+    "hinweise": [],
+    "dpi": {
+      "bild": 81
+    },
+    "groessen": [
+      {
+        "kunde": "M",
+        "druck": "XL",
+        "anzahl": 2,
+        "extrapoliert": false
+      },
+      {
+        "kunde": "XL",
+        "druck": "3XL",
+        "anzahl": 1,
+        "extrapoliert": false
+      }
+    ],
+    "boegen": [
+      {
+        "groesse": "XL",
+        "breite": 194,
+        "hoehe": 100,
+        "masse": {
+          "A": 79.5,
+          "B": 58,
+          "C": 40.5,
+          "D": 19.5
+        },
+        "extrapoliert": false
+      },
+      {
+        "groesse": "3XL",
+        "breite": 209,
+        "hoehe": 100,
+        "masse": {
+          "A": 84.5,
+          "B": 63,
+          "C": 41.5,
+          "D": 20.5
+        },
+        "extrapoliert": false
+      }
+    ],
+    "parameter": {
+      "grundgroesse": "M",
+      "nahtzugabe": 1,
+      "beschnitt": 0.3,
+      "pxProCm": 24,
+      "farbprofil": "sRGB IEC61966-2.1",
+      "blatthoehe": 100,
+      "abstand": 2.5,
+      "rand": 3,
+      "schnittlinie": 0.5,
+      "jpegQualitaet": 0.92,
+      "groessenSprung": 2
+    }
+  },
+  "teileInfo": {
+    "version": "r18",
+    "iou": 0.986,
+    "ausrichtung": [
+      {
+        "sx": 1,
+        "sy": 1,
+        "tx": 0,
+        "ty": 0,
+        "iou": 0.984
+      },
+      {
+        "sx": 1,
+        "sy": 1,
+        "tx": 0,
+        "ty": 0,
+        "iou": 0.987
+      }
+    ],
+    "sichtbar": {
+      "back": 0.71,
+      "front": 0.69,
+      "sleeveL": 0.43,
+      "sleeveR": 0.41
+    },
+    "stoff": {
+      "x": 0.1,
+      "y": 0.66
+    },
+    "kragen": "Hintergrund-Stoff des Designs",
+    "ms": 6684
+  },
+  "placket": null,
+  "dateien": [
+    "ShirtBOX_Design-01_Vorschau.png",
+    "ShirtBOX_Design-01_Druckvorlagen.zip"
+  ],
+  "log": [
+    "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "warning: Canvas2D: Multiple readback operations using getImageData are faster with the willReadFrequently attribute set to true. See: https://html.spec.whatwg.org/multipage/canvas.html#concept-canvas-will-read-frequently",
+    "blockiert: https://challenges.cloudflare.com/turnstile/v0/api.js",
+    "error: Failed to load resource: net::ERR_FAILED"
+  ]
+}

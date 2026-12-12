@@ -1,0 +1,92 @@
+{
+  "fall": {
+    "name": "vorher-polo-elefant",
+    "modell": "polo",
+    "design": "elefant",
+    "vorher": true
+  },
+  "flatVersion": null,
+  "aiAufrufe": 1,
+  "vorbereitungMs": 200,
+  "erstelleMs": 9061,
+  "modell": "polo",
+  "fehler": null,
+  "info": {
+    "modell": "Polo-Shirt",
+    "test": false,
+    "schnitt": "Hersteller-PDF POLO.pdf",
+    "grafik": "1:1 aus dem Shirt-Bild (Foto-Abbildung)",
+    "hinweise": [],
+    "dpi": {
+      "bild": 61
+    },
+    "groessen": [
+      {
+        "kunde": "M",
+        "druck": "XL",
+        "anzahl": 2,
+        "extrapoliert": false
+      },
+      {
+        "kunde": "XL",
+        "druck": "3XL",
+        "anzahl": 1,
+        "extrapoliert": false
+      }
+    ],
+    "boegen": [
+      {
+        "groesse": "XL",
+        "breite": 255,
+        "hoehe": 100,
+        "masse": {
+          "A": 79.5,
+          "B": 58,
+          "C": 40.5,
+          "D": 19.5
+        },
+        "extrapoliert": false
+      },
+      {
+        "groesse": "3XL",
+        "breite": 272,
+        "hoehe": 100,
+        "masse": {
+          "A": 84.5,
+          "B": 63,
+          "C": 41.5,
+          "D": 20.5
+        },
+        "extrapoliert": false
+      }
+    ],
+    "parameter": {
+      "grundgroesse": "M",
+      "nahtzugabe": 1,
+      "beschnitt": 0.3,
+      "pxProCm": 24,
+      "farbprofil": "sRGB IEC61966-2.1",
+      "blatthoehe": 100,
+      "abstand": 2.5,
+      "rand": 3,
+      "schnittlinie": 0.5,
+      "jpegQualitaet": 0.92,
+      "groessenSprung": 2
+    }
+  },
+  "teileInfo": null,
+  "placket": null,
+  "dateien": [
+    "ShirtBOX_Design-01_Vorschau.png",
+    "ShirtBOX_Design-01_Schnittmuster.pdf",
+    "ShirtBOX_Design-01_Schnittmuster-Vorschau.jpg"
+  ],
+  "log": [
+    "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "blockiert: https://challenges.cloudflare.com/turnstile/v0/api.js",
+    "error: Failed to load resource: net::ERR_FAILED"
+  ]
+}
