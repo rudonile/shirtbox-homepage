@@ -988,7 +988,7 @@
   // zerschnittenen Motive, grauen Kragen/Schultern und Kragen/Knopfleiste im Vorderteil (Elefanten-Polo 12.12.2026).
   // Darum: Passt der Umriss des Bildes zur 3D-Vorlage, werden die Druckteile hier ohne KI aus dem Bild berechnet
   // (oversize-flat-r18.js, wird bei Bedarf nachgeladen). Nur echte alte Designs (alte Vorlage) gehen den alten Weg.
-  const R18_SKRIPT = (() => { try { return new URL('oversize-flat-r18.js?v=r18', document.currentScript?.src || location.href).href; } catch { return 'oversize-flat-r18.js?v=r18'; } })();
+  const R18_SKRIPT = (() => { try { return new URL('oversize-flat-r18.js?v=r18b', document.currentScript?.src || location.href).href; } catch { return 'oversize-flat-r18.js?v=r18b'; } })();
   let r18P = null;
   const r18 = () => window.OversizeFlat?.teileAusBild ? Promise.resolve(window.OversizeFlat) : (r18P || (r18P = new Promise((res, rej) => {
     const s = document.createElement('script'); s.src = R18_SKRIPT; s.async = true;

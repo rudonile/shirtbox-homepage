@@ -67,5 +67,40 @@ window.SBTest = (() => {
     const r = new FileReader(); const b64 = await new Promise(res => { r.onload = () => res(r.result); r.readAsDataURL(prev); });
     return {soll: png, vorschau: b64, prompt: D.prompt};
   }
-  return {make, DESIGNS: Object.keys(DESIGNS), PX};
+  // "Wie die echte KI": Die KI malt die Motive direkt ins Vorschaubild (nicht auf flache Teile). Typisch (Elefanten-Polo
+  // 12.12.2026, echte KI): Motiv vorne + hinten, ein Kopf auf JEDEM Ärmel in JEDER Ansicht (also 4 Köpfe), Streifen-
+  // hintergrund, Kragen etwas anders gezeichnet als im 3D-Modell, Ärmelmotive ragen über den Ärmel hinaus.
+  // Soll = nur der Hintergrund (Motivlage ist bewusst nicht vorgegeben); bewertet wird visuell.
+  async function makeKi(modell) {
+    const prof = window.OversizeFlat.profile[modell], T = prof.teile, parts = {}, png = {};
+    const streifen = (x, w, h) => { x.fillStyle = '#f7d21e'; x.fillRect(0, 0, w, h); x.fillStyle = '#e4322b'; const s = 3 * PX; for (let y = s * 0.6; y < h; y += s) x.fillRect(0, y, w, PX * 0.35); };
+    for (const [key, [wc, hc]] of [['front', T.front], ['back', T.back], ['sleeveL', T.sleeve], ['sleeveR', T.sleeve], ['bg', T.collar]]) {
+      const c = canvas(wc * PX, hc * PX); streifen(c.getContext('2d'), c.width, c.height); parts[key] = await toBlob(c); png[key] = c.toDataURL('image/png');
+    }
+    parts.placket = '#f7d21e';
+    if (modell !== 'polo' && !window.ShirtModell) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'shirt-3d-modell.js?v=r17'; s.onload = res; s.onerror = rej; document.head.append(s); });
+    const prev = await window.Oversize3D.snapshot(parts, modell), pb = await createImageBitmap(prev);
+    const c = canvas(1536, 1024), x = c.getContext('2d'); x.drawImage(pb, 0, 0, 1536, 1024);
+    const P = await window.OversizeFlat._r18.projektion(modell), IW = 1536, IH = 1024;
+    const box = (names, half) => { const ids = names.map(n => P.names.indexOf(n) + 1).filter(Boolean); let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1, sx = 0, sy = 0, n = 0;
+      for (let y = 0; y < IH; y += 2) for (let xx = half * 768; xx < half * 768 + 768; xx += 2) if (ids.includes(P.teilId[y * IW + xx])) { x0 = Math.min(x0, xx); x1 = Math.max(x1, xx); y0 = Math.min(y0, y); y1 = Math.max(y1, y); sx += xx; sy += y; n++; }
+      return n ? {x0, x1, y0, y1, cx: sx / n, cy: sy / n} : null; };
+    const gruen = async src => { const i = await img(src), g = canvas(i.width, i.height), gx = g.getContext('2d'); gx.filter = 'hue-rotate(115deg) saturate(1.15)'; gx.drawImage(i, 0, 0); return g; };
+    const vorne = await gruen('motiv-vorne.png'), hinten = await gruen('motiv-hinten.png');
+    const kopf = canvas(vorne.width, vorne.height * 0.5); kopf.getContext('2d').drawImage(vorne, 0, 0);
+    // Kragen zuerst "falsch" zeichnen (verschoben + grösser), dann die Motive darüber
+    const roh = canvas(1536, 1024); roh.getContext('2d').drawImage(c, 0, 0);
+    for (const half of [0, 1]) { const b = box(['bg', 'placket'], half); if (!b) continue; const m = 14, w = b.x1 - b.x0 + 2 * m, h = b.y1 - b.y0 + 2 * m;
+      x.drawImage(roh, b.x0 - m, b.y0 - m, w, h, b.x0 - m - w * 0.03, b.y0 - m + 10, w * 1.06, h * 1.06); }
+    const f = box(['front'], 0), bk = box(['back'], 1);
+    const put = (src, cx, top, w, flip, rot = 0) => { const h = src.height * w / src.width; x.save(); x.translate(cx, top + h / 2); x.rotate(rot); if (flip) x.scale(-1, 1); x.drawImage(src, -w / 2, -h / 2, w, h); x.restore(); };
+    put(vorne, f.cx, f.y0 + (f.y1 - f.y0) * 0.3, (f.x1 - f.x0) * 0.5);
+    put(hinten, bk.cx, bk.y0 + (bk.y1 - bk.y0) * 0.2, (bk.x1 - bk.x0) * 0.5);
+    // Die echte KI malt Ärmelmotive entlang des Ärmels (er hängt ca. 50° schräg), nicht bildschirm-senkrecht
+    for (const half of [0, 1]) for (const s of ['sleeveL', 'sleeveR']) { const b = box([s], half), mid = half ? bk.cx : f.cx; if (!b) continue; const w = (b.x1 - b.x0) * 0.62;
+      put(kopf, b.cx, b.cy - w * kopf.height / kopf.width * 0.5, w, (s === 'sleeveL') !== !!half, (b.cx > mid ? -1 : 1) * 50 * Math.PI / 180); }
+    pb.close?.();
+    return {soll: png, vorschau: c.toDataURL('image/png'), prompt: 'Gelb-rot gestreiftes Polo, grüner Elefant vorne und hinten, Elefantenkopf auf den Ärmeln'};
+  }
+  return {make, makeKi, DESIGNS: Object.keys(DESIGNS), PX};
 })();
