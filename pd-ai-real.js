@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=8';
-import { buildPattern } from './pd-pattern.js?v=8';
-import { parseIdea } from './pd-ai.js?v=8';
+import { CONFIG } from './pd-config.js?v=9';
+import { buildPattern } from './pd-pattern.js?v=9';
+import { parseIdea } from './pd-ai.js?v=9';
 
 const W = 1536;
 const H = 1024;
@@ -21,7 +21,8 @@ const GREY = '#c8c8c8';
 const BODY_RULES = `WICHTIG – dies sind KEINE fertigen Shirts, sondern zwei flache Schnittteile eines Polo-Shirts für Allover-Sublimationsdruck:
 Links das VORDERTEIL (von aussen gesehen, oben der Halsausschnitt; die linke Brust des Trägers ist im Bild rechts, die rechte Brust links).
 Rechts das RÜCKENTEIL (von aussen gesehen, oben der Nacken; links im Bild ist die linke Seite des Trägers).
-Gestalte NUR die beiden weissen Flächen, vollständig und randlos bis an die Kante. Umriss, Grösse und Lage der Flächen exakt beibehalten. Alles ausserhalb bleibt grau.
+Jedes Teil steht in einem RECHTECK (weiss = das Schnittteil, leicht grau getönt = Ecken, die beim Zuschnitt weggeschnitten werden). Fülle JEDES RECHTECK VOLLSTÄNDIG bis in alle vier Ecken und Kanten – auch die getönten Ecken mit dem Hintergrund/Muster. Kein Rahmen, kein Rand, keine Kontur, keine Umrisslinie. Lage und Grösse der Rechtecke exakt beibehalten. Alles ausserhalb der Rechtecke bleibt mittelgrau.
+Motive, Figuren, Texte und Nummern NUR auf die weisse Fläche und mit etwas Abstand zu deren Umriss (Halsausschnitt, Armlöcher, Schultern, Seiten, Saum), damit beim Zuschnitt nichts angeschnitten wird. In den getönten Ecken nur Hintergrund/Muster.
 Die beiden Teile werden an den Seiten zusammengenäht und stehen im Bild genau auf gleicher Höhe (Saum unten auf derselben Linie). Alles, was um das Shirt herumläuft (Streifen, Bänder, Wellen, Farbverläufe, Flächen), muss auf Vorder- und Rückenteil auf EXAKT derselben Bildhöhe liegen, gleich breit sein und an den Aussenkanten nahtlos ineinander übergehen – also waagrecht von Kante zu Kante, keine schrägen oder versetzten Linien zwischen vorne und hinten.
 Flache Druckgrafik: keine Schatten, Falten, Nähte, Knöpfe, Kragen, Stoffstruktur oder Fotoeffekte, keine Menschen.
 Kragen und Knopfleiste werden separat genäht – nicht zeichnen.
@@ -30,12 +31,13 @@ Setze JEDES Detail des Kundenwunsches für Vorder- und Rückseite genau um (Farb
 
 // Gilt für jeden Aufruf: das Grau ist nur der Bildhintergrund, nie Teil des Designs.
 const NO_GREY = `
-GANZ WICHTIG: Das hellgraue Feld ist NUR die leere Fläche um die Schnittteile – es gehört NICHT zum Shirt. Male NIEMALS hellgrau in ein Schnittteil und lass keine Stelle eines Teils leer oder weiss stehen. Jedes Teil ist vollständig bis an seinen Umriss gestaltet.
+GANZ WICHTIG: Das mittelgraue Feld ist NUR die leere Fläche um die Rechtecke – es gehört NICHT zum Shirt. Male NIEMALS grau in ein Rechteck und lass keine Stelle eines Rechtecks leer, weiss oder grau getönt stehen. Jedes Rechteck ist vollständig randlos gestaltet.
 Wenn der Kunde „Hintergrund“, „nur Hintergrund“, „leer“, „weglassen“ oder „entfernen“ sagt, heisst das: dort nur die Grundfarbe bzw. das Grundmuster des Shirts (z. B. das Blätter- oder Streifenmuster bzw. die Grundfarbe), so als wäre das Motiv nie da gewesen – NICHT grau, NICHT weiss, NICHT leer.`;
 
 const sleeveRules = (rf) => `WICHTIG – links im Bild sind Vorderteil und Rückenteil eines Polo-Shirts als fertig gestaltete, flache Schnittteile: nur REFERENZ, nicht verändern.
 Rechts sind die zwei ÄRMEL als flache Schnittteile (oben die Ärmelkugel/Schulter, unten der Ärmelsaum): das OBERE Teil ist der ${rf ? 'RECHTE' : 'LINKE'} Ärmel, das UNTERE Teil ist der ${rf ? 'LINKE' : 'RECHTE'} Ärmel des Trägers (steht auch als Beschriftung im grauen Feld darüber), beide von aussen gesehen. Links und rechts NIE verwechseln: „${rf ? 'rechter' : 'linker'} Ärmel“ = OBERES Teil, „${rf ? 'linker' : 'rechter'} Ärmel“ = UNTERES Teil. Die Beschriftungen unverändert stehen lassen.
-Gestalte NUR die beiden weissen Ärmel-Flächen, vollständig und randlos bis an die Kante. Umriss, Grösse und Lage exakt beibehalten. Alles ausserhalb bleibt wie es ist.
+Jeder Ärmel steht in einem RECHTECK (weiss = das Ärmel-Schnittteil, leicht grau getönt = Ecken, die beim Zuschnitt weggeschnitten werden – v. a. oben links und rechts neben der runden Ärmelkugel). Fülle JEDES RECHTECK VOLLSTÄNDIG bis in alle Ecken und Kanten, auch die getönten Ecken mit dem Hintergrund/Muster. Kein Rahmen, kein Rand, keine Kontur. Lage und Grösse exakt beibehalten. Alles ausserhalb der Rechtecke bleibt wie es ist.
+Motive, Logos, Texte NUR auf die weisse Fläche, mittig und mit Abstand zum Umriss, damit beim Zuschnitt nichts angeschnitten wird.
 Hintergrund der Ärmel: dieselbe Grundfarbe und – falls vorhanden – dasselbe flächige Muster (z. B. Streifen, Farbverlauf) wie die Referenz, damit das Polo zusammenpasst.
 Einzelne Motive, Figuren, Logos, Texte oder Nummern der Referenz (z. B. ein Tier vorne oder hinten) NICHT auf die Ärmel kopieren. Keine eigenen Verzierungen erfinden.
 Auf die Ärmel kommt NUR, was der Kunde ausdrücklich für die Ärmel wünscht – genau auf den gewünschten Ärmel (oberes Teil = ${rf ? 'RECHTER' : 'LINKER'} Ärmel, unteres Teil = ${rf ? 'LINKER' : 'RECHTER'} Ärmel), mittig auf der Aussenseite. Sagt der Kunde nichts zu den Ärmeln: nur Grundfarbe/Muster.
@@ -67,7 +69,13 @@ function canvas() {
   return c;
 }
 
+// Druckfläche für die KI: ein Rechteck etwas grösser als das Schnittteil. Die KI muss nur das
+// Rechteck randlos füllen – den exakten Zuschnitt macht danach das Programm nach dem Herstellerschnitt.
+// Was weggeschnitten wird, ist im Rechteck leicht getönt (dort nur Hintergrund, keine Motive).
+export const MARGIN = 18;
 function drawWhite(ctx, piece, pl) {
+  ctx.fillStyle = '#e6e6e6';
+  ctx.fillRect(pl.ox - MARGIN, pl.oy - MARGIN, pl.w + 2 * MARGIN, pl.h + 2 * MARGIN);
   ctx.fillStyle = '#ffffff';
   pathMm(ctx, piece.bleed, pl.place);
   ctx.fill();
@@ -79,10 +87,10 @@ export function bodyLayout(pattern) {
   const back = get('back');
   const hMax = Math.max(front.bounds.h, back.bounds.h);
   const wMax = Math.max(front.bounds.w, back.bounds.w);
-  const k = Math.min((H - 40) / hMax, (W / 2 - 110) / wMax);
+  const k = Math.min((H - 40 - 2 * MARGIN) / hMax, (W / 2 - 110 - 2 * MARGIN) / wMax);
   // Beide Teile mit dem Saum auf exakt derselben Bildzeile: Seitennähte sind gleich lang,
   // damit liegt alles Waagrechte (Streifen, Bänder) vorne und hinten auf gleicher Höhe.
-  const bottom = H - 20;
+  const bottom = H - 20 - MARGIN;
   const at = (piece, x0) => {
     const pl = placement(piece, x0, 0, W / 2 - 80, 0, k);
     const oy = bottom - piece.bounds.h * k;
@@ -103,7 +111,7 @@ export function sleeveLayout(pattern, rf = false) {
   const x0 = W / 2 + 20;
   const wBox = W / 2 - 40;
   const hBox = (H - 60) / 2;
-  const k = Math.min(wBox / sl.bounds.w, hBox / sl.bounds.h);
+  const k = Math.min((wBox - 2 * MARGIN) / sl.bounds.w, (hBox - 2 * MARGIN) / sl.bounds.h);
   const yl = rf ? 40 + hBox : 20;
   const yr = rf ? 20 : 40 + hBox;
   return { sleeve_l: placement(sl, x0, yl, wBox, hBox, k), sleeve_r: placement(sr, x0, yr, wBox, hBox, k) };
@@ -139,13 +147,13 @@ async function sleeveTemplate(pattern, bodyImg, prevSleeves, rf = false) {
   }
   // Beschriftung im grauen Feld (wird nicht ausgeschnitten): welcher Ärmel ist welcher
   ctx.fillStyle = GREY;
-  ctx.fillRect(W / 2, L.sleeve_l.oy - 34, W / 2, 30);
-  ctx.fillRect(W / 2, L.sleeve_r.oy - 34, W / 2, 30);
+  ctx.fillRect(W / 2, L.sleeve_l.oy - MARGIN - 34, W / 2, 30);
+  ctx.fillRect(W / 2, L.sleeve_r.oy - MARGIN - 34, W / 2, 30);
   ctx.fillStyle = '#333';
   ctx.font = 'bold 24px Arial, sans-serif';
   ctx.textBaseline = 'bottom';
-  ctx.fillText(`LINKER ÄRMEL (${rf ? 'unten' : 'oben'})`, W / 2 + 30, L.sleeve_l.oy - 8);
-  ctx.fillText(`RECHTER ÄRMEL (${rf ? 'oben' : 'unten'})`, W / 2 + 30, L.sleeve_r.oy - 8);
+  ctx.fillText(`LINKER ÄRMEL (${rf ? 'unten' : 'oben'})`, W / 2 + 30, L.sleeve_l.oy - MARGIN - 8);
+  ctx.fillText(`RECHTER ÄRMEL (${rf ? 'oben' : 'unten'})`, W / 2 + 30, L.sleeve_r.oy - MARGIN - 8);
   return toBlob(c);
 }
 
