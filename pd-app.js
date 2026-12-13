@@ -1,7 +1,7 @@
 import { buildPattern } from './pd-pattern.js';
 import { ADULT_SIZES, KID_SIZES, SIZE_ORDER, KID_D_RATIO } from './pd-sizes.js';
 import { renderPiece, layoutPieces } from './pd-render.js';
-import { generateDesign } from './pd-ai.js';
+import { generateDesign, changeDesign } from './pd-ai.js';
 
 const $ = (id) => document.getElementById(id);
 const state = { design: null, prompt: '', previewSize: 'M', viewer: null, busy: false };
@@ -103,18 +103,54 @@ async function onGenerate() {
   state.busy = true;
   updateButtons();
   $('generate').disabled = true;
+  $('change').disabled = true;
   setStatus('Die KI gestaltet Ihr Polo …');
   try {
-    state.design = await generateDesign({ prompt, imageFile: file });
+    state.design = await generateDesign({ prompt, imageFile: file, onStep: (t) => setStatus(t) });
     state.prompt = prompt;
     drawPattern();
-    setStatus(state.design.source === 'demo' ? 'Fertig! (Demo-KI – echte KI wird angebunden)' : 'Fertig!');
+    setStatus(
+      state.design.source === 'demo'
+        ? 'Fertig! (Demo-KI – nur auf shirtbox.ch ist die echte KI aktiv)'
+        : 'Fertig! Etwas anders? Schreiben Sie oben nur die Änderung hin und klicken Sie auf „Nur das ändern“.',
+    );
   } catch (e) {
     console.error(e);
     setStatus(`Das hat nicht geklappt: ${e.message}`, true);
   } finally {
     state.busy = false;
     $('generate').disabled = false;
+    $('change').disabled = false;
+    $('change').hidden = !state.design;
+    updateButtons();
+  }
+}
+
+async function onChange() {
+  const change = $('prompt').value.trim();
+  if (!state.design) return onGenerate();
+  if (!change || change === state.prompt) {
+    setStatus('Bitte oben nur die gewünschte Änderung hinschreiben, z. B. „Löwe grösser, Schrift in Gold“.', true);
+    return;
+  }
+  state.busy = true;
+  updateButtons();
+  $('generate').disabled = true;
+  $('change').disabled = true;
+  setStatus('Die KI ändert Ihr Polo …');
+  try {
+    const fullPrompt = `${state.prompt}\n${change}`;
+    state.design = await changeDesign({ design: state.design, change, fullPrompt, imageFile: $('logo').files[0] || null, onStep: (t) => setStatus(t) });
+    state.prompt = fullPrompt;
+    drawPattern();
+    setStatus('Geändert! Weitere Änderung? Einfach wieder hinschreiben und „Nur das ändern“ klicken.');
+  } catch (e) {
+    console.error(e);
+    setStatus(`Das hat nicht geklappt: ${e.message}`, true);
+  } finally {
+    state.busy = false;
+    $('generate').disabled = false;
+    $('change').disabled = false;
     updateButtons();
   }
 }
@@ -214,6 +250,7 @@ async function onExport() {
 buildSizeInputs();
 setupMic();
 $('generate').addEventListener('click', onGenerate);
+$('change').addEventListener('click', onChange);
 $('logo').addEventListener('change', () => ($('logoName').textContent = $('logo').files[0]?.name || ''));
 $('previewSize').addEventListener('change', (e) => {
   state.previewSize = e.target.value;

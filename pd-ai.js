@@ -346,21 +346,17 @@ export function fileToImage(file) {
   return loadImage(URL.createObjectURL(file));
 }
 
-export async function generateDesign({ prompt, imageFile }) {
+// Neues Design: echte KI auf shirtbox.ch, sonst Demo-KI
+export async function generateDesign({ prompt, imageFile, onStep }) {
   const logo = imageFile ? await fileToImage(imageFile) : null;
   if (!CONFIG.aiEndpoint) return demoDesign(prompt, logo);
+  const { aiNewDesign } = await import('./pd-ai-real.js');
+  return aiNewDesign({ prompt: prompt || 'Gestalte ein passendes Polo mit dem mitgeschickten Logo.', logoImg: logo, onStep });
+}
 
-  const fd = new FormData();
-  fd.append('prompt', prompt);
-  fd.append('model', 'polo');
-  if (imageFile) fd.append('image', imageFile);
-  const r = await fetch(CONFIG.aiEndpoint, { method: 'POST', body: fd });
-  if (!r.ok) throw new Error(`KI-Server antwortet mit ${r.status}`);
-  const j = await r.json();
-  const layers = {};
-  for (const zone of ['front', 'back', 'sleeve', 'collar', 'placket']) {
-    const url = j.layers?.[zone];
-    layers[zone] = url ? { draw: imageDraw(await loadImage(url), 'cover') } : null;
-  }
-  return { source: 'ai', background: j.background || '#ffffff', trim: j.trim || null, layers };
+// Änderung: nur das Gewünschte ändern (echte KI), Demo-KI erstellt neu
+export async function changeDesign({ design, change, fullPrompt, imageFile, onStep }) {
+  if (design?.source !== 'ai') return generateDesign({ prompt: fullPrompt, imageFile, onStep });
+  const { aiChangeDesign } = await import('./pd-ai-real.js');
+  return aiChangeDesign({ design, change, onStep });
 }
