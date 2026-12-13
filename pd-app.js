@@ -4,10 +4,10 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=20';
-import { renderPiece, layoutPieces } from './pd-render.js?v=20';
-import { generateDesign, changeDesign } from './pd-ai.js?v=20';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=20';
+import { buildPattern } from './pd-pattern.js?v=21';
+import { renderPiece, layoutPieces } from './pd-render.js?v=21';
+import { generateDesign, changeDesign } from './pd-ai.js?v=21';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=21';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
@@ -179,7 +179,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=20');
+  const { openViewer } = await import('./pd-viewer3d.js?v=21');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -188,7 +188,7 @@ async function showResult() {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=20');
+  const { openViewer } = await import('./pd-viewer3d.js?v=21');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');

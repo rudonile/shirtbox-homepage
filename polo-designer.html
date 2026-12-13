@@ -4,7 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Shirt gestalten · ShirtBOX.ch</title>
-  <link rel="stylesheet" href="pd-styles.css?v=20" />
+  <link href="shirtbox-icon.svg" rel="icon" type="image/svg+xml"/>
+  <link href="shirtbox.css?v=20261025-raster" rel="stylesheet"/>
+  <link href="marke.css?v=20261025-raster" rel="stylesheet"/>
+  <link rel="stylesheet" href="pd-styles.css?v=21" />
   <script type="importmap">
     {
       "imports": {
@@ -17,17 +20,14 @@
     }
   </script>
 </head>
-<body>
-  <header class="top">
-    <a class="brand" href="index.html"><span class="b1">shirt</span><span class="b2">box</span><span class="b3">.ch</span></a>
-    <div class="subtitle">Shirt selbst gestalten</div>
-    <nav class="topNav" aria-label="Hauptnavigation"><a href="index.html">Startseite</a><a href="shirts-live.html">Shirts live</a><a href="faq.html">FAQs</a><a href="ueber-uns.html">Über uns</a></nav>
-    <a id="cartLink" class="cartLink" href="bestellen.html" hidden>🛒 Zur Bestellung</a>
-  </header>
+<body class="design-page polo-page">
+  <!-- Kopfzeile genau wie auf allen anderen ShirtBOX-Seiten -->
+  <header class="masthead"> <a aria-label="ShirtBOX.ch – Startseite" class="brand" href="index.html"><img class="logo-icon" src="shirtbox-icon.svg" alt="" width="64" height="64"/><span class="logo-word">shirt<b>box</b><small>.ch</small></span></a> <nav aria-label="Hauptnavigation"><a href="index.html">Startseite</a><a aria-current="page" href="polo-designer.html">Shirt erstellen</a><a href="shirts-live.html">Shirts live</a><a href="faq.html">FAQs</a><a href="ueber-uns.html">Über uns</a></nav> <a class="mobile-order-shortcut" href="bestellen.html#bestellen" hidden aria-hidden="true">Zur Bestellung</a> <div aria-label="Sprache / Language" class="language-switch"><button data-lang="de" type="button">DE</button><button data-lang="en" type="button">EN</button></div> </header>
 
   <main class="flow">
     <div id="again" class="again" hidden>
       ✔ <span id="againText"></span> Sie gestalten jetzt ein weiteres Polo – wieder mit Grösse, Design und Bestellen.
+      <a id="cartLink" class="cartLink" href="bestellen.html" hidden>🛒 Zur Bestellung</a>
     </div>
 
     <!-- Modell -->
@@ -112,6 +112,8 @@
   </main>
 
   <script defer src="design-uebernahme.js?v=polo1"></script>
-  <script type="module" src="pd-app.js?v=20"></script>
+  <script defer src="navigation.js?v=20261114-hochformat-2"></script>
+  <script defer src="language.js?v=g2-20261213"></script>
+  <script type="module" src="pd-app.js?v=21"></script>
 </body>
 </html>
