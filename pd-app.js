@@ -4,10 +4,10 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=17';
-import { renderPiece, layoutPieces } from './pd-render.js?v=17';
-import { generateDesign, changeDesign } from './pd-ai.js?v=17';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=17';
+import { buildPattern } from './pd-pattern.js?v=18';
+import { renderPiece, layoutPieces } from './pd-render.js?v=18';
+import { generateDesign, changeDesign } from './pd-ai.js?v=18';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=18';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
@@ -173,7 +173,7 @@ function setupInput() {
 // ---------- Ergebnis: 3D + Schnittmuster ----------
 async function showResult() {
   $('result').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=17');
+  const { openViewer } = await import('./pd-viewer3d.js?v=18');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
