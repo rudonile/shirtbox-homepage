@@ -4,10 +4,10 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=21';
-import { renderPiece, layoutPieces } from './pd-render.js?v=21';
-import { generateDesign, changeDesign } from './pd-ai.js?v=21';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=21';
+import { buildPattern } from './pd-pattern.js?v=22';
+import { renderPiece, layoutPieces } from './pd-render.js?v=22';
+import { generateDesign, changeDesign } from './pd-ai.js?v=22';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=22';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
@@ -76,6 +76,22 @@ function switchToChangeMode() {
   $('trimHint').hidden = true;
 }
 
+// Animation über dem Polo, solange die KI arbeitet – damit man sieht: jetzt entsteht das Design.
+let magicTimer = 0;
+function magic(on, isChange) {
+  const box = $("magic");
+  clearInterval(magicTimer);
+  box.hidden = !on;
+  $("turnHint").classList.toggle("busyHide", on);
+  if (!on) return;
+  const texts = isChange
+    ? ["✨ Ihre Änderung wird umgesetzt …", "🎨 Farben und Motive werden angepasst …", "✂️ Alles wird aufs Schnittmuster gelegt …", "🧵 Gleich fertig …"]
+    : ["✨ Ihr Polo wird gestaltet …", "🎨 Farben werden gemischt …", "🖌️ Motive werden gezeichnet …", "✂️ Alles wird aufs Schnittmuster gelegt …", "🧵 Gleich fertig …"];
+  let i = 0;
+  $("magicText").textContent = texts[0];
+  magicTimer = setInterval(() => { i = Math.min(i + 1, texts.length - 1); $("magicText").textContent = texts[i]; }, 9000);
+}
+
 async function onGenerate() {
   if (state.busy || !state.size) return;
   const text = $('prompt').value.trim();
@@ -92,6 +108,7 @@ async function onGenerate() {
   refreshButtons();
   const isChange = !!state.design;
   addHistory(isChange ? 'Änderung' : 'Ihr Wunsch', text || '(Foto/Logo)');
+  magic(true, isChange);
   status(isChange ? 'Die KI ändert Ihr Polo … (ca. 1–2 Min.)' : 'Die KI gestaltet Ihr Polo … (ca. 2 Min.)', 'busy');
   try {
     if (!isChange) {
@@ -121,6 +138,7 @@ async function onGenerate() {
     $('history').hidden = !state.history.length;
     status(`Das hat leider nicht geklappt: ${e.message} Bitte nochmals versuchen.`, 'error');
   } finally {
+    magic(false);
     state.busy = false;
     refreshButtons();
   }
@@ -179,7 +197,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=21');
+  const { openViewer } = await import('./pd-viewer3d.js?v=22');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -188,7 +206,7 @@ async function showResult() {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=21');
+  const { openViewer } = await import('./pd-viewer3d.js?v=22');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');

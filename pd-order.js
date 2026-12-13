@@ -3,8 +3,8 @@
 // Die Produktionsdateien werden hier vorbereitet, aber erst beim Absenden der Bestellung
 // von der Bestellseite an shirtbox geschickt (Mail "Zum Weiterleiten").
 
-import { buildPattern } from './pd-pattern.js?v=21';
-import { renderPiece } from './pd-render.js?v=21';
+import { buildPattern } from './pd-pattern.js?v=22';
+import { renderPiece } from './pd-render.js?v=22';
 
 // Bestellbare Grössen wie auf der Bestellseite ("gewohnte Grösse"). Gedruckt wird – wie bei allen
 // Modellen im Shop – genau in dieser Grösse (keine Umrechnung).
@@ -55,7 +55,7 @@ export async function addToOrder({ design, orderSize, prompt, snapshot = null, o
   onProgress('Vorschau wird erstellt …');
   // Bild wie in der 3D-Ansicht (mit Kragen); ohne 3D: flache Schnittteile
   const preview = (snapshot && (await snapshot().catch(() => null))) || (await previewImage(design, printSize));
-  const { exportForOrder } = await import('./pd-export.js?v=21');
+  const { exportForOrder } = await import('./pd-export.js?v=22');
   const { files, info } = await exportForOrder({
     design,
     printSize,
