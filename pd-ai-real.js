@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=14';
-import { buildPattern } from './pd-pattern.js?v=14';
-import { parseIdea } from './pd-ai.js?v=14';
+import { CONFIG } from './pd-config.js?v=15';
+import { buildPattern } from './pd-pattern.js?v=15';
+import { parseIdea } from './pd-ai.js?v=15';
 
 const W = 1536;
 const H = 1024;
@@ -393,28 +393,103 @@ export function findRect(d, w, h, R, pad = 90) {
   return found;
 }
 
-function normalize(img, pls) {
+// Die KI malt beim Ärmel oft ihre eigene Ärmelform statt des ganzen Rechtecks. Hier wird die gemalte
+// Form exakt auf den echten Schnitt gezogen: zuerst jede Zeile (gemalte Breite → Schnittbreite), dann jede
+// Spalte (gemalte Höhe → Schnitthöhe). So hat jeder Punkt des Schnittteils echten Bildinhalt – nichts wird
+// verschmiert oder aufgefüllt. inPiece: Uint8Array (1 = gehört zum Schnittteil inkl. Beschnitt).
+export function fitShape(d, w, h, inPiece, R) {
+  const x0 = Math.max(0, Math.floor(R.x));
+  const x1 = Math.min(w, Math.ceil(R.x + R.w));
+  const y0 = Math.max(0, Math.floor(R.y));
+  const y1 = Math.min(h, Math.ceil(R.y + R.h));
+  const painted = (x, y) => !isGrey(d, (y * w + x) * 4);
+  // erste/letzte Stelle mit mindestens 3 Punkten am Stück (einzelne Störpixel zählen nicht)
+  const span = (get, a, b, minRun = 3) => {
+    let s0 = -1;
+    let s1 = -1;
+    let run = 0;
+    for (let i = a; i < b; i++) {
+      run = get(i) ? run + 1 : 0;
+      if (run === minRun) {
+        s0 = i - minRun + 1;
+        break;
+      }
+    }
+    run = 0;
+    for (let i = b - 1; i >= a; i--) {
+      run = get(i) ? run + 1 : 0;
+      if (run === minRun) {
+        s1 = i + minRun - 1;
+        break;
+      }
+    }
+    return s0 >= 0 && s1 > s0 ? [s0, s1] : null;
+  };
+  const tmp = new Uint8ClampedArray(Math.max(x1 - x0, y1 - y0) * 4);
+  // 1) Zeilen
+  for (let y = y0; y < y1; y++) {
+    const t = span((x) => inPiece[y * w + x], x0, x1, 1);
+    const sp = span((x) => painted(x, y), x0, x1);
+    if (!t || !sp) continue;
+    for (let x = t[0]; x <= t[1]; x++) {
+      const sx = t[1] === t[0] ? sp[0] : sp[0] + ((x - t[0]) * (sp[1] - sp[0])) / (t[1] - t[0]);
+      const a = Math.floor(sx);
+      const f = sx - a;
+      const b = Math.min(sp[1], a + 1);
+      for (let c = 0; c < 4; c++) tmp[(x - t[0]) * 4 + c] = d[(y * w + a) * 4 + c] * (1 - f) + d[(y * w + b) * 4 + c] * f;
+    }
+    for (let x = t[0]; x <= t[1]; x++) for (let c = 0; c < 4; c++) d[(y * w + x) * 4 + c] = tmp[(x - t[0]) * 4 + c];
+  }
+  // 2) Spalten
+  for (let x = x0; x < x1; x++) {
+    const t = span((y) => inPiece[y * w + x], y0, y1, 1);
+    const sp = span((y) => painted(x, y), y0, y1);
+    if (!t || !sp) continue;
+    for (let y = t[0]; y <= t[1]; y++) {
+      const sy = t[1] === t[0] ? sp[0] : sp[0] + ((y - t[0]) * (sp[1] - sp[0])) / (t[1] - t[0]);
+      const a = Math.floor(sy);
+      const f = sy - a;
+      const b = Math.min(sp[1], a + 1);
+      for (let c = 0; c < 4; c++) tmp[(y - t[0]) * 4 + c] = d[(a * w + x) * 4 + c] * (1 - f) + d[(b * w + x) * 4 + c] * f;
+    }
+    for (let y = t[0]; y <= t[1]; y++) for (let c = 0; c < 4; c++) d[(y * w + x) * 4 + c] = tmp[(y - t[0]) * 4 + c];
+  }
+}
+
+function normalize(img, pls, pattern = null) {
   const c = imgCanvas(img);
   const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
   const src = imgCanvas(img);
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d', { willReadFrequently: true });
   for (const pl of pls) {
     const R = { x: pl.ox - MARGIN, y: pl.oy - MARGIN, w: pl.w + 2 * MARGIN, h: pl.h + 2 * MARGIN };
     const f = findRect(d, W, H, R);
     if (!f) continue;
     ctx.drawImage(src, f.x, f.y, f.w, f.h, R.x, R.y, R.w, R.h);
   }
+  // Ärmel: gemalte Form exakt auf den Schnitt ziehen
+  const sleeves = pattern ? pls.filter((pl) => String(pl.id).startsWith('sleeve')) : [];
+  if (sleeves.length) {
+    const id = ctx.getImageData(0, 0, W, H);
+    for (const pl of sleeves) {
+      const md = pieceMask(pattern, [pl]);
+      const inPiece = new Uint8Array(W * H);
+      for (let p = 0; p < W * H; p++) inPiece[p] = md[p * 4] >= 128 ? 1 : 0;
+      fitShape(id.data, W, H, inPiece, { x: pl.ox - MARGIN, y: pl.oy - MARGIN, w: pl.w + 2 * MARGIN, h: pl.h + 2 * MARGIN });
+    }
+    ctx.putImageData(id, 0, 0);
+  }
   return c;
 }
 
 // KI-Aufruf mit Prüfung: bleibt Grau in einem Teil, einmal neu auf frischer Vorlage, dann Rest füllen.
 async function callChecked(prompt, blob, pattern, pls, retry, wish = '', photo = false) {
-  let img = normalize(await callAI(prompt, blob), pls);
+  let img = normalize(await callAI(prompt, blob), pls, pattern);
   // Mit Kundenfoto: Graue/weisse Stellen können zum Foto-Motiv gehören – nichts übermalen,
   // nur bei grossen leeren Flächen einmal neu versuchen.
   if (photo) {
     if (greyShare(img, pattern, pls) > 0.2 && retry) {
-      const again = normalize(await callAI(retry.prompt, await retry.blob()), pls);
+      const again = normalize(await callAI(retry.prompt, await retry.blob()), pls, pattern);
       if (greyShare(again, pattern, pls) < greyShare(img, pattern, pls)) img = again;
     }
     return img;
@@ -422,8 +497,8 @@ async function callChecked(prompt, blob, pattern, pls, retry, wish = '', photo =
   // Wünscht der Kunde selbst Hellgrau/Silber, ist Grau gewollt – dann nichts prüfen oder füllen.
   if (/hellgrau|silber|melier|grau(es|e|en)? (polo|shirt)|polo in grau/i.test(wish)) return img;
   let share = greyShare(img, pattern, pls);
-  for (let n = 0; n < 2 && share > 0.02 && retry; n++) {
-    const again = normalize(await callAI(retry.prompt, await retry.blob()), pls);
+  for (let n = 0; n < 2 && share > 0.04 && retry; n++) {
+    const again = normalize(await callAI(retry.prompt, await retry.blob()), pls, pattern);
     const s2 = greyShare(again, pattern, pls);
     if (s2 < share) {
       img = again;
