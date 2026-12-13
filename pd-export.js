@@ -5,11 +5,11 @@
 
 import { jsPDF } from 'jspdf';
 import { zipSync, strToU8 } from 'fflate';
-import { buildPattern } from './pd-pattern.js?v=16';
-import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=16';
-import { setPngDpi } from './pd-png-dpi.js?v=16';
+import { buildPattern } from './pd-pattern.js?v=17';
+import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=17';
+import { setPngDpi } from './pd-png-dpi.js?v=17';
 
-import { pngName, pdfName, safe } from './pd-names.js?v=16';
+import { pngName, pdfName, safe } from './pd-names.js?v=17';
 
 function makeCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -128,7 +128,7 @@ export async function exportForOrder({ design, printSize, customerSize, number =
         druckgroesse: printSize,
         kundengroesse: customerSize,
         hinweise: [
-          `Kundengrösse ${customerSize} → Druckvorlage ${printSize} (zwei Grössen grösser, wie bei allen Modellen).`,
+          `Grösse ${printSize} (Schnittmuster in der bestellten Grösse).`,
           `Kragen und Knopfleiste: ${design.trim ? `Farbe ${design.trim} (Kundenwunsch)` : `Grundfarbe ${design.background}`}.`,
           'PDF: alle Schnittteile 1:1, eine Seite je Teil, Schnittlinie als Vektor, Druckbild bis 5 mm über die Schnittlinie.',
           `PNG: je Schnittteil verlustfrei, ${pngDpi} dpi im Massstab 1:1.`,

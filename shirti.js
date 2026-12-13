@@ -40,7 +40,7 @@
     {id: 'lieferung', ask: 'Wie lange dauert die Lieferung?', keys: {liefer: 4, dauer: 3, lang: 2, wann: 3, komm: 2, erhalt: 2, bekomm: 2, versand: 3, ankomm: 3, post: 2, tage: 2, zeit: 2},
       a: 'Die Lieferzeit beträgt ca. <b>14 Tage</b> (± einige Tage), gerechnet ab Zahlungseingang und sobald alle nötigen Angaben vorliegen. Bei absehbaren Verzögerungen wirst du informiert. Der Versand ist im Preis inbegriffen.'},
     {id: 'groesse', ask: 'Welche Grösse soll ich wählen?', keys: {groess: 4, size: 4, xl: 3, passt: 3, masse: 3, tabelle: 3, klein: 1},
-      a: 'Wähle im Bestellformular deine gewohnte Grösse von S bis 5XL. Über dem Auswahlfeld kannst du die Grössentabelle mit den Shirtmassen aufklappen. Da es asiatische Grössen sind, wird automatisch zwei Grössen grösser bestellt (z. B. S → L). Du kannst beliebig viele Grössen und Stückzahlen kombinieren.'},
+      a: 'Wähle im Bestellformular deine gewohnte Grösse von S bis 5XL. Über dem Auswahlfeld kannst du die Grössentabelle mit den Shirtmassen aufklappen. Du kannst beliebig viele Grössen und Stückzahlen kombinieren.'},
     {id: 'modelle', ask: 'Welche Shirt-Modelle gibt es?', keys: {modell: 4, polo: 4, zip: 4, reissverschluss: 4, kragen: 3, schnitt: 3, art: 1},
       a: 'Es gibt zwei Modelle: das <b>Polo-Shirt</b> mit Kragen und Knopfleiste und das <b>Zip-Shirt</b> mit Stehkragen und kurzem Reissverschluss. Du wählst das Modell im Designer als ersten Schritt.'},
     {id: 'material', ask: 'Aus welchem Material ist das Shirt?', keys: {material: 5, stoff: 4, polytex: 5, gsm: 4, qualitaet: 3, druck: 2, sublimation: 4, atmungsaktiv: 3},

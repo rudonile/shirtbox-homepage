@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=16';
-import { buildPattern } from './pd-pattern.js?v=16';
-import { parseIdea } from './pd-ai.js?v=16';
+import { CONFIG } from './pd-config.js?v=17';
+import { buildPattern } from './pd-pattern.js?v=17';
+import { parseIdea } from './pd-ai.js?v=17';
 
 const W = 1536;
 const H = 1024;

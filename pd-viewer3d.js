@@ -4,8 +4,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { renderPiece } from './pd-render.js?v=16';
-import { buildGarment, createSim } from './pd-sim3d.js?v=16';
+import { renderPiece } from './pd-render.js?v=17';
+import { buildGarment, createSim } from './pd-sim3d.js?v=17';
 
 function pieceTexture(piece, design, extra = null, maxPx = 4096) {
   const b = piece.bounds;

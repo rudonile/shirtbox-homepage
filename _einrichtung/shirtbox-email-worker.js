@@ -70,7 +70,8 @@ export default {async fetch(request,env,ctx){
 const MAX_ORDER_BODY = 40 * 1024 * 1024;
 const MAX_MAIL_IMAGE = 1.5 * 1024 * 1024, MAX_PRINT_FILE = 12 * 1024 * 1024;
 const PRICE_FIRST = 8900, PRICE_MORE = 8010;
-const ORDER_SIZE = {S:'L',M:'XL',L:'XXL',XL:'3XL',XXL:'4XL','3XL':'5XL','4XL':'6XL','5XL':'7XL'};
+// Bestellt wird genau die Grösse, die der Kunde wählt (keine Umrechnung mehr).
+const ORDER_SIZE = Object.fromEntries(['S','M','L','XL','XXL','3XL','4XL','5XL'].map(s => [s, s]));
 const TWINT = '079 915 48 24', WHATSAPP = '076 469 01 00', WHATSAPP_LINK = 'https://wa.me/41764690100';
 const chf = cents => `CHF ${(cents / 100).toFixed(2)}`;
 const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -131,7 +132,7 @@ function buildOrderMail(order, number, imageIds) {
         <td style="${font}font-size:17px;font-weight:bold;color:#090c13">Design ${d.number} – ${d.model}</td>
         <td align="right" style="${font}font-size:16px;font-weight:bold;color:#090c13">${chf(d.subtotal)}</td>
       </tr>
-      ${d.rows.map(r => `<tr><td colspan="2" style="${font}font-size:14px;color:#3d4554;padding-top:6px">Grösse <b>${r.size}</b> · ${r.count} Stück <span style="color:#8a909c;font-size:12.5px">(${d.model === 'Hoodie' ? 'Bestellgrösse' : 'asiatische Grösse'} ${r.ordered})</span></td></tr>`).join('')}
+      ${d.rows.map(r => `<tr><td colspan="2" style="${font}font-size:14px;color:#3d4554;padding-top:6px">Grösse <b>${r.size}</b> · ${r.count} Stück</td></tr>`).join('')}
       </table>
     </td></tr>
   </table>
@@ -209,7 +210,7 @@ function buildOrderMail(order, number, imageIds) {
 </body></html>`;
   const text = [`Vielen Dank, ${c.vorname}!`, '', `Ihre Bestellung ${number} ist bei uns eingegangen.`, '',
     `JETZT BEZAHLEN: ${chf(total)} per TWINT an ${TWINT} (ShirtBOX), Mitteilung: ${number}`, 'Die Anfertigung startet nach Zahlungseingang.', '',
-    'IHRE SHIRTS', ...designs.map(d => `Design ${d.number} (${d.model}): ${d.rows.map(r => `Grösse ${r.size} × ${r.count} (${d.model === 'Hoodie' ? 'Bestellgrösse' : 'asiatische Grösse'} ${r.ordered})`).join(', ')} – ${chf(d.subtotal)}`), '',
+    'IHRE SHIRTS', ...designs.map(d => `Design ${d.number} (${d.model}): ${d.rows.map(r => `Grösse ${r.size} × ${r.count}`).join(', ')} – ${chf(d.subtotal)}`), '',
     `Total (${quantity} Shirt${quantity === 1 ? '' : 's'}): ${chf(total)} inkl. MwSt. und Versand`, '',
     'LIEFERADRESSE', `${c.vorname} ${c.nachname}`, c.strasse, `${c.plz} ${c.ort}`, c.land, '',
     'Lieferung in ca. 14 Tagen (± einige Tage) nach Zahlungseingang.', `Fragen? WhatsApp ${WHATSAPP} oder Antwort auf diese E-Mail.`, '',
@@ -235,7 +236,7 @@ function buildShopMail(order, number, imageIds, printNames, originalNames) {
       ${imageIds[i] ? `<tr><td style="padding:10px 10px 0"><img src="cid:${imageIds[i]}" width="516" alt="Design ${d.number}" style="display:block;width:100%;max-width:516px;height:auto;border:0;border-radius:10px;background:#747474"></td></tr>` : ''}
       <tr><td style="${font}padding:12px 16px 14px;font-size:14px;line-height:1.55;color:#3d4554">
         <b style="font-size:16px;color:#090c13">Design ${d.number}</b> · ${d.count} Shirt${d.count === 1 ? '' : 's'} · ${chf(d.subtotal)}<br>
-        ${d.rows.map(r => `Kunde ${r.size} → <b style="color:#090c13">bestellen ${r.ordered}</b> × ${r.count}`).join('<br>')}<br>
+        ${d.rows.map(r => `Grösse <b style="color:#090c13">${r.size}</b> × ${r.count}`).join('<br>')}<br>
         <span style="color:${printNames[i] ? '#1f9d61' : '#c42b1c'}">${printNames[i] ? `📎 Druckdatei: ${esc(printNames[i])}` : '⚠ Druckdatei fehlt'}</span>
         ${originalNames[i]?.length ? `<br><span style="color:#1f9d61">📎 Originalbilder: ${originalNames[i].map(esc).join(', ')}</span>` : ''}
         <br><span style="color:${d.rights ? '#1f9d61' : '#c42b1c'}">${d.rights ? '✓ Bildrechte bestätigt' : '⚠ Bildrechte nicht bestätigt'}</span>
@@ -276,7 +277,6 @@ function buildShopMail(order, number, imageIds, printNames, originalNames) {
   </td></tr>
   <tr><td style="padding:22px 28px 6px">
     <h2 style="${font}margin:0 0 4px;font-size:18px;color:#090c13">Beim Lieferanten bestellen</h2>
-    <p style="${font}margin:0 0 10px;font-size:12.5px;color:#8a909c">Asiatische Grössen: automatisch zwei Grössen grösser als vom Kunden gewählt.</p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e6e1d6;border-radius:12px;border-collapse:separate;overflow:hidden">
       <tr style="background:#090c13">
         <td style="${font}padding:8px 10px;font-size:11px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#aab2c0">Design</td>
@@ -299,7 +299,7 @@ function buildShopMail(order, number, imageIds, printNames, originalNames) {
 </body></html>`;
   const text = [`NEUE BESTELLUNG ${number}`, `${chf(total)} · ${quantity} Shirts · Zahlung offen (TWINT ${TWINT})`, '',
     `Kunde: ${c.vorname} ${c.nachname}, ${c.email}, ${c.telefon}`, `Lieferadresse: ${c.strasse}, ${c.plz} ${c.ort}, ${c.land}`, '',
-    'BEIM LIEFERANTEN BESTELLEN', ...designs.flatMap(d => d.rows.map(r => `Design ${d.number} (${d.model}): Kunde ${r.size} -> bestellen ${r.ordered} × ${r.count}`)), `Total: ${quantity}`, '',
+    'BEIM LIEFERANTEN BESTELLEN', ...designs.flatMap(d => d.rows.map(r => `Design ${d.number} (${d.model}): Grösse ${r.size} × ${r.count}`)), `Total: ${quantity}`, '',
     ...designs.map((d, i) => `Design ${d.number} (${d.model}): Druckdatei ${printNames[i] || 'FEHLT'}${originalNames[i]?.length ? `; Originale: ${originalNames[i].join(', ')}` : ''}${d.placement ? `\n${d.placement}` : ''}`), '',
     `AGB: ${order.agb || 'FEHLT'}`].join('\n');
   return {html, text};
@@ -468,7 +468,7 @@ function buildForwardMails(order, imageIds, printNames, originalNames, inline, p
       if (!selected.length) throw Error(`Shirtbild für Design ${i + 1} fehlt`);
       files = selected.map((file, j) => ({filename: `${slug}${selected.length > 1 ? `-${j + 1}` : ''}.${file.filename.split('.').pop()}`, content: file.content, bytes: file.content.length * 0.75}));
     }
-    const rows = [...d.rows.map(r => `Grösse ${r.size} (beim Lieferanten ${r.ordered}): ${r.count} Stück`),
+    const rows = [...d.rows.map(r => `Grösse ${r.size}: ${r.count} Stück`),
       ...(sides.length ? ['Dateien: Vorderseite und Rückseite je als PNG, JPEG und PDF – weisser Hintergrund, Druckgrösse 50 cm hoch (passend in 40 x 50 cm)'] : [])];
     return {label, rows, files, bytes: files.reduce((n, f) => n + f.bytes, 0)};
   });

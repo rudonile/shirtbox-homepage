@@ -3,18 +3,18 @@
 // Die Produktionsdateien werden hier vorbereitet, aber erst beim Absenden der Bestellung
 // von der Bestellseite an shirtbox geschickt (Mail "Zum Weiterleiten").
 
-import { buildPattern } from './pd-pattern.js?v=16';
-import { renderPiece } from './pd-render.js?v=16';
+import { buildPattern } from './pd-pattern.js?v=17';
+import { renderPiece } from './pd-render.js?v=17';
 
 // Bestellbare Grössen wie auf der Bestellseite ("gewohnte Grösse"). Gedruckt wird – wie bei allen
-// Modellen im Shop – zwei Grössen grösser (asiatische Grössen des Herstellers).
+// Modellen im Shop – genau in dieser Grösse (keine Umrechnung).
 export const ORDER_SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL'];
 const LADDER = ['2XS', 'XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL'];
 export function printSizeOf(orderSize) {
   const s = orderSize === 'XXL' ? '2XL' : orderSize;
   const i = LADDER.indexOf(s);
-  if (i < 0 || i + 2 >= LADDER.length) throw new Error(`Unbekannte Grösse: ${orderSize}`);
-  return LADDER[i + 2];
+  if (i < 0) throw new Error(`Unbekannte Grösse: ${orderSize}`);
+  return LADDER[i]; // gedruckt wird genau die bestellte Grösse
 }
 
 // Vorschaubild für Bestellseite und Bestellmail: Vorder- und Rückenteil nebeneinander, Ärmel darunter.
@@ -55,7 +55,7 @@ export async function addToOrder({ design, orderSize, prompt, snapshot = null, o
   onProgress('Vorschau wird erstellt …');
   // Bild wie in der 3D-Ansicht (mit Kragen); ohne 3D: flache Schnittteile
   const preview = (snapshot && (await snapshot().catch(() => null))) || (await previewImage(design, printSize));
-  const { exportForOrder } = await import('./pd-export.js?v=16');
+  const { exportForOrder } = await import('./pd-export.js?v=17');
   const { files, info } = await exportForOrder({
     design,
     printSize,

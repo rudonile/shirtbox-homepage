@@ -497,16 +497,14 @@
   'use strict';
   const form = document.getElementById('bestellung');
   const api = window.ShirtboxOrder;
-  // R10f: Druckvorlagengrösse = Bestellgrösse + 2. Fallback, falls eine ältere bestell-logik.js (Cache) geladen wurde.
+  // Druckvorlagengrösse = bestellte Grösse (keine Umrechnung mehr).
   const PRINT_LADDER = ['2XS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL', '7XL', '8XL', '9XL', '10XL'];
   function printSizeOf(model, size) {
     if (model === "oversize") return size;
     try {
-      if (api && typeof api.orderedSize === 'function') return api.orderedSize(model, size) || '';
-      if (api && api.ORDER_SIZE && api.ORDER_SIZE[size]) return api.ORDER_SIZE[size];
     } catch (error) { console.warn('Druckgrösse:', error); }
     const index = PRINT_LADDER.indexOf(String(size || '').toUpperCase());
-    return index >= 0 && index + 2 < PRINT_LADDER.length ? PRINT_LADDER[index + 2] : '';
+    return index >= 0 ? PRINT_LADDER[index] : '';
   }
   const list = document.getElementById('design-list');
   const submit = document.getElementById('absenden');
@@ -627,7 +625,6 @@
     const actions=document.createElement('div');actions.className='order-design-actions';const editAction=card.querySelector('.order-inline-edit');editAction.hidden=false;editAction.removeAttribute('aria-hidden');editAction.removeAttribute('tabindex');actions.append(editAction);card.querySelector('.design-size-list').before(actions);
     // Grössenhinweis und Grössentabelle direkt über der Grössenauswahl.
     const sizeHelp=document.createElement('div');sizeHelp.className='order-size-help';card.querySelector('.design-size-list').before(sizeHelp);
-    const asianNote=document.createElement('span');asianNote.className='asian-size-notice';asianNote.textContent='Asiatische Grössen – wir bestellen automatisch zwei Grössen grösser.';sizeHelp.append(asianNote);
     const guideTemplate=document.getElementById('shirtbox-size-guide-template');if(guideTemplate){const guide=guideTemplate.content.firstElementChild.cloneNode(true);guide.removeAttribute('id');sizeHelp.append(guide);}
     const remove=document.createElement('button');remove.type='button';remove.className='remove-design';remove.textContent='✕ Entfernen';remove.title='Dieses Design aus der Bestellung löschen';actions.append(remove);remove.addEventListener('click',async()=>{if(!confirm('Sind Sie sicher, dass Sie dieses Design aus der Bestellung löschen wollen?'))return;const number=state.designNumber;releasePreview(state);designs.delete(slot);card.remove();try{const saved=await window.ShirtboxDesignTransfer.load();if(saved){const blobs=(saved.blobs||[saved.blob]).filter((item,i)=>(item.number||i+1)!==number);if(blobs.length)await window.ShirtboxDesignTransfer.save(blobs);else await window.ShirtboxDesignTransfer.clear();}}catch{}try{const details=JSON.parse(sessionStorage.getItem(detailKey)||'{}');delete details[number];sessionStorage.setItem(detailKey,JSON.stringify(details));}catch{}refresh();window.ShirtboxRefreshOrderLink?.();});
     refresh();

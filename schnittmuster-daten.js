@@ -16,7 +16,7 @@
     rand: 3,                      // Rand des Druckbogens
     schnittlinie: 0.5,            // Strichstärke der Schnittlinie in pt (Sonderfarbe "CutContour")
     jpegQualitaet: 0.92,
-    groessenSprung: 2             // Druckvorlage = Bestellgrösse + 2 Grössen
+    groessenSprung: 0             // Druckvorlage = bestellte Grösse
   };
 
   // Grössenleiter (nur Erwachsene). Bestellbar: 2XS bis 8XL. Druckvorlagen bis 10XL.
@@ -72,7 +72,7 @@
     const n = v.length, step = (v[n - 1] - v[n - 5]) / 4;
     return {wert: +(v[n - 1] + step * (k - last)).toFixed(2), extrapoliert: true};
   }
-  // Bestellgrösse -> Druckvorlagengrösse (immer zwei Grössen grösser).
+  // Bestellgrösse -> Druckvorlagengrösse (gleiche Grösse).
   function druckgroesse(bestellgroesse) {
     const i = LEITER.indexOf(norm(bestellgroesse));
     if (i < 0 || i >= BESTELLBAR.length) return null;
