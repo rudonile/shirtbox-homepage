@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=10';
-import { buildPattern } from './pd-pattern.js?v=10';
-import { parseIdea } from './pd-ai.js?v=10';
+import { CONFIG } from './pd-config.js?v=11';
+import { buildPattern } from './pd-pattern.js?v=11';
+import { parseIdea } from './pd-ai.js?v=11';
 
 const W = 1536;
 const H = 1024;
@@ -139,7 +139,10 @@ async function sleeveTemplate(pattern, bodyImg, prevSleeves, rf = false) {
   ctx.fillStyle = GREY;
   ctx.fillRect(0, 0, W, H);
   // Referenz: das gestaltete Vorder- und Rückenteil, links verkleinert
-  ctx.drawImage(bodyImg, 0, (H - H / 2) / 2 - 80, W / 2, H / 2);
+  // klar abgesetzt von den Ärmeln (sonst vermischt die KI Referenz und Ärmel)
+  const rw = W / 2 - 160;
+  const rh = (rw * H) / W;
+  ctx.drawImage(bodyImg, 0, (H - rh) / 2, rw, rh);
   if (prevSleeves) ctx.drawImage(prevSleeves, W / 2, 0, W / 2, H, W / 2, 0, W / 2, H);
   else {
     drawWhite(ctx, pattern.pieces.find((p) => p.id === 'sleeve_l'), L.sleeve_l);
@@ -182,18 +185,23 @@ function pieceMask(pattern, pls) {
   return ctx.getImageData(0, 0, W, H).data;
 }
 
+// schlechtestes Teil zählt (nicht der Durchschnitt)
 function greyShare(img, pattern, pls) {
   const c = imgCanvas(img);
   const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
-  const md = pieceMask(pattern, pls);
-  let n = 0;
-  let grey = 0;
-  for (let i = 0; i < d.length; i += 4) {
-    if (md[i] < 128) continue;
-    n++;
-    if (isGrey(d, i)) grey++;
+  let worst = 0;
+  for (const pl of pls) {
+    const md = pieceMask(pattern, [pl]);
+    let n = 0;
+    let grey = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (md[i] < 128) continue;
+      n++;
+      if (isGrey(d, i) || (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245)) grey++;
+    }
+    if (n) worst = Math.max(worst, grey / n);
   }
-  return n ? grey / n : 0;
+  return worst;
 }
 
 // Letzte Sicherung: übrig gebliebenes Grau in den Teilen mit der nächstgelegenen Designfarbe füllen.
@@ -300,7 +308,7 @@ async function callChecked(prompt, blob, pattern, pls, retry, wish = '') {
   let img = normalize(await callAI(prompt, blob), pls);
   // Wünscht der Kunde selbst Hellgrau/Silber, ist Grau gewollt – dann nichts prüfen oder füllen.
   if (/hellgrau|silber|melier|grau(es|e|en)? (polo|shirt)|polo in grau/i.test(wish)) return img;
-  if (greyShare(img, pattern, pls) > 0.015 && retry) {
+  if (greyShare(img, pattern, pls) > 0.04 && retry) {
     const again = normalize(await callAI(retry.prompt, await retry.blob()), pls);
     if (greyShare(again, pattern, pls) < greyShare(img, pattern, pls)) img = again;
   }
