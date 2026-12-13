@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=15';
-import { buildPattern } from './pd-pattern.js?v=15';
-import { parseIdea } from './pd-ai.js?v=15';
+import { CONFIG } from './pd-config.js?v=16';
+import { buildPattern } from './pd-pattern.js?v=16';
+import { parseIdea } from './pd-ai.js?v=16';
 
 const W = 1536;
 const H = 1024;
@@ -456,19 +456,93 @@ export function fitShape(d, w, h, inPiece, R) {
   }
 }
 
+// Wo hat die KI den Ärmel wirklich gemalt? Grösste zusammenhängende bemalte Fläche im Bereich
+// (Raster 6 px; kleine Stücke wie Beschriftungen fallen weg). Liefert das umschliessende Rechteck.
+export function findBlob(d, w, h, area, cell = 6) {
+  const gx0 = Math.floor(area.x / cell);
+  const gy0 = Math.floor(area.y / cell);
+  const gw = Math.floor(area.w / cell);
+  const gh = Math.floor(area.h / cell);
+  const on = new Uint8Array(gw * gh);
+  for (let j = 0; j < gh; j++)
+    for (let i = 0; i < gw; i++) {
+      let n = 0;
+      let k = 0;
+      for (let y = (gy0 + j) * cell; y < (gy0 + j + 1) * cell && y < h; y += 2)
+        for (let x = (gx0 + i) * cell; x < (gx0 + i + 1) * cell && x < w; x += 2) {
+          k++;
+          if (!isGrey(d, (y * w + x) * 4)) n++;
+        }
+      on[j * gw + i] = k && n / k > 0.6 ? 1 : 0;
+    }
+  const seen = new Uint8Array(gw * gh);
+  let best = null;
+  const stack = [];
+  for (let s0 = 0; s0 < gw * gh; s0++) {
+    if (!on[s0] || seen[s0]) continue;
+    let cnt = 0;
+    let minI = gw;
+    let maxI = -1;
+    let minJ = gh;
+    let maxJ = -1;
+    stack.push(s0);
+    seen[s0] = 1;
+    while (stack.length) {
+      const q = stack.pop();
+      const i = q % gw;
+      const j = (q - i) / gw;
+      cnt++;
+      if (i < minI) minI = i;
+      if (i > maxI) maxI = i;
+      if (j < minJ) minJ = j;
+      if (j > maxJ) maxJ = j;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ni = i + di;
+        const nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= gw || nj >= gh) continue;
+        const nq = nj * gw + ni;
+        if (on[nq] && !seen[nq]) {
+          seen[nq] = 1;
+          stack.push(nq);
+        }
+      }
+    }
+    if (!best || cnt > best.cnt) best = { cnt, minI, maxI, minJ, maxJ };
+  }
+  if (!best || best.cnt < 50) return null;
+  return {
+    x: (gx0 + best.minI) * cell,
+    y: (gy0 + best.minJ) * cell,
+    w: (best.maxI - best.minI + 1) * cell,
+    h: (best.maxJ - best.minJ + 1) * cell,
+  };
+}
+
 function normalize(img, pls, pattern = null) {
   const c = imgCanvas(img);
   const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
   const src = imgCanvas(img);
   const ctx = c.getContext('2d', { willReadFrequently: true });
+  const sleeves = pattern ? pls.filter((pl) => String(pl.id).startsWith('sleeve')) : [];
   for (const pl of pls) {
     const R = { x: pl.ox - MARGIN, y: pl.oy - MARGIN, w: pl.w + 2 * MARGIN, h: pl.h + 2 * MARGIN };
+    if (sleeves.includes(pl)) {
+      // Die KI malt Ärmel oft deutlich kleiner/verschoben: in seiner Bildhälfte (rechts, oben bzw. unten) suchen
+      const top = pl.oy + pl.h / 2 < H / 2;
+      const area = { x: W / 2 - 40, y: top ? 0 : H / 2, w: W / 2 + 40, h: H / 2 };
+      const f = findBlob(d, W, H, area);
+      if (!f) continue;
+      ctx.fillStyle = GREY;
+      ctx.fillRect(R.x, R.y, R.w, R.h);
+      // gemaltes Stück auf die Fläche des Schnittteils (ohne Beschnittrand) strecken
+      ctx.drawImage(src, f.x, f.y, f.w, f.h, pl.ox, pl.oy, pl.w, pl.h);
+      continue;
+    }
     const f = findRect(d, W, H, R);
     if (!f) continue;
     ctx.drawImage(src, f.x, f.y, f.w, f.h, R.x, R.y, R.w, R.h);
   }
   // Ärmel: gemalte Form exakt auf den Schnitt ziehen
-  const sleeves = pattern ? pls.filter((pl) => String(pl.id).startsWith('sleeve')) : [];
   if (sleeves.length) {
     const id = ctx.getImageData(0, 0, W, H);
     for (const pl of sleeves) {
@@ -682,3 +756,6 @@ function imgCanvas(img) {
   c.getContext('2d').drawImage(img, 0, 0, W, H);
   return c;
 }
+
+// Für Tests: KI-Bild so aufbereiten wie im Designer
+export const normalizeForTest = (img, pls, pattern) => normalize(img, pls, pattern);
