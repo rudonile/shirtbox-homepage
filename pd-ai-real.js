@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=3';
-import { buildPattern } from './pd-pattern.js?v=3';
-import { parseIdea } from './pd-ai.js?v=3';
+import { CONFIG } from './pd-config.js?v=4';
+import { buildPattern } from './pd-pattern.js?v=4';
+import { parseIdea } from './pd-ai.js?v=4';
 
 const W = 1536;
 const H = 1024;
@@ -24,13 +24,16 @@ Rechts das RÜCKENTEIL (von aussen gesehen, oben der Nacken; links im Bild ist d
 Gestalte NUR die beiden weissen Flächen, vollständig und randlos bis an die Kante. Umriss, Grösse und Lage der Flächen exakt beibehalten. Alles ausserhalb bleibt grau.
 Flache Druckgrafik: keine Schatten, Falten, Nähte, Knöpfe, Kragen, Stoffstruktur oder Fotoeffekte, keine Menschen.
 Kragen und Knopfleiste werden separat genäht – nicht zeichnen.
-Setze JEDES Detail des Kundenwunsches genau um (Farben, Motive, Texte mit exakter Schreibweise, Nummern, Position, Grösse, Stil). Füge nichts hinzu, was nicht gewünscht ist.`;
+Die ÄRMEL sind NICHT in diesem Bild, sie werden separat gestaltet: Alles, was der Kunde für die Ärmel wünscht (z. B. Flagge, Logo oder Text am Ärmel), hier NICHT zeichnen – auch nicht am Rand von Vorder- oder Rückenteil.
+Setze JEDES Detail des Kundenwunsches für Vorder- und Rückseite genau um (Farben, Motive, Texte mit exakter Schreibweise, Nummern, Position, Grösse, Stil). Füge nichts hinzu, was nicht gewünscht ist.`;
 
 const SLEEVE_RULES = `WICHTIG – links im Bild sind Vorderteil und Rückenteil eines Polo-Shirts als fertig gestaltete, flache Schnittteile: nur REFERENZ, nicht verändern.
 Rechts sind die zwei ÄRMEL als flache Schnittteile (oben die Ärmelkugel/Schulter, unten der Ärmelsaum): oben der LINKE Ärmel, unten der RECHTE Ärmel des Trägers, beide von aussen gesehen.
-Gestalte NUR die beiden weissen Ärmel-Flächen, vollständig und randlos bis an die Kante, im gleichen Stil, mit den gleichen Farben und Mustern wie die Referenz, damit das Polo zusammenpasst. Umriss, Grösse und Lage exakt beibehalten. Alles ausserhalb bleibt wie es ist.
-Flache Druckgrafik: keine Schatten, Falten, Nähte oder Fotoeffekte.
-Setze Kundenwünsche zu den Ärmeln genau um. Wenn der Kunde zu den Ärmeln nichts sagt: Grundfarbe und Muster der Referenz fortsetzen, keine zusätzlichen Motive oder Texte.`;
+Gestalte NUR die beiden weissen Ärmel-Flächen, vollständig und randlos bis an die Kante. Umriss, Grösse und Lage exakt beibehalten. Alles ausserhalb bleibt wie es ist.
+Hintergrund der Ärmel: dieselbe Grundfarbe und – falls vorhanden – dasselbe flächige Muster (z. B. Streifen, Farbverlauf) wie die Referenz, damit das Polo zusammenpasst.
+Einzelne Motive, Figuren, Logos, Texte oder Nummern der Referenz (z. B. ein Tier vorne oder hinten) NICHT auf die Ärmel kopieren. Keine eigenen Verzierungen erfinden.
+Auf die Ärmel kommt NUR, was der Kunde ausdrücklich für die Ärmel wünscht – genau auf den gewünschten Ärmel (oberes Teil = LINKER Ärmel, unteres Teil = RECHTER Ärmel), mittig auf der Aussenseite. Sagt der Kunde nichts zu den Ärmeln: nur Grundfarbe/Muster.
+Flache Druckgrafik: keine Schatten, Falten, Nähte oder Fotoeffekte.`;
 
 // ---------- Vorlagen ----------
 function pathMm(ctx, poly, place) {
