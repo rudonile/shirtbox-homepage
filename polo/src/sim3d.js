@@ -1,0 +1,690 @@
+// Virtuelles Nähen: Die echten Schnittteile werden vernetzt, an den Nähten
+// zusammengezogen und fallen über eine unsichtbare Puppe
+// (Position-Based-Dynamics). Danach wird der Kragen an den Halsausschnitt
+// genäht, umgelegt und fällt auf die Schultern. Ohne three.js – läuft im
+// Browser und in Node.
+//
+// Koordinaten: mm, Y nach oben (Saum Rückenteil ≈ 0), Z nach vorne, X = links des Trägers.
+
+import Delaunator from 'delaunator';
+import { pointInPolygon } from './geometry.js';
+
+const SPACING = 16; // Netzabstand Rumpf/Ärmel in mm
+const COLLAR_SPACING = 8; // feiner beim Kragen (Umbruch)
+export const SIM_STEPS = 340;
+const COLLAR_START = 190; // ab diesem Schritt wird der Kragen angenäht
+
+// ---------- Kanten der Teile (über die Eckpunkte des Herstellerschnitts) ----------
+function bodyEdges(lm) {
+  return [
+    ['hem', lm.hemR, lm.hemL],
+    ['sideL', lm.hemL, lm.underL],
+    ['armholeL', lm.underL, lm.shoulderL],
+    ['shoulderL', lm.shoulderL, lm.hpsL],
+    ['neck', lm.hpsL, lm.hpsR],
+    ['shoulderR', lm.hpsR, lm.shoulderR],
+    ['armholeR', lm.shoulderR, lm.underR],
+    ['sideR', lm.underR, lm.hemR],
+  ];
+}
+function sleeveEdges(lm) {
+  return [
+    ['underL', lm.hemL, lm.underL],
+    ['capL', lm.underL, lm.top],
+    ['capR', lm.top, lm.underR],
+    ['underR', lm.underR, lm.hemR],
+    ['hem', lm.hemR, lm.hemL],
+  ];
+}
+function collarEdges(lm) {
+  return [
+    ['neck', lm.botR, lm.botL],
+    ['endL', lm.botL, lm.topL],
+    ['outer', lm.topL, lm.topR],
+    ['endR', lm.topR, lm.botR],
+  ];
+}
+
+// [Teil, Kante, umdrehen] – beide Seiten in gleicher Laufrichtung
+const SEAMS = [
+  [['front', 'sideL', true], ['back', 'sideR', false]],
+  [['front', 'sideR', false], ['back', 'sideL', true]],
+  [['front', 'shoulderL', true], ['back', 'shoulderR', false]],
+  [['front', 'shoulderR', false], ['back', 'shoulderL', true]],
+  // rechter Arm (Träger) = Ärmel rechts
+  [['front', 'armholeL', false], ['sleeve_r', 'capL', false]],
+  [['back', 'armholeR', false], ['sleeve_r', 'capR', false]],
+  [['sleeve_r', 'underL', true], ['sleeve_r', 'underR', false]],
+  // linker Arm = Ärmel links
+  [['front', 'armholeR', true], ['sleeve_l', 'capL', false]],
+  [['back', 'armholeL', true], ['sleeve_l', 'capR', false]],
+  [['sleeve_l', 'underL', true], ['sleeve_l', 'underR', false]],
+];
+
+function outlineRange(pts, from, to) {
+  const out = [];
+  for (let i = from; ; i = (i + 1) % pts.length) {
+    out.push(pts[i]);
+    if (i === to) break;
+  }
+  return out;
+}
+function resample(poly, n) {
+  const cum = [0];
+  for (let i = 1; i < poly.length; i++) cum.push(cum[i - 1] + Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1]));
+  const L = cum[cum.length - 1];
+  const out = [];
+  let j = 1;
+  for (let k = 0; k <= n; k++) {
+    const t = (k / n) * L;
+    while (j < cum.length - 1 && cum[j] < t) j++;
+    const s = cum[j] === cum[j - 1] ? 0 : (t - cum[j - 1]) / (cum[j] - cum[j - 1]);
+    out.push([poly[j - 1][0] + s * (poly[j][0] - poly[j - 1][0]), poly[j - 1][1] + s * (poly[j][1] - poly[j - 1][1])]);
+  }
+  return { pts: out, length: L };
+}
+const plen = (poly) => resample(poly, 1).length;
+
+// ---------- Netz eines Teils ----------
+function meshPiece(piece, edgeDefs, counts, spacing) {
+  const boundary = [];
+  const edgeIdx = {};
+  for (const [name, from, to] of edgeDefs) {
+    const poly = outlineRange(piece.cut, from, to);
+    const n = counts[name] || Math.max(1, Math.ceil(plen(poly) / spacing));
+    const { pts } = resample(poly, n);
+    edgeIdx[name] = [];
+    for (let k = 0; k < pts.length; k++) {
+      if (k === pts.length - 1) edgeIdx[name].push(null); // = Startpunkt der nächsten Kante
+      else {
+        edgeIdx[name].push(boundary.length);
+        boundary.push(pts[k]);
+      }
+    }
+  }
+  const names = edgeDefs.map((e) => e[0]);
+  names.forEach((nm, i) => {
+    const next = names[(i + 1) % names.length];
+    edgeIdx[nm][edgeIdx[nm].length - 1] = edgeIdx[next][0];
+  });
+  const b = piece.bounds;
+  const pts2 = boundary.slice();
+  const hexH = spacing * 0.866;
+  for (let y = b.minY, row = 0; y <= b.maxY; y += hexH, row++) {
+    for (let x = b.minX + (row % 2) * spacing * 0.5; x <= b.maxX; x += spacing) {
+      if (!pointInPolygon([x, y], piece.cut)) continue;
+      let ok = true;
+      for (const q of boundary) {
+        if ((q[0] - x) ** 2 + (q[1] - y) ** 2 < (spacing * 0.6) ** 2) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) pts2.push([x, y]);
+    }
+  }
+  const d = Delaunator.from(pts2);
+  const tris = [];
+  for (let i = 0; i < d.triangles.length; i += 3) {
+    const [a, c, e] = [d.triangles[i], d.triangles[i + 1], d.triangles[i + 2]];
+    const cx = (pts2[a][0] + pts2[c][0] + pts2[e][0]) / 3;
+    const cy = (pts2[a][1] + pts2[c][1] + pts2[e][1]) / 3;
+    if (pointInPolygon([cx, cy], piece.cut)) tris.push(a, c, e);
+  }
+  return { uv2d: pts2, tris, edgeIdx, boundaryCount: boundary.length };
+}
+
+// ---------- Puppe (unsichtbar, "Ghost-Mannequin") ----------
+export function mannequin(pattern) {
+  const get = (id) => pattern.pieces.find((p) => p.id === id);
+  const back = get('back');
+  const sl = get('sleeve_l');
+  const p = back.cut;
+  const lm = back.lm;
+  const yHem = p[lm.hemR][1];
+  const H_hps = yHem - p[lm.hpsR][1];
+  const H_sp = yHem - p[lm.shoulderR][1];
+  const H_u = yHem - p[lm.underR][1];
+  const spx = Math.abs(p[lm.shoulderR][0]) - 4; // breite Schultern
+  const Wf = back.measures.width - 20; // fertige halbe Brust
+  const chest = 2 * Wf - 35; // Puppe füllt das Shirt gut aus → kaum Stoffüberschuss
+  const k = 0.72;
+  const rx = chest / (Math.PI * (3 * (1 + k) - Math.sqrt((3 + k) * (1 + 3 * k))));
+  const rz = k * rx;
+  const hemW = sl.measures.hemWidth - 20;
+  const armR = Math.max(30, (hemW - 12) / (2 * Math.PI)); // Arm füllt den Ärmel → kein Bauschen
+  const neckR = Math.max(35, Math.abs(p[lm.hpsR][0]) - 22);
+  const alpha = (50 * Math.PI) / 180; // Arme abgespreizt wie auf einem Produktfoto
+  return { yHem, H_hps, H_sp, H_u, spx, rx, rz, armR, neckR, alpha };
+}
+
+function collide(P, i, m, margin = 0) {
+  let x = P[i];
+  let y = P[i + 1];
+  let z = P[i + 2];
+  const ax = Math.abs(x);
+  const yTop =
+    margin +
+    (ax <= m.neckR ? m.H_hps : ax <= m.spx ? m.H_hps - ((ax - m.neckR) / (m.spx - m.neckR)) * (m.H_hps - m.H_sp) : m.H_sp - ((ax - m.spx) ** 2) / 40);
+  const t = Math.max(0, Math.min(1, (y - m.H_u) / (m.H_sp - m.H_u)));
+  const rz = m.rz * (1 - 0.3 * t * t) + margin;
+  const rx = m.rx * (1 - 0.02 * t) + margin;
+  const e = Math.sqrt((x / rx) ** 2 + (z / rz) ** 2);
+  if (y < yTop && e < 1) {
+    const depthH = (1 - e) * Math.min(rx, rz);
+    const depthV = yTop - y;
+    if (depthV < depthH && depthV < 40) y = yTop + 0.5;
+    else {
+      const s = 1 / Math.max(e, 1e-3);
+      x *= s;
+      z *= s;
+    }
+  }
+  if (y > m.H_sp && y < m.H_hps + 120) {
+    const r = Math.hypot(x, z * 1.1);
+    const nr = m.neckR + margin;
+    if (r < nr) {
+      const s = nr / Math.max(r, 1e-3);
+      x *= s;
+      z *= s;
+    }
+  }
+  for (const side of [1, -1]) {
+    const jx = side * (m.spx - 45);
+    const jy = m.H_sp - 50;
+    const dx = side * Math.sin(m.alpha);
+    const dy = -Math.cos(m.alpha);
+    let tt = (x - jx) * dx + (y - jy) * dy;
+    tt = Math.max(0, Math.min(480, tt));
+    const cx = jx + dx * tt;
+    const cy = jy + dy * tt;
+    const r = m.armR + 14 * (1 - tt / 480) + margin;
+    const ddx = x - cx;
+    const ddy = y - cy;
+    const dd = Math.hypot(ddx, ddy, z);
+    if (dd < r) {
+      const s = r / Math.max(dd, 1e-3);
+      x = cx + ddx * s;
+      y = cy + ddy * s;
+      z *= s;
+    }
+  }
+  P[i] = x;
+  P[i + 1] = y;
+  P[i + 2] = z;
+}
+
+// Sichtbarer Teil eines Schnittteils: Saumzugaben sind beim fertigen Shirt nach innen
+// umgeschlagen und werden für die 3D-Form weggelassen (Textur bleibt das Originalteil).
+function visiblePiece(pc) {
+  if (pc.zone === 'sleeve') {
+    const lm = pc.lm;
+    const vis = outlineRange(pc.cut, lm.foldL, lm.foldR);
+    const o = lm.foldL;
+    return { ...pc, cut: vis, lm: { hemL: 0, underL: lm.underL - o, top: lm.top - o, underR: lm.underR - o, hemR: lm.foldR - o } };
+  }
+  if (pc.zone === 'front' || pc.zone === 'back') {
+    const yCut = pc.cut[pc.lm.hemR][1] - 30;
+    return { ...pc, cut: pc.cut.map(([x, y]) => [x, Math.min(y, yCut)]) };
+  }
+  return pc;
+}
+
+// Kragenform: Abstand von der Halsnaht (im Schnitt, mm) -> [Höhe, nach aussen]
+// Steg ca. 30 mm hoch, Umbruch, Fall legt sich über Steg und Naht.
+// Aussenkante ist im Schnitt nur ~46 mm länger als die Halsnaht → der Fall
+// liegt eng an (≈ 8–12 mm ausserhalb), sonst würde der Stoff gestaucht.
+const COLLAR_PROFILE = [
+  [0, 0, 0],
+  [10, 8, 0.5],
+  [34, 30, 2],
+  [40, 33, 6],
+  [46, 31, 10],
+  [62, 16, 11],
+  [84, -6, 12],
+  [100, -18, 12],
+];
+function profile(d) {
+  const P = COLLAR_PROFILE;
+  if (d <= P[0][0]) return [P[0][1], P[0][2]];
+  for (let i = 1; i < P.length; i++) {
+    if (d <= P[i][0]) {
+      const t = (d - P[i - 1][0]) / (P[i][0] - P[i - 1][0]);
+      return [P[i - 1][1] + t * (P[i][1] - P[i - 1][1]), P[i - 1][2] + t * (P[i][2] - P[i - 1][2])];
+    }
+  }
+  return [P[P.length - 1][1], P[P.length - 1][2]];
+}
+
+// ---------- Aufbau ----------
+export function buildGarment(pattern) {
+  const vis = new Map(pattern.pieces.map((p) => [p.id, visiblePiece(p)]));
+  const get = (id) => vis.get(id);
+  const bodyIds = ['front', 'back', 'sleeve_l', 'sleeve_r'];
+  const ids = [...bodyIds, 'collar_out'];
+  const defs = {
+    front: bodyEdges(get('front').lm),
+    back: bodyEdges(get('back').lm),
+    sleeve_l: sleeveEdges(get('sleeve_l').lm),
+    sleeve_r: sleeveEdges(get('sleeve_r').lm),
+    collar_out: collarEdges(get('collar_out').lm),
+  };
+  const counts = Object.fromEntries(ids.map((id) => [id, {}]));
+  const edgeLen = (id, name) => {
+    const [, from, to] = defs[id].find((e) => e[0] === name);
+    return plen(outlineRange(get(id).cut, from, to));
+  };
+  for (const [[pa, ea], [pb, eb]] of SEAMS) {
+    const n = Math.max(2, Math.ceil(Math.max(edgeLen(pa, ea), edgeLen(pb, eb)) / SPACING));
+    counts[pa][ea] = n;
+    counts[pb][eb] = n;
+  }
+  // Halsausschnitt fein und mit gerader Anzahl (Punkt genau in der vorderen Mitte)
+  const nF = 2 * Math.ceil(edgeLen('front', 'neck') / 16);
+  const nB = Math.ceil(edgeLen('back', 'neck') / 8);
+  counts.front.neck = nF;
+  counts.back.neck = nB;
+  const loopCount = nF / 2 + 1 + (nB + 1) + (nF / 2 + 1);
+  counts.collar_out.neck = loopCount - 1;
+
+  const meshes = {};
+  let offset = 0;
+  for (const id of ids) {
+    meshes[id] = meshPiece(get(id), defs[id], counts[id], id === 'collar_out' ? COLLAR_SPACING : SPACING);
+    meshes[id].offset = offset;
+    meshes[id].piece = get(id);
+    offset += meshes[id].uv2d.length;
+  }
+  const N = offset;
+  const P = new Float32Array(N * 3);
+  const m = mannequin(pattern);
+  const collarOffset = meshes.collar_out.offset;
+
+  // Startlage: Vorder-/Rückenteil auf weiter Ellipse, Ärmel als Röhre um den Arm
+  const W = get('back').measures.width;
+  const yHemF = get('front').cut[get('front').lm.hemR][1];
+  const place = (id, fn) => {
+    const ms = meshes[id];
+    ms.uv2d.forEach(([u, v], k) => {
+      const [x, y, z] = fn(u, v);
+      const i = (ms.offset + k) * 3;
+      P[i] = x;
+      P[i + 1] = y;
+      P[i + 2] = z;
+    });
+  };
+  const R0x = m.rx + 45;
+  const R0z = m.rz + 45;
+  place('front', (u, v) => {
+    const th = (u / (W / 2)) * (Math.PI / 2) * 0.98;
+    return [R0x * Math.sin(th), yHemF - v + 15, R0z * Math.cos(th)];
+  });
+  place('back', (u, v) => {
+    const th = (u / (W / 2)) * (Math.PI / 2) * 0.98;
+    return [-R0x * Math.sin(th), m.yHem - v + 15, -R0z * Math.cos(th)];
+  });
+  for (const [id, side] of [['sleeve_l', 1], ['sleeve_r', -1]]) {
+    const pc = get(id);
+    const top = pc.cut[pc.lm.top];
+    const hw = (v) => {
+      let best = 5;
+      const pts = pc.cut;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b2 = pts[(i + 1) % pts.length];
+        if ((a[1] - v) * (b2[1] - v) <= 0 && a[1] !== b2[1]) {
+          const x = a[0] + ((v - a[1]) / (b2[1] - a[1])) * (b2[0] - a[0]);
+          best = Math.max(best, Math.abs(x));
+        }
+      }
+      return best;
+    };
+    const frontSign = pc.mirrored ? 1 : -1;
+    const dx = side * Math.sin(m.alpha);
+    const dy = -Math.cos(m.alpha);
+    const jx = side * (m.spx + 10);
+    const jy = m.H_sp + 25;
+    place(id, (u, v) => {
+      const t = v - top[1];
+      const h = hw(v);
+      const r = Math.max(h / Math.PI, 12) + 20;
+      const ph = Math.max(-1, Math.min(1, (u * frontSign) / h)) * Math.PI;
+      const ux = -dy * side;
+      const uy = dx * side;
+      return [jx + dx * t + r * Math.cos(ph) * ux, jy + dy * t + r * Math.cos(ph) * uy, r * Math.sin(ph)];
+    });
+  }
+
+  // Bedingungen: [i, j, Ruhelänge, Steifigkeit, Kragen?]
+  const cons = [];
+  const bendCollar = []; // Index in cons: Ruhelänge wird beim Annähen aus der 3D-Form gesetzt
+  for (const id of ids) {
+    const ms = meshes[id];
+    const isCollar = id === 'collar_out';
+    const seen = new Map();
+    const T = ms.tris;
+    const add = (a, b, opp) => {
+      const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+      const prev = seen.get(key);
+      if (prev === undefined) {
+        seen.set(key, opp);
+        const pa = ms.uv2d[a];
+        const pb = ms.uv2d[b];
+        cons.push([ms.offset + a, ms.offset + b, Math.hypot(pa[0] - pb[0], pa[1] - pb[1]), 1, isCollar]);
+      } else {
+        const pa = ms.uv2d[prev];
+        const pb = ms.uv2d[opp];
+        if (isCollar) bendCollar.push(cons.length);
+        cons.push([ms.offset + prev, ms.offset + opp, Math.hypot(pa[0] - pb[0], pa[1] - pb[1]), isCollar ? 1 : 0.12, isCollar]);
+      }
+    };
+    for (let t = 0; t < T.length; t += 3) {
+      add(T[t], T[t + 1], T[t + 2]);
+      add(T[t + 1], T[t + 2], T[t]);
+      add(T[t + 2], T[t], T[t + 1]);
+    }
+  }
+  const seams = [];
+  for (const [[pa, ea, ra], [pb, eb, rb]] of SEAMS) {
+    const A = meshes[pa].edgeIdx[ea].map((k) => meshes[pa].offset + k);
+    const B = meshes[pb].edgeIdx[eb].map((k) => meshes[pb].offset + k);
+    if (ra) A.reverse();
+    if (rb) B.reverse();
+    for (let k = 0; k < A.length; k++) seams.push([A[k], B[k]]);
+  }
+  // Halsausschnitt als Schlaufe ab vorderer Mitte: vorne -> Schulter -> hinten -> Schulter -> vorne
+  const fN = meshes.front.edgeIdx.neck.map((k) => meshes.front.offset + k);
+  const bN = meshes.back.edgeIdx.neck.map((k) => meshes.back.offset + k);
+  const mid = nF / 2;
+  const loop = [...fN.slice(mid), ...bN, ...fN.slice(0, mid + 1)];
+  const cN = meshes.collar_out.edgeIdx.neck.map((k) => meshes.collar_out.offset + k);
+  const collarSeams = cN.map((c, k) => [c, loop[k]]);
+
+  return { meshes, P, N, cons, seams, collarSeams, bendCollar, loop, collarOffset, m, ids };
+}
+
+// Kragen an die aktuelle Halslinie legen (Steg + Umbruch + Fall)
+function placeCollar(g) {
+  const { P, loop, meshes } = g;
+  const ms = meshes.collar_out;
+  const neck2d = ms.edgeIdx.neck.map((k) => ms.uv2d[k]);
+  let cx = 0;
+  let cz = 0;
+  for (const k of loop) {
+    cx += P[k * 3];
+    cz += P[k * 3 + 2];
+  }
+  cx /= loop.length;
+  cz /= loop.length;
+  ms.uv2d.forEach(([u, v], k) => {
+    // nächster Punkt auf der Halsnaht des Kragens
+    let best = 0;
+    let bd = Infinity;
+    neck2d.forEach(([x, y], j) => {
+      const d = (x - u) ** 2 + (y - v) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = j;
+      }
+    });
+    const d = Math.sqrt(bd);
+    const L = loop[best] * 3;
+    let nx = P[L] - cx;
+    let nz = P[L + 2] - cz;
+    const l = Math.hypot(nx, nz) || 1;
+    nx /= l;
+    nz /= l;
+    let [h, out] = profile(d);
+    // Kragenspitzen vorne: der Fall spreizt sich zur Knopfleiste hin ab
+    const n = neck2d.length - 1;
+    const endF = Math.max(0, 1 - Math.min(best, n - best) / (n * 0.14)) ** 1.5;
+    const f = endF * Math.max(0, d - 38);
+    out += f * 0.55;
+    h -= f * 0.35;
+    const side = (best < n / 2 ? 1 : -1) * f * 0.45;
+    const i = (ms.offset + k) * 3;
+    P[i] = P[L] + nx * out + side;
+    P[i + 1] = P[L + 1] + h;
+    P[i + 2] = P[L + 2] + nz * out;
+  });
+}
+
+export function simulate(g, steps = SIM_STEPS) {
+  const sim = createSim(g);
+  sim.step(steps);
+  return g;
+}
+
+// Schrittweise Simulation (für die Näh-Animation im Browser)
+export function createSim(g) {
+  const { P, N, cons, seams, collarSeams, m, collarOffset } = g;
+  const prev = new Float32Array(P);
+  const C = cons.length;
+  const ci = new Int32Array(C * 2);
+  const cr = new Float32Array(C);
+  const cs = new Float32Array(C);
+  const cc = new Uint8Array(C);
+  cons.forEach(([a, b, r, s, col], k) => {
+    ci[2 * k] = a * 3;
+    ci[2 * k + 1] = b * 3;
+    cr[k] = r;
+    cs[k] = s;
+    cc[k] = col ? 1 : 0;
+  });
+  const solve = (a, b, rest, stiff) => {
+    const dx = P[b] - P[a];
+    const dy = P[b + 1] - P[a + 1];
+    const dz = P[b + 2] - P[a + 2];
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+    const f = ((d - rest) / d) * 0.5 * stiff;
+    P[a] += dx * f;
+    P[a + 1] += dy * f;
+    P[a + 2] += dz * f;
+    P[b] -= dx * f;
+    P[b + 1] -= dy * f;
+    P[b + 2] -= dz * f;
+  };
+  // Kragenpunkt an Halspunkt: nur der Kragen bewegt sich (Rumpf ist schon fertig)
+  const pin = (c, n) => {
+    P[c] = P[n];
+    P[c + 1] = P[n + 1];
+    P[c + 2] = P[n + 2];
+  };
+  let s = 0;
+  let collarOn = false;
+  let smoothed = false;
+  const one = () => {
+    if (!collarOn && s >= COLLAR_START) {
+      placeCollar(g);
+      // Kragen übernimmt die Form am Hals (Halslinie ist im Modell leicht gedehnt)
+      for (let k = 0; k < C; k++) {
+        if (!cc[k]) continue;
+        const a = ci[2 * k];
+        const b = ci[2 * k + 1];
+        cr[k] = Math.hypot(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]);
+      }
+      for (let i = collarOffset * 3; i < N * 3; i++) prev[i] = P[i];
+      collarOn = true;
+    }
+    const lim = (collarOn ? N : collarOffset) * 3;
+    const sewing = Math.min(1, (s + 1) / 60);
+    const grav = s < 60 ? 0.05 : 0.25;
+    for (let i = 0; i < lim; i += 3) {
+      const isCol = i >= collarOffset * 3;
+      const damp = isCol ? 0.6 : 0.9;
+      const vx = (P[i] - prev[i]) * damp;
+      const vy = (P[i + 1] - prev[i + 1]) * damp;
+      const vz = (P[i + 2] - prev[i + 2]) * damp;
+      prev[i] = P[i];
+      prev[i + 1] = P[i + 1];
+      prev[i + 2] = P[i + 2];
+      P[i] += vx;
+      P[i + 1] += vy - (isCol ? grav * 0.25 : grav);
+      P[i + 2] += vz;
+    }
+    for (let it = 0; it < 6; it++) {
+      for (let k = 0; k < C; k++) if (collarOn || !cc[k]) solve(ci[2 * k], ci[2 * k + 1], cr[k], cs[k]);
+      for (const [a, b] of seams) solve(a * 3, b * 3, 0, sewing);
+      for (let i = 0; i < collarOffset * 3; i += 3) collide(P, i, m);
+      if (collarOn) {
+        for (let i = collarOffset * 3; i < N * 3; i += 3) collide(P, i, m, 7);
+        for (const [c, n] of collarSeams) pin(c * 3, n * 3);
+      }
+    }
+    s++;
+  };
+  return {
+    step(n) {
+      for (let k = 0; k < n && s < SIM_STEPS; k++) one();
+      if (s >= SIM_STEPS && !smoothed) {
+        smooth(g);
+        smoothed = true;
+      }
+      return smoothed;
+    },
+    get progress() {
+      return s / SIM_STEPS;
+    },
+    get collarOn() {
+      return collarOn;
+    },
+  };
+}
+
+// Glätten (Taubin λ/μ, schrumpft nicht): entfernt alle Falten, die Körperform bleibt.
+// Nähte bleiben geschlossen, der Stoff bleibt ausserhalb der Puppe.
+export function smooth(g, iters = 60) {
+  const { P, cons, seams, collarSeams, collarOffset, m } = g;
+  const nb = Array.from({ length: collarOffset }, () => []);
+  for (const [a, b, , s] of cons) {
+    if (s !== 1 || a >= collarOffset || b >= collarOffset) continue;
+    nb[a].push(b);
+    nb[b].push(a);
+  }
+  const tmp = new Float32Array(collarOffset * 3);
+  const pass = (lam) => {
+    for (let i = 0; i < collarOffset; i++) {
+      const L = nb[i];
+      if (!L.length) continue;
+      let sx = 0, sy = 0, sz = 0;
+      for (const j of L) {
+        sx += P[j * 3];
+        sy += P[j * 3 + 1];
+        sz += P[j * 3 + 2];
+      }
+      const n = L.length;
+      tmp[i * 3] = P[i * 3] + lam * (sx / n - P[i * 3]);
+      tmp[i * 3 + 1] = P[i * 3 + 1] + lam * (sy / n - P[i * 3 + 1]);
+      tmp[i * 3 + 2] = P[i * 3 + 2] + lam * (sz / n - P[i * 3 + 2]);
+    }
+    P.set(tmp.subarray(0, collarOffset * 3), 0);
+    for (const [a, b] of seams) {
+      for (let k = 0; k < 3; k++) {
+        const v = (P[a * 3 + k] + P[b * 3 + k]) / 2;
+        P[a * 3 + k] = v;
+        P[b * 3 + k] = v;
+      }
+    }
+  };
+  for (let it = 0; it < iters; it++) {
+    pass(0.5);
+    pass(-0.53);
+    for (let i = 0; i < collarOffset * 3; i += 3) collide(P, i, m);
+  }
+  roundSleeves(g);
+  // Kragen folgt dem geglätteten Halsausschnitt
+  const shift = new Map();
+  for (const [c, n] of collarSeams) shift.set(c, [P[n * 3] - P[c * 3], P[n * 3 + 1] - P[c * 3 + 1], P[n * 3 + 2] - P[c * 3 + 2]]);
+  let ax = 0, ay = 0, az = 0;
+  for (const d of shift.values()) {
+    ax += d[0];
+    ay += d[1];
+    az += d[2];
+  }
+  const k = shift.size || 1;
+  for (let i = collarOffset; i < g.N; i++) {
+    const d = shift.get(i) || [ax / k, ay / k, az / k];
+    P[i * 3] += d[0];
+    P[i * 3 + 1] += d[1];
+    P[i * 3 + 2] += d[2];
+  }
+  return g;
+}
+
+// Ärmel: ab der Schulter direkt aus dem Schnittteil als glatte Röhre geformt –
+// Länge aus der Schnittlänge, Umfang aus der Schnittbreite (kein Stauchen, keine Falten).
+// Zur Schulter hin weich ins Simulierte übergeblendet.
+function roundSleeves(g) {
+  const { P, m, meshes } = g;
+  for (const [id, side] of [['sleeve_l', 1], ['sleeve_r', -1]]) {
+    const ms = meshes[id];
+    const pc = ms.piece;
+    const n = ms.uv2d.length;
+    const [uTop, vTop] = pc.cut[pc.lm.top];
+    const cut = pc.cut;
+    const hw = (v) => {
+      let best = 5;
+      for (let i = 0; i < cut.length; i++) {
+        const a = cut[i];
+        const b2 = cut[(i + 1) % cut.length];
+        if ((a[1] - v) * (b2[1] - v) <= 0 && a[1] !== b2[1]) {
+          const x = a[0] + ((v - a[1]) / (b2[1] - a[1])) * (b2[0] - a[0]);
+          best = Math.max(best, Math.abs(x - uTop));
+        }
+      }
+      return best;
+    };
+    const frontSign = pc.mirrored ? 1 : -1;
+    const jx = side * (m.spx - 45);
+    const jy = m.H_sp - 50;
+    const dx = side * Math.sin(m.alpha);
+    const dy = -Math.cos(m.alpha);
+    const ux = -dy * side; // senkrecht zur Armachse, nach oben/aussen
+    const uy = dx * side;
+    // Lage entlang der Achse: Versatz zwischen Simulation und Schnittlänge
+    const offs = [];
+    const T = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+      const i = (ms.offset + k) * 3;
+      T[k] = (P[i] - jx) * dx + (P[i + 1] - jy) * dy;
+      const t0 = ms.uv2d[k][1] - vTop;
+      if (T[k] > 60 && T[k] < 110) offs.push(T[k] - t0);
+    }
+    offs.sort((a, b) => a - b);
+    const c0 = offs.length ? offs[Math.floor(offs.length / 2)] : 0;
+    for (let k = 0; k < n; k++) {
+      const [u, v] = ms.uv2d[k];
+      const t = c0 + (v - vTop);
+      const w = Math.max(0, Math.min(1, (t - 55) / 55));
+      if (w === 0) continue;
+      const w2 = w * w * (3 - 2 * w);
+      const h = hw(v);
+      const r = Math.max(h / Math.PI, m.armR + 4);
+      const ph = Math.max(-1, Math.min(1, ((u - uTop) * frontSign) / h)) * Math.PI;
+      const sag = Math.max(0, r - m.armR - 4) * 0.6; // Stoff liegt oben auf dem Arm
+      const cx = jx + dx * t - ux * sag;
+      const cy = jy + dy * t - uy * sag;
+      const tx = cx + r * Math.cos(ph) * ux;
+      const ty = cy + r * Math.cos(ph) * uy;
+      const tz = r * Math.sin(ph);
+      const i = (ms.offset + k) * 3;
+      P[i] += (tx - P[i]) * w2;
+      P[i + 1] += (ty - P[i + 1]) * w2;
+      P[i + 2] += (tz - P[i + 2]) * w2;
+    }
+  }
+  for (const [a, b] of g.seams)
+    for (let k = 0; k < 3; k++) {
+      const v = (P[a * 3 + k] + P[b * 3 + k]) / 2;
+      P[a * 3 + k] = v;
+      P[b * 3 + k] = v;
+    }
+}
+export function seamGap(g) {
+  let max = 0;
+  for (const [a, b] of [...g.seams, ...g.collarSeams]) {
+    const d = Math.hypot(g.P[a * 3] - g.P[b * 3], g.P[a * 3 + 1] - g.P[b * 3 + 1], g.P[a * 3 + 2] - g.P[b * 3 + 2]);
+    if (d > max) max = d;
+  }
+  return max;
+}
