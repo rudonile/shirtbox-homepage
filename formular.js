@@ -623,9 +623,7 @@
     state.file.addEventListener('change', () => selectFile(state));
     card.querySelector('.add-size').addEventListener('click', () => { addSize(state); refresh(); });
     const actions=document.createElement('div');actions.className='order-design-actions';const editAction=card.querySelector('.order-inline-edit');editAction.hidden=false;editAction.removeAttribute('aria-hidden');editAction.removeAttribute('tabindex');actions.append(editAction);card.querySelector('.design-size-list').before(actions);
-    // Grössenhinweis und Grössentabelle direkt über der Grössenauswahl.
-    const sizeHelp=document.createElement('div');sizeHelp.className='order-size-help';card.querySelector('.design-size-list').before(sizeHelp);
-    const guideTemplate=document.getElementById('shirtbox-size-guide-template');if(guideTemplate){const guide=guideTemplate.content.firstElementChild.cloneNode(true);guide.removeAttribute('id');sizeHelp.append(guide);}
+    // Keine Grössentabelle mehr bei der Bestellung (bestellt wird die gewohnte Grösse).
     const remove=document.createElement('button');remove.type='button';remove.className='remove-design';remove.textContent='✕ Entfernen';remove.title='Dieses Design aus der Bestellung löschen';actions.append(remove);remove.addEventListener('click',async()=>{if(!confirm('Sind Sie sicher, dass Sie dieses Design aus der Bestellung löschen wollen?'))return;const number=state.designNumber;releasePreview(state);designs.delete(slot);card.remove();try{const saved=await window.ShirtboxDesignTransfer.load();if(saved){const blobs=(saved.blobs||[saved.blob]).filter((item,i)=>(item.number||i+1)!==number);if(blobs.length)await window.ShirtboxDesignTransfer.save(blobs);else await window.ShirtboxDesignTransfer.clear();}}catch{}try{const details=JSON.parse(sessionStorage.getItem(detailKey)||'{}');delete details[number];sessionStorage.setItem(detailKey,JSON.stringify(details));}catch{}refresh();window.ShirtboxRefreshOrderLink?.();});
     refresh();
     return state;
@@ -660,8 +658,8 @@
       if(!status){status=document.createElement('p');status.className='shirtbox-print-status';status.style.cssText='font-size:13px;font-weight:700;margin:10px 0;line-height:1.5';state.card.querySelector('.design-file-preview')?.append(status);}
       if(status){
         // Vorder-/Rueckseite werden beim Absenden direkt aus dem Shirt-Bild geschnitten.
-        status.textContent=uploadOnly?'Eigene Bilder: Originaldateien für den Druck werden übernommen.':'✓ Vorder- und Rückseite werden beim Bestellen als separate Druckdateien erstellt.';
-        status.style.color='#31d68a';
+        // Kein sichtbarer Hinweis für Kunden (die Druckdateien entstehen trotzdem beim Bestellen).
+        status.textContent='';status.hidden=true;
         state.printsMissing=false;
       }
     }
