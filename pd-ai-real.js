@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=9';
-import { buildPattern } from './pd-pattern.js?v=9';
-import { parseIdea } from './pd-ai.js?v=9';
+import { CONFIG } from './pd-config.js?v=10';
+import { buildPattern } from './pd-pattern.js?v=10';
+import { parseIdea } from './pd-ai.js?v=10';
 
 const W = 1536;
 const H = 1024;
@@ -237,13 +237,71 @@ function fillGrey(img, pattern, pls) {
   return c;
 }
 
+// Die KI verkleinert/verschiebt die Rechtecke oft leicht. Hier wird gemessen, wo sie jedes Rechteck
+// tatsächlich gemalt hat, und dieses Stück exakt auf das Vorlagen-Rechteck zurückgestreckt.
+const isBg = (d, i) => {
+  const r = d[i];
+  const g = d[i + 1];
+  const b = d[i + 2];
+  return r >= 178 && r <= 224 && g >= 178 && g <= 224 && b >= 178 && b <= 224 && Math.max(r, g, b) - Math.min(r, g, b) <= 14;
+};
+export function findRect(d, w, h, R, pad = 90) {
+  const x0 = Math.max(0, Math.floor(R.x - pad));
+  const x1 = Math.min(w, Math.ceil(R.x + R.w + pad));
+  const y0 = Math.max(0, Math.floor(R.y - pad));
+  const y1 = Math.min(h, Math.ceil(R.y + R.h + pad));
+  // Zeilen/Spalten, die überwiegend gemalt sind (nur im Kernbereich des erwarteten Rechtecks gezählt)
+  const cx0 = Math.floor(R.x + R.w * 0.15);
+  const cx1 = Math.ceil(R.x + R.w * 0.85);
+  const cy0 = Math.floor(R.y + R.h * 0.15);
+  const cy1 = Math.ceil(R.y + R.h * 0.85);
+  const rowFull = (y) => {
+    let n = 0;
+    for (let x = cx0; x < cx1; x += 2) if (!isBg(d, (y * w + x) * 4)) n++;
+    return n / ((cx1 - cx0) / 2) > 0.35;
+  };
+  const colFull = (x) => {
+    let n = 0;
+    for (let y = cy0; y < cy1; y += 2) if (!isBg(d, (y * w + x) * 4)) n++;
+    return n / ((cy1 - cy0) / 2) > 0.35;
+  };
+  let top = y0;
+  while (top < y1 && !rowFull(top)) top++;
+  let bot = y1 - 1;
+  while (bot > top && !rowFull(bot)) bot--;
+  let left = x0;
+  while (left < x1 && !colFull(left)) left++;
+  let right = x1 - 1;
+  while (right > left && !colFull(right)) right--;
+  const found = { x: left, y: top, w: right - left + 1, h: bot - top + 1 };
+  const sx = found.w / R.w;
+  const sy = found.h / R.h;
+  // Unplausibel (z. B. Rechteck nicht gefunden) → unverändert lassen
+  if (sx < 0.8 || sx > 1.15 || sy < 0.8 || sy > 1.15) return null;
+  return found;
+}
+
+function normalize(img, pls) {
+  const c = imgCanvas(img);
+  const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  const src = imgCanvas(img);
+  const ctx = c.getContext('2d');
+  for (const pl of pls) {
+    const R = { x: pl.ox - MARGIN, y: pl.oy - MARGIN, w: pl.w + 2 * MARGIN, h: pl.h + 2 * MARGIN };
+    const f = findRect(d, W, H, R);
+    if (!f) continue;
+    ctx.drawImage(src, f.x, f.y, f.w, f.h, R.x, R.y, R.w, R.h);
+  }
+  return c;
+}
+
 // KI-Aufruf mit Prüfung: bleibt Grau in einem Teil, einmal neu auf frischer Vorlage, dann Rest füllen.
 async function callChecked(prompt, blob, pattern, pls, retry, wish = '') {
-  let img = await callAI(prompt, blob);
+  let img = normalize(await callAI(prompt, blob), pls);
   // Wünscht der Kunde selbst Hellgrau/Silber, ist Grau gewollt – dann nichts prüfen oder füllen.
   if (/hellgrau|silber|melier|grau(es|e|en)? (polo|shirt)|polo in grau/i.test(wish)) return img;
   if (greyShare(img, pattern, pls) > 0.015 && retry) {
-    const again = await callAI(retry.prompt, await retry.blob());
+    const again = normalize(await callAI(retry.prompt, await retry.blob()), pls);
     if (greyShare(again, pattern, pls) < greyShare(img, pattern, pls)) img = again;
   }
   return fillGrey(img, pattern, pls);

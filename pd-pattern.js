@@ -11,9 +11,9 @@
 // Verhältnis Armkugel / Armloch (Mehrweite) wie beim Original bleibt, und der
 // Kragen so, dass er genau so viel länger wird wie der Halsausschnitt.
 
-import { BASE, BASE_SIZE } from './pd-base-m.js?v=9';
-import { ALL_SIZES } from './pd-sizes.js?v=9';
-import { bbox, offsetPolygon } from './pd-geometry.js?v=9';
+import { BASE, BASE_SIZE } from './pd-base-m.js?v=10';
+import { ALL_SIZES } from './pd-sizes.js?v=10';
+import { bbox, offsetPolygon } from './pd-geometry.js?v=10';
 
 export const BLEED = 5; // Druck-Überstand über die Schnittlinie hinaus (mm)
 export const SEAM = 10; // Nahtzugabe im Herstellerschnitt (mm)
