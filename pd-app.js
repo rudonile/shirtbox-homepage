@@ -1,7 +1,7 @@
-import { buildPattern } from './pd-pattern.js';
-import { ADULT_SIZES, KID_SIZES, SIZE_ORDER, KID_D_RATIO } from './pd-sizes.js';
-import { renderPiece, layoutPieces } from './pd-render.js';
-import { generateDesign, changeDesign } from './pd-ai.js';
+import { buildPattern } from './pd-pattern.js?v=3';
+import { ADULT_SIZES, KID_SIZES, SIZE_ORDER, KID_D_RATIO } from './pd-sizes.js?v=3';
+import { renderPiece, layoutPieces } from './pd-render.js?v=3';
+import { generateDesign, changeDesign } from './pd-ai.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const state = { design: null, prompt: '', previewSize: 'M', viewer: null, busy: false };
@@ -195,7 +195,7 @@ function setupMic() {
 // ---------- 3D ----------
 async function open3d() {
   $('modal3d').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js');
+  const { openViewer } = await import('./pd-viewer3d.js?v=3');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.previewSize), state.design);
   window.__polo.viewerOpen = true;
@@ -215,7 +215,7 @@ async function onExport() {
   const prog = $('progress');
   prog.hidden = false;
   try {
-    const { exportOrder } = await import('./pd-export.js');
+    const { exportOrder } = await import('./pd-export.js?v=3');
     const blob = await exportOrder({
       design: state.design,
       quantities: q,
