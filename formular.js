@@ -784,7 +784,7 @@
       if (!file || !window.ShirtboxPrint) continue;
       try {
         const meta = metaOf(state, i);
-        const result = await window.ShirtboxPrint.erstelle({blob: file, model: meta.model, prompt: meta.prompt, placement: meta.placement, originals: meta.originals, sidePrints: state.sidePrints || meta.sidePrints, number: state.designNumber || i + 1, rows: order.designs[i].rows});
+        const result = await window.ShirtboxPrint.erstelle({blob: file, model: meta.model, prompt: meta.prompt, placement: meta.placement, originals: meta.originals, sidePrints: state.sidePrints || meta.sidePrints, number: state.designNumber || i + 1, rows: order.designs[i].rows, produktion: meta.produktion, produktionInfo: meta.produktionInfo});
         const bytes = result.files.reduce((n, f) => n + f.size, 0);
         if (size + bytes > LIMIT) { body.set(`produktion_info_${i}`, JSON.stringify({...result.info, fehler: `Schnittmuster (${(bytes / 1048576).toFixed(1)} MB) passte nicht mehr in die Mailgrenze – bitte für dieses Design manuell erstellen.`})); continue; }
         for (const f of result.files) body.append(`produktion_${i}`, f, f.name);

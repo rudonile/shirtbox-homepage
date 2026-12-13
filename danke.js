@@ -12,6 +12,8 @@
   try { pending = JSON.parse(sessionStorage.getItem('shirtbox-order-pending') || 'null'); } catch(e) {}
   const confirmedReturn = pending && Number(pending.quantity) === menge &&
     Date.now() - Number(pending.at) >= 0 && Date.now() - Number(pending.at) < 60 * 60 * 1000;
+  // Polo-Designer: Wer ein Polo bestellt hat, sieht direkt den Weg zum nächsten Polo (gleicher Ablauf).
+  try { const polo = document.getElementById('danke-polo'); if (polo && sessionStorage.getItem('shirtbox-polo-bestellung')) polo.hidden = false; } catch(e) {}
   if (confirmedReturn) {
     sessionStorage.removeItem('shirtbox-order-pending');
     for (const key of ['shirtbox-order-fields','shirtbox-design-order-details']) sessionStorage.removeItem(key);

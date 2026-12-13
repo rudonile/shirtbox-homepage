@@ -1,170 +1,143 @@
-import { buildPattern } from './pd-pattern.js?v=11';
-import { ADULT_SIZES, KID_SIZES, SIZE_ORDER, KID_D_RATIO } from './pd-sizes.js?v=11';
-import { renderPiece, layoutPieces } from './pd-render.js?v=11';
-import { generateDesign, changeDesign } from './pd-ai.js?v=11';
+// Polo-Designer – Ablauf für Kunden:
+//   1. Grösse wählen (Pflicht, danach fest)
+//   2. Design beschreiben (schreiben oder sprechen) → „Design erstellen“;
+//      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
+//   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
+
+import { buildPattern } from './pd-pattern.js?v=12';
+import { renderPiece, layoutPieces } from './pd-render.js?v=12';
+import { generateDesign, changeDesign } from './pd-ai.js?v=12';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=12';
 
 const $ = (id) => document.getElementById(id);
-const state = { design: null, prompt: '', previewSize: 'M', viewer: null, busy: false };
+const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
 window.__polo = { state, ready: false };
 
-// ---------- Grössen ----------
-function buildSizeInputs() {
-  const box = $('sizes');
-  const sel = $('previewSize');
-  const add = (title, sizes) => {
-    const g = document.createElement('div');
-    g.className = 'group';
-    g.textContent = title;
-    box.append(g);
-    for (const k of Object.keys(sizes)) {
-      const l = document.createElement('label');
-      l.innerHTML = `<span>${k.replace('Kind ', 'Kind ')}</span>`;
-      const inp = document.createElement('input');
-      inp.type = 'number';
-      inp.min = '0';
-      inp.max = '999';
-      inp.value = '0';
-      inp.dataset.size = k;
-      inp.setAttribute('aria-label', `Anzahl Grösse ${k}`);
-      l.append(inp);
-      box.append(l);
-    }
-  };
-  add('Erwachsene', ADULT_SIZES);
-  add('Kinder', KID_SIZES);
-  for (const k of SIZE_ORDER) sel.add(new Option(k, k, k === 'M', k === 'M'));
-  $('kidNote').textContent = `Kindergrössen: nur Näherung – aus dem Erwachsenenschnitt M abgeleitet, Ärmelöffnung D geschätzt (${KID_D_RATIO} × Ärmellänge). Vor der Produktion Kinderschnitt beim Hersteller anfragen.`;
-  box.addEventListener('input', updateButtons);
+// ---------- Hilfen ----------
+function setStatus(el, text, kind = '') {
+  el.textContent = text;
+  el.classList.toggle('error', kind === 'error');
+  el.classList.toggle('busy', kind === 'busy');
+}
+const status = (t, k) => setStatus($('status'), t, k);
+
+function setStep(id, mode) {
+  const s = $(id);
+  s.classList.remove('active', 'locked', 'done');
+  if (mode) s.classList.add(mode);
+  s.setAttribute('aria-disabled', String(mode === 'locked'));
 }
 
-function quantities() {
-  const q = {};
-  for (const inp of document.querySelectorAll('#sizes input')) {
-    const v = Math.max(0, Math.floor(Number(inp.value) || 0));
-    if (v > 0) q[inp.dataset.size] = v;
-  }
-  return q;
+function refreshButtons() {
+  $('generate').disabled = state.busy || !state.size;
+  $('order').disabled = state.busy || !state.design;
+  $('mic').disabled = state.busy;
 }
 
-function updateButtons() {
-  $('view3d').disabled = !state.design || state.busy;
-  $('export').disabled = !state.design || state.busy || !Object.keys(quantities()).length;
-  $('export').title = state.design && !Object.keys(quantities()).length ? 'Bitte zuerst Anzahl je Grösse eintragen' : '';
+// ---------- 1. Grösse ----------
+function setupSize() {
+  const sel = $('size');
+  for (const s of ORDER_SIZES) sel.add(new Option(s, s));
+  sel.addEventListener('change', () => ($('sizeOk').disabled = !sel.value));
+  $('sizeOk').addEventListener('click', () => {
+    if (!sel.value || state.size) return;
+    state.size = sel.value;
+    state.printSize = printSizeOf(state.size);
+    sel.disabled = true;
+    $('sizeOk').hidden = true;
+    $('sizeFixed').hidden = false;
+    $('sizeFixed').textContent = `✔ Ihre Grösse: ${state.size}`;
+    setStep('stepSize', 'done');
+    setStep('stepDesign', 'active');
+    refreshButtons();
+    $('stepDesign').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => $('prompt').focus({ preventScroll: true }), 400);
+  });
 }
 
-// ---------- Schnittmuster-Vorschau ----------
-const PLACEHOLDER = { source: 'empty', background: '#f4f4f4', trim: null, layers: {} };
-
-function drawPattern() {
-  const pattern = buildPattern(state.previewSize);
-  const lay = layoutPieces(pattern);
-  const c = $('patternCanvas');
-  const cssW = c.parentElement.clientWidth || 900;
-  const pxPerMm = Math.min(2.5, (cssW * (window.devicePixelRatio || 1)) / lay.width);
-  const pad = 20 * pxPerMm;
-  c.width = Math.ceil(lay.width * pxPerMm + 2 * pad);
-  c.height = Math.ceil(lay.height * pxPerMm + 2 * pad);
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, c.width, c.height);
-  for (const it of lay.items) {
-    renderPiece(ctx, it.piece, state.design || PLACEHOLDER, {
-      pxPerMm,
-      mode: 'preview',
-      offsetX: pad + it.x * pxPerMm,
-      offsetY: pad + it.y * pxPerMm,
-    });
-    ctx.save();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `600 ${Math.max(11, 12 * pxPerMm)}px system-ui, sans-serif`;
-    ctx.fillText(it.piece.name, pad + it.x * pxPerMm, pad + it.y * pxPerMm - 8 * pxPerMm);
-    ctx.restore();
-  }
-  const t = pattern.table;
-  const origin = state.previewSize === pattern.base ? 'Originalschnitt des Herstellers' : `aus Grösse ${pattern.base} des Herstellers abgestuft`;
-  $('measureInfo').textContent =
-    `Grösse ${state.previewSize} (${origin}): Länge A ${t.A} cm · halbe Brust B ${t.B} cm · Ärmel C ${t.C} cm · Ärmelöffnung D ${t.D} cm${t.estimatedD ? ' (geschätzt)' : ''}` +
-    ' · Linie = Schnittlinie inkl. 1 cm Nahtzugabe.';
+// ---------- 2. Design / Änderung ----------
+function addHistory(kind, text) {
+  state.history.push({ kind, text });
+  const ul = $('history');
+  ul.hidden = false;
+  const li = document.createElement('li');
+  li.innerHTML = `<b>${kind}:</b> `;
+  li.append(document.createTextNode(text));
+  ul.append(li);
 }
 
-// ---------- Design erstellen ----------
-function setStatus(text, error = false) {
-  const s = $('status');
-  s.textContent = text;
-  s.classList.toggle('error', error);
+function switchToChangeMode() {
+  $('generate').textContent = '✏️ Änderung übernehmen';
+  $('designTitle').textContent = 'Design ändern';
+  $('designHint').textContent = 'Etwas anders? Schreiben oder sprechen Sie nur die Änderung – z. B. „Schrift grösser“, „Löwe weglassen“ oder „roter Kragen“ – und tippen Sie auf „Änderung übernehmen“.';
+  $('logoLabel').hidden = true;
+  $('logoName').textContent = '';
+  $('trimHint').hidden = true;
 }
 
 async function onGenerate() {
-  const prompt = $('prompt').value.trim();
-  const file = $('logo').files[0] || null;
-  if (!prompt && !file) {
-    setStatus('Bitte beschreiben Sie zuerst Ihre Idee.', true);
+  if (state.busy || !state.size) return;
+  const text = $('prompt').value.trim();
+  const file = !state.design ? $('logo').files[0] || null : null;
+  if (!text && !file) {
+    status(state.design ? 'Bitte schreiben oder sprechen Sie zuerst, was geändert werden soll.' : 'Bitte beschreiben Sie zuerst Ihr Wunsch-Polo.', 'error');
+    $('prompt').focus();
     return;
   }
+  stopDictation();
+  // Das Eingabefeld ist nach dem Klick immer leer (der Text steht in der Liste darunter).
+  $('prompt').value = '';
   state.busy = true;
-  updateButtons();
-  $('generate').disabled = true;
-  $('change').disabled = true;
-  setStatus('Die KI gestaltet Ihr Polo …');
+  refreshButtons();
+  const isChange = !!state.design;
+  addHistory(isChange ? 'Änderung' : 'Ihr Wunsch', text || '(Foto/Logo)');
+  status(isChange ? 'Die KI ändert Ihr Polo … (ca. 1–2 Min.)' : 'Die KI gestaltet Ihr Polo … (ca. 2 Min.)', 'busy');
   try {
-    state.design = await generateDesign({ prompt, imageFile: file, onStep: (t) => setStatus(t) });
-    state.prompt = prompt;
-    drawPattern();
-    setStatus(
-      state.design.source === 'demo'
-        ? 'Fertig! (Demo-KI – nur auf shirtbox.ch ist die echte KI aktiv)'
-        : 'Fertig! Etwas anders? Schreiben Sie oben nur die Änderung hin und klicken Sie auf „Nur das ändern“.',
+    if (!isChange) {
+      state.design = await generateDesign({ prompt: text, imageFile: file, onStep: (t) => status(t, 'busy') });
+      state.prompt = text;
+      switchToChangeMode();
+    } else {
+      const fullPrompt = `${state.prompt}\n${text}`;
+      state.design = await changeDesign({ design: state.design, change: text, fullPrompt, imageFile: null, onStep: (t) => status(t, 'busy') });
+      state.prompt = fullPrompt;
+    }
+    const demo = state.design.source === 'demo' ? ' (Demo – die echte KI läuft nur auf shirtbox.ch.)' : '';
+    status(
+      isChange
+        ? `Geändert!${demo} Noch etwas anders? Einfach wieder oben hinschreiben oder sprechen.`
+        : `Fertig!${demo} Drehen Sie Ihr Polo unten mit Maus oder Finger. Etwas anders? Einfach oben hinschreiben oder sprechen.`,
     );
+    showResult();
+    setStep('stepOrder', 'active');
   } catch (e) {
     console.error(e);
-    setStatus(`Das hat nicht geklappt: ${e.message}`, true);
+    // Fehler: Text zurückgeben, damit nichts verloren geht
+    if (!$('prompt').value) $('prompt').value = text;
+    state.history.pop();
+    $('history').lastElementChild?.remove();
+    $('history').hidden = !state.history.length;
+    status(`Das hat leider nicht geklappt: ${e.message} Bitte nochmals versuchen.`, 'error');
   } finally {
     state.busy = false;
-    $('generate').disabled = false;
-    $('change').disabled = false;
-    $('change').hidden = !state.design;
-    updateButtons();
+    refreshButtons();
   }
 }
 
-async function onChange() {
-  const change = $('prompt').value.trim();
-  if (!state.design) return onGenerate();
-  if (!change || change === state.prompt) {
-    setStatus('Bitte oben nur die gewünschte Änderung hinschreiben, z. B. „Löwe grösser, Schrift in Gold“.', true);
-    return;
-  }
-  state.busy = true;
-  updateButtons();
-  $('generate').disabled = true;
-  $('change').disabled = true;
-  setStatus('Die KI ändert Ihr Polo …');
-  try {
-    const fullPrompt = `${state.prompt}\n${change}`;
-    state.design = await changeDesign({ design: state.design, change, fullPrompt, imageFile: $('logo').files[0] || null, onStep: (t) => setStatus(t) });
-    state.prompt = fullPrompt;
-    drawPattern();
-    setStatus('Geändert! Weitere Änderung? Einfach wieder hinschreiben und „Nur das ändern“ klicken.');
-  } catch (e) {
-    console.error(e);
-    setStatus(`Das hat nicht geklappt: ${e.message}`, true);
-  } finally {
-    state.busy = false;
-    $('generate').disabled = false;
-    $('change').disabled = false;
-    updateButtons();
-  }
+// ---------- Sprechen ----------
+let rec = null;
+function stopDictation() {
+  if (rec) rec.stop();
 }
-
-// ---------- Sprache ----------
-function setupMic() {
+function setupInput() {
+  const box = $('keywordBox');
+  box.querySelector('[data-act="type"]').addEventListener('click', () => $('prompt').focus());
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const btn = $('mic');
   if (!SR) {
-    btn.disabled = true;
-    btn.title = 'Spracheingabe wird von diesem Browser nicht unterstützt (Chrome/Edge verwenden).';
+    btn.hidden = true;
     return;
   }
-  let rec = null;
   btn.addEventListener('click', () => {
     if (rec) {
       rec.stop();
@@ -182,88 +155,95 @@ function setupMic() {
     };
     rec.onend = () => {
       rec = null;
-      btn.classList.remove('mic-on');
-      btn.textContent = '🎤 Sprechen';
+      box.classList.remove('listening');
+      btn.querySelector('span').textContent = 'Antippen & sprechen';
     };
-    rec.onerror = (e) => setStatus(`Spracheingabe: ${e.error}`, true);
+    rec.onerror = (e) => {
+      if (e.error !== 'aborted' && e.error !== 'no-speech') status('Spracheingabe nicht möglich – bitte Mikrofon erlauben oder schreiben.', 'error');
+    };
     rec.start();
-    btn.classList.add('mic-on');
-    btn.textContent = '⏹ Stopp';
+    box.classList.add('listening');
+    btn.querySelector('span').textContent = 'Ich höre zu … zum Beenden antippen';
   });
+  $('logo').addEventListener('change', () => ($('logoName').textContent = $('logo').files[0]?.name || ''));
 }
 
-// ---------- 3D ----------
-async function open3d() {
-  $('modal3d').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=11');
+// ---------- Ergebnis: 3D + Schnittmuster ----------
+async function showResult() {
+  $('result').hidden = false;
+  const { openViewer } = await import('./pd-viewer3d.js?v=12');
   state.viewer?.dispose();
-  state.viewer = openViewer($('viewer'), buildPattern(state.previewSize), state.design);
-  window.__polo.viewerOpen = true;
-}
-function close3d() {
-  state.viewer?.dispose();
-  state.viewer = null;
-  $('modal3d').hidden = true;
-  window.__polo.viewerOpen = false;
+  state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
+  const hint = $('turnHint');
+  hint.classList.remove('gone');
+  $('viewer').addEventListener('pointerdown', () => setTimeout(() => hint.classList.add('gone'), 2500), { once: true });
+  if (document.querySelector('.patternDetails').open) drawPattern();
+  $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-// ---------- Export ----------
-async function onExport() {
-  const q = quantities();
+function drawPattern() {
+  if (!state.design || !state.printSize) return;
+  const pattern = buildPattern(state.printSize);
+  const lay = layoutPieces(pattern);
+  const c = $('patternCanvas');
+  const cssW = c.parentElement.clientWidth || 700;
+  const pxPerMm = Math.min(2.5, (cssW * (window.devicePixelRatio || 1)) / lay.width);
+  const pad = 20 * pxPerMm;
+  c.width = Math.ceil(lay.width * pxPerMm + 2 * pad);
+  c.height = Math.ceil(lay.height * pxPerMm + 2 * pad);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  for (const it of lay.items) {
+    renderPiece(ctx, it.piece, state.design, { pxPerMm, mode: 'preview', offsetX: pad + it.x * pxPerMm, offsetY: pad + it.y * pxPerMm });
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `600 ${Math.max(11, 12 * pxPerMm)}px system-ui, sans-serif`;
+    ctx.fillText(it.piece.name, pad + it.x * pxPerMm, pad + it.y * pxPerMm - 8 * pxPerMm);
+    ctx.restore();
+  }
+  const t = pattern.table;
+  $('measureInfo').textContent = `Schnitt des Herstellers für Ihre Grösse ${state.size}: Länge ${t.A} cm · halbe Brust ${t.B} cm · Ärmel ${t.C} cm.`;
+}
+
+// ---------- 3. Bestellen ----------
+async function onOrder() {
+  if (state.busy || !state.design) return;
   state.busy = true;
-  updateButtons();
+  refreshButtons();
   const prog = $('progress');
   prog.hidden = false;
+  prog.removeAttribute('value');
+  const os = $('orderStatus');
   try {
-    const { exportOrder } = await import('./pd-export.js?v=11');
-    const blob = await exportOrder({
-      design: state.design,
-      quantities: q,
-      prompt: state.prompt,
-      onProgress: ({ done, total, text }) => {
-        prog.value = done / total;
-        setStatus(`Dateien werden erstellt (300 dpi): ${text}`);
-      },
-    });
-    window.__polo.lastExport = blob;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `shirtbox_polo_${new Date().toISOString().slice(0, 10)}.zip`;
-    document.body.append(a);
-    a.click();
-    setTimeout(() => {
-      a.remove();
-      URL.revokeObjectURL(a.href);
-    }, 120000);
-    setStatus('Produktionsdateien erstellt ✔');
+    await addToOrder({ design: state.design, orderSize: state.size, prompt: state.prompt, onProgress: (t) => setStatus(os, t, 'busy') });
+    setStatus(os, 'Ihr Polo ist in der Bestellung – Sie werden weitergeleitet …', 'busy');
+    location.href = 'bestellen.html';
   } catch (e) {
     console.error(e);
-    setStatus(`Export fehlgeschlagen: ${e.message}`, true);
-  } finally {
-    prog.hidden = true;
+    setStatus(os, `Das hat leider nicht geklappt: ${e.message}`, 'error');
     state.busy = false;
-    updateButtons();
+    refreshButtons();
+    prog.hidden = true;
   }
 }
 
 // ---------- Start ----------
-buildSizeInputs();
-setupMic();
-$('generate').addEventListener('click', onGenerate);
-$('change').addEventListener('click', onChange);
-$('logo').addEventListener('change', () => ($('logoName').textContent = $('logo').files[0]?.name || ''));
-$('previewSize').addEventListener('change', (e) => {
-  state.previewSize = e.target.value;
-  drawPattern();
-});
-$('view3d').addEventListener('click', open3d);
-$('close3d').addEventListener('click', close3d);
-$('modal3d').addEventListener('click', (e) => e.target.id === 'modal3d' && close3d());
-document.addEventListener('keydown', (e) => e.key === 'Escape' && !$('modal3d').hidden && close3d());
-for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => state.viewer?.setView(b.dataset.view));
-$('rotate').addEventListener('click', () => state.viewer?.toggleRotate());
-$('export').addEventListener('click', onExport);
-window.addEventListener('resize', () => drawPattern());
-drawPattern();
-updateButtons();
-window.__polo.ready = true;
+async function start() {
+  setupSize();
+  setupInput();
+  $('generate').addEventListener('click', onGenerate);
+  $('order').addEventListener('click', onOrder);
+  document.querySelector('.patternDetails').addEventListener('toggle', (e) => e.target.open && drawPattern());
+  window.addEventListener('resize', () => document.querySelector('.patternDetails').open && drawPattern());
+  refreshButtons();
+  window.__polo.ready = true;
+  // Schon Polos in der Bestellung? Dann klar zeigen: hier entsteht ein weiteres.
+  await new Promise((r) => setTimeout(r, 0));
+  const n = await ordersInCart();
+  if (n) {
+    $('again').hidden = false;
+    $('againText').textContent = n === 1 ? 'Ihr Polo ist in der Bestellung.' : `${n} Polos sind in der Bestellung.`;
+    $('cartLink').hidden = false;
+  }
+}
+start();

@@ -2,9 +2,9 @@
 <html lang="de">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Polo-Designer · shirtbox.ch</title>
-  <link rel="stylesheet" href="pd-styles.css?v=11" />
+  <link rel="stylesheet" href="pd-styles.css?v=12" />
   <script type="importmap">
     {
       "imports": {
@@ -19,72 +19,82 @@
 </head>
 <body>
   <header class="top">
-    <div class="brand"><span class="b1">shirt</span><span class="b2">box</span><span class="b3">.ch</span></div>
-    <div class="subtitle">Polo-Designer · Prototyp</div>
+    <a class="brand" href="index.html"><span class="b1">shirt</span><span class="b2">box</span><span class="b3">.ch</span></a>
+    <div class="subtitle">Polo selbst gestalten</div>
+    <a id="cartLink" class="cartLink" href="bestellen.html" hidden>🛒 Zur Bestellung</a>
   </header>
 
-  <main class="layout">
-    <section class="panel">
-      <div class="step">
-        <h2><span class="num">1</span> Ihre Idee</h2>
-        <p class="hint">Beschreiben Sie Ihr Wunsch-Polo – schreiben oder sprechen. Ein eigenes Foto oder Logo ist optional.</p>
-        <textarea id="prompt" rows="4" placeholder="z. B. Dunkelblaues Polo mit orangen Streifen, Teamname &quot;Bullseye Bern&quot;, Nummer 7"></textarea>
-        <div class="row">
-          <button id="mic" class="ghost" type="button">🎤 Sprechen</button>
-          <label class="ghost file">📎 Foto / Logo<input id="logo" type="file" accept="image/*" hidden /></label>
-          <span id="logoName" class="small"></span>
-        </div>
-        <p class="hint small">Kragen und Knopfleiste sind automatisch in der Grundfarbe. Anders gewünscht? Einfach dazuschreiben, z. B. „Kragen weiss“.</p>
-        <button id="generate" class="primary" type="button">✨ Design erstellen</button>
-        <button id="change" type="button" hidden>✏️ Nur das ändern</button>
-        <div id="status" class="status" role="status"></div>
-      </div>
+  <main class="flow">
+    <div id="again" class="again" hidden>
+      ✔ <span id="againText"></span> Sie gestalten jetzt ein weiteres Polo – wieder mit Grösse, Design und Bestellen.
+    </div>
 
-      <div class="step">
-        <h2><span class="num">2</span> Grössen &amp; Anzahl</h2>
-        <div id="sizes" class="sizes"></div>
-        <p class="hint small" id="kidNote"></p>
+    <!-- 1 Grösse -->
+    <section id="stepSize" class="step active">
+      <h2><span class="num">1</span> Grösse wählen</h2>
+      <p class="hint">Bitte zuerst Ihre gewohnte Grösse wählen – erst dann können Sie Ihr Polo gestalten.</p>
+      <div class="sizeRow">
+        <select id="size" aria-label="Grösse wählen">
+          <option value="">Grösse wählen …</option>
+        </select>
+        <button id="sizeOk" class="primary" type="button" disabled>Weiter</button>
       </div>
-
-      <div class="step">
-        <h2><span class="num">3</span> Ansehen &amp; Dateien</h2>
-        <div class="row">
-          <button id="view3d" class="primary" type="button" disabled>🧊 In 3D ansehen</button>
-          <button id="export" class="secondary" type="button" disabled>⬇ Produktionsdateien</button>
-        </div>
-        <p class="hint small">PDF (1:1, Schnittlinien als Vektor) und PNG mit 300 dpi je Schnittteil, als ZIP.</p>
-        <progress id="progress" max="1" value="0" hidden></progress>
-      </div>
+      <p class="hint small">Achtung: Die Grösse kann danach nicht mehr geändert werden. Für eine andere Grösse gestalten Sie einfach ein weiteres Polo.</p>
+      <p id="sizeFixed" class="fixed" hidden></p>
     </section>
 
-    <section class="canvasWrap">
-      <div class="canvasHead">
-        <h2>Ihr Schnittmuster</h2>
-        <label>Ansicht Grösse <select id="previewSize"></select></label>
+    <!-- 2 Design -->
+    <section id="stepDesign" class="step locked" aria-disabled="true">
+      <h2><span class="num">2</span> <span id="designTitle">Design beschreiben</span></h2>
+      <p id="designHint" class="hint">Beschreiben Sie Ihr Wunsch-Polo – schreiben oder sprechen. Farben, Motive, Texte, Nummern: alles, was Sie möchten.</p>
+      <div class="keywordBox" id="keywordBox">
+        <textarea id="prompt" rows="5" placeholder=" " autocomplete="off" aria-label="Wie soll Ihr Polo aussehen?"></textarea>
+        <span class="keywordIcons">
+          <button class="iconBtn" type="button" data-act="type">
+            <svg class="icon-keys" viewBox="0 0 24 24"><rect x="1.5" y="6" width="21" height="12.5" rx="2.2"/><path d="M5 9.5h1.2M8.6 9.5h1.2M12.2 9.5h1.2M15.8 9.5h1.2M19 9.5h.4M6.8 12.3h1.2M10.4 12.3h1.2M14 12.3h1.2M17.4 12.3h1.2M7.5 15.2h9"/></svg>
+            <span>Antippen &amp; schreiben</span>
+          </button>
+          <button class="iconBtn" type="button" data-act="speak" id="mic">
+            <svg class="icon-mouth" viewBox="0 0 24 24"><path d="M1.8 12.2c2.2-1.7 4.2-4.6 6.8-4.6 1.4 0 2.3.9 3.4 1.6 1.1-.7 2-1.6 3.4-1.6 2.6 0 4.6 2.9 6.8 4.6-2.6 3.3-5.8 5.4-10.2 5.4S4.4 15.5 1.8 12.2z"/><path d="M1.8 12.2c3.2.9 6.6 1.3 10.2 1.3s7-.4 10.2-1.3"/><path d="M23 6.5c.6 1 .6 2.2 0 3.2M21.2 7.3c.3.5.3 1.1 0 1.6M1 6.5c-.6 1-.6 2.2 0 3.2M2.8 7.3c-.3.5-.3 1.1 0 1.6"/></svg>
+            <span>Antippen &amp; sprechen</span>
+          </button>
+        </span>
       </div>
-      <div class="canvasBox"><canvas id="patternCanvas"></canvas></div>
-      <p class="hint small" id="measureInfo"></p>
+      <div class="row">
+        <label class="ghost file" id="logoLabel">📷 Eigenes Foto oder Logo <small>(optional)</small><input id="logo" type="file" accept="image/*" hidden /></label>
+        <span id="logoName" class="small"></span>
+      </div>
+      <p class="hint small" id="trimHint">Kragen und Knopfleiste sind automatisch in der Grundfarbe. Anders gewünscht? Einfach dazuschreiben, z. B. „roter Kragen“.</p>
+      <button id="generate" class="primary big" type="button">✨ Design erstellen</button>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <ul id="history" class="history" hidden></ul>
+    </section>
+
+    <!-- Ergebnis -->
+    <section id="result" class="step resultStep" hidden>
+      <h2>Ihr Polo</h2>
+      <div class="viewerWrap">
+        <div id="viewer" class="viewer"></div>
+        <div class="turnHint" id="turnHint">↻ Mit Maus oder Finger drehen – so weit Sie wollen</div>
+      </div>
+      <details class="patternDetails">
+        <summary>Schnittmuster ansehen</summary>
+        <div class="canvasBox"><canvas id="patternCanvas"></canvas></div>
+        <p class="hint small" id="measureInfo"></p>
+      </details>
+    </section>
+
+    <!-- 3 Bestellen -->
+    <section id="stepOrder" class="step locked" aria-disabled="true">
+      <h2><span class="num">3</span> Bestellen</h2>
+      <p class="hint">Zufrieden? Dann legen Sie Ihr Polo in die Bestellung. Dort wählen Sie die Stückzahl und geben Ihre Adresse ein.</p>
+      <button id="order" class="primary big" type="button" disabled>🛒 Polo bestellen</button>
+      <progress id="progress" max="1" value="0" hidden></progress>
+      <div id="orderStatus" class="status" role="status" aria-live="polite"></div>
     </section>
   </main>
 
-  <div id="modal3d" class="modal" hidden>
-    <div class="modalInner">
-      <div class="modalHead">
-        <strong>Ihr Polo in 3D</strong>
-        <div class="row">
-          <button data-view="vorne" class="ghost" type="button">Vorne</button>
-          <button data-view="hinten" class="ghost" type="button">Hinten</button>
-          <button data-view="links" class="ghost" type="button">Links</button>
-          <button data-view="rechts" class="ghost" type="button">Rechts</button>
-          <button id="rotate" class="ghost" type="button">⟳ Drehen</button>
-          <button id="close3d" class="ghost" type="button" aria-label="Schliessen">✕</button>
-        </div>
-      </div>
-      <div id="viewer" class="viewer"></div>
-      <p class="hint small center">Mit der Maus ziehen zum Drehen, Mausrad zum Zoomen. Vereinfachte Vorschau – das Druckbild ist exakt das Schnittmuster.</p>
-    </div>
-  </div>
-
-  <script type="module" src="pd-app.js?v=11"></script>
+  <script defer src="design-uebernahme.js?v=polo1"></script>
+  <script type="module" src="pd-app.js?v=12"></script>
 </body>
 </html>

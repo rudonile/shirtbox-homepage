@@ -1007,6 +1007,13 @@
   }
 
   async function erstelle(design) {
+    // Polo-Designer (polo-designer.html): Die Produktionsdateien wurden im Designer exakt aus dem Herstellerschnitt
+    // erstellt und liegen fertig bei. Sie werden unverändert mit der Bestellung verschickt.
+    if (Array.isArray(design.produktion) && design.produktion.length) {
+      const info = {...(design.produktionInfo || {})};
+      info.groessen = (design.rows || []).map(r => ({kunde: S.norm(r.size), druck: info.druckgroesse || S.druckgroesse(r.size), anzahl: Number(r.count ?? r.quantity)}));
+      return {files: design.produktion, info};
+    }
     if (FLACH_MODELLE.includes(design.model) || design.model === 'oversize') {
       try { design = await ergaenzeDruckteile(design); }
       catch (e) {   // lieber eine klare Meldung im Mail als unbrauchbare Druckvorlagen
@@ -1062,7 +1069,7 @@
   // Designs aus der Übernahme lesen (Modell und Beschreibung stehen dort).
   async function designs() {
     const saved = await window.ShirtboxDesignTransfer?.load?.().catch(() => null);
-    return (saved?.blobs || []).map((item, i) => ({blob: item.blob || item, model: item.model || (/Modell: Hoodie/.test(item.prompt || '') ? 'hoodie' : /Modell: T-Shirt/.test(item.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(item.prompt || '') ? 'zip' : /Modell: Oversize/.test(item.prompt || '') ? 'oversize' : 'polo'), prompt: item.prompt || '', placement: item.placement || '', originals: item.originals || [], sidePrints: item.sidePrints || null, number: item.number || i + 1}));
+    return (saved?.blobs || []).map((item, i) => ({blob: item.blob || item, model: item.model || (/Modell: Hoodie/.test(item.prompt || '') ? 'hoodie' : /Modell: T-Shirt/.test(item.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(item.prompt || '') ? 'zip' : /Modell: Oversize/.test(item.prompt || '') ? 'oversize' : 'polo'), prompt: item.prompt || '', placement: item.placement || '', originals: item.originals || [], sidePrints: item.sidePrints || null, number: item.number || i + 1, produktion: Array.isArray(item.produktion) ? item.produktion : null, produktionInfo: item.produktionInfo || null}));
   }
   const vorbereiten = async () => {}; // keine KI-Vorbereitung mehr nötig
 
