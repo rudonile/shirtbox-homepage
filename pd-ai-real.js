@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=6';
-import { buildPattern } from './pd-pattern.js?v=6';
-import { parseIdea } from './pd-ai.js?v=6';
+import { CONFIG } from './pd-config.js?v=7';
+import { buildPattern } from './pd-pattern.js?v=7';
+import { parseIdea } from './pd-ai.js?v=7';
 
 const W = 1536;
 const H = 1024;
@@ -34,7 +34,7 @@ GANZ WICHTIG: Das hellgraue Feld ist NUR die leere Fläche um die Schnittteile �
 Wenn der Kunde „Hintergrund“, „nur Hintergrund“, „leer“, „weglassen“ oder „entfernen“ sagt, heisst das: dort nur die Grundfarbe bzw. das Grundmuster des Shirts (z. B. das Blätter- oder Streifenmuster bzw. die Grundfarbe), so als wäre das Motiv nie da gewesen – NICHT grau, NICHT weiss, NICHT leer.`;
 
 const SLEEVE_RULES = `WICHTIG – links im Bild sind Vorderteil und Rückenteil eines Polo-Shirts als fertig gestaltete, flache Schnittteile: nur REFERENZ, nicht verändern.
-Rechts sind die zwei ÄRMEL als flache Schnittteile (oben die Ärmelkugel/Schulter, unten der Ärmelsaum): oben der LINKE Ärmel, unten der RECHTE Ärmel des Trägers, beide von aussen gesehen.
+Rechts sind die zwei ÄRMEL als flache Schnittteile (oben die Ärmelkugel/Schulter, unten der Ärmelsaum): das OBERE Teil ist der LINKE Ärmel, das UNTERE Teil ist der RECHTE Ärmel des Trägers (steht auch als Beschriftung im grauen Feld darüber), beide von aussen gesehen. Links und rechts NIE verwechseln: „rechter Ärmel“ = UNTERES Teil, „linker Ärmel“ = OBERES Teil. Die Beschriftungen unverändert stehen lassen.
 Gestalte NUR die beiden weissen Ärmel-Flächen, vollständig und randlos bis an die Kante. Umriss, Grösse und Lage exakt beibehalten. Alles ausserhalb bleibt wie es ist.
 Hintergrund der Ärmel: dieselbe Grundfarbe und – falls vorhanden – dasselbe flächige Muster (z. B. Streifen, Farbverlauf) wie die Referenz, damit das Polo zusammenpasst.
 Einzelne Motive, Figuren, Logos, Texte oder Nummern der Referenz (z. B. ein Tier vorne oder hinten) NICHT auf die Ärmel kopieren. Keine eigenen Verzierungen erfinden.
@@ -134,6 +134,15 @@ async function sleeveTemplate(pattern, bodyImg, prevSleeves) {
     drawWhite(ctx, pattern.pieces.find((p) => p.id === 'sleeve_l'), L.sleeve_l);
     drawWhite(ctx, pattern.pieces.find((p) => p.id === 'sleeve_r'), L.sleeve_r);
   }
+  // Beschriftung im grauen Feld (wird nicht ausgeschnitten): welcher Ärmel ist welcher
+  ctx.fillStyle = GREY;
+  ctx.fillRect(W / 2, L.sleeve_l.oy - 34, W / 2, 30);
+  ctx.fillRect(W / 2, L.sleeve_r.oy - 34, W / 2, 30);
+  ctx.fillStyle = '#333';
+  ctx.font = 'bold 24px Arial, sans-serif';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('LINKER ÄRMEL (oben)', W / 2 + 30, L.sleeve_l.oy - 8);
+  ctx.fillText('RECHTER ÄRMEL (unten)', W / 2 + 30, L.sleeve_r.oy - 8);
   return toBlob(c);
 }
 

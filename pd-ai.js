@@ -17,7 +17,7 @@
 //    (Farben, Muster, Teamname, Nummer, hochgeladenes Logo). Vektoren sind in
 //    jeder Auflösung gestochen scharf.
 
-import { CONFIG } from './pd-config.js?v=6';
+import { CONFIG } from './pd-config.js?v=7';
 
 const COLORS = {
   rot: '#c62828', dunkelrot: '#7f0000', bordeaux: '#6d1a36', weinrot: '#6d1a36',
@@ -368,13 +368,13 @@ export function fileToImage(file) {
 export async function generateDesign({ prompt, imageFile, onStep }) {
   const logo = imageFile ? await fileToImage(imageFile) : null;
   if (!CONFIG.aiEndpoint) return demoDesign(prompt, logo);
-  const { aiNewDesign } = await import('./pd-ai-real.js?v=6');
+  const { aiNewDesign } = await import('./pd-ai-real.js?v=7');
   return aiNewDesign({ prompt: prompt || 'Gestalte ein passendes Polo mit dem mitgeschickten Logo.', logoImg: logo, onStep });
 }
 
 // Änderung: nur das Gewünschte ändern (echte KI), Demo-KI erstellt neu
 export async function changeDesign({ design, change, fullPrompt, imageFile, onStep }) {
   if (design?.source !== 'ai') return generateDesign({ prompt: fullPrompt, imageFile, onStep });
-  const { aiChangeDesign } = await import('./pd-ai-real.js?v=6');
+  const { aiChangeDesign } = await import('./pd-ai-real.js?v=7');
   return aiChangeDesign({ design, change, onStep });
 }
