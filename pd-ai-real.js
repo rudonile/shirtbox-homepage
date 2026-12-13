@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=7';
-import { buildPattern } from './pd-pattern.js?v=7';
-import { parseIdea } from './pd-ai.js?v=7';
+import { CONFIG } from './pd-config.js?v=8';
+import { buildPattern } from './pd-pattern.js?v=8';
+import { parseIdea } from './pd-ai.js?v=8';
 
 const W = 1536;
 const H = 1024;
@@ -33,12 +33,12 @@ const NO_GREY = `
 GANZ WICHTIG: Das hellgraue Feld ist NUR die leere Fläche um die Schnittteile – es gehört NICHT zum Shirt. Male NIEMALS hellgrau in ein Schnittteil und lass keine Stelle eines Teils leer oder weiss stehen. Jedes Teil ist vollständig bis an seinen Umriss gestaltet.
 Wenn der Kunde „Hintergrund“, „nur Hintergrund“, „leer“, „weglassen“ oder „entfernen“ sagt, heisst das: dort nur die Grundfarbe bzw. das Grundmuster des Shirts (z. B. das Blätter- oder Streifenmuster bzw. die Grundfarbe), so als wäre das Motiv nie da gewesen – NICHT grau, NICHT weiss, NICHT leer.`;
 
-const SLEEVE_RULES = `WICHTIG – links im Bild sind Vorderteil und Rückenteil eines Polo-Shirts als fertig gestaltete, flache Schnittteile: nur REFERENZ, nicht verändern.
-Rechts sind die zwei ÄRMEL als flache Schnittteile (oben die Ärmelkugel/Schulter, unten der Ärmelsaum): das OBERE Teil ist der LINKE Ärmel, das UNTERE Teil ist der RECHTE Ärmel des Trägers (steht auch als Beschriftung im grauen Feld darüber), beide von aussen gesehen. Links und rechts NIE verwechseln: „rechter Ärmel“ = UNTERES Teil, „linker Ärmel“ = OBERES Teil. Die Beschriftungen unverändert stehen lassen.
+const sleeveRules = (rf) => `WICHTIG – links im Bild sind Vorderteil und Rückenteil eines Polo-Shirts als fertig gestaltete, flache Schnittteile: nur REFERENZ, nicht verändern.
+Rechts sind die zwei ÄRMEL als flache Schnittteile (oben die Ärmelkugel/Schulter, unten der Ärmelsaum): das OBERE Teil ist der ${rf ? 'RECHTE' : 'LINKE'} Ärmel, das UNTERE Teil ist der ${rf ? 'LINKE' : 'RECHTE'} Ärmel des Trägers (steht auch als Beschriftung im grauen Feld darüber), beide von aussen gesehen. Links und rechts NIE verwechseln: „${rf ? 'rechter' : 'linker'} Ärmel“ = OBERES Teil, „${rf ? 'linker' : 'rechter'} Ärmel“ = UNTERES Teil. Die Beschriftungen unverändert stehen lassen.
 Gestalte NUR die beiden weissen Ärmel-Flächen, vollständig und randlos bis an die Kante. Umriss, Grösse und Lage exakt beibehalten. Alles ausserhalb bleibt wie es ist.
 Hintergrund der Ärmel: dieselbe Grundfarbe und – falls vorhanden – dasselbe flächige Muster (z. B. Streifen, Farbverlauf) wie die Referenz, damit das Polo zusammenpasst.
 Einzelne Motive, Figuren, Logos, Texte oder Nummern der Referenz (z. B. ein Tier vorne oder hinten) NICHT auf die Ärmel kopieren. Keine eigenen Verzierungen erfinden.
-Auf die Ärmel kommt NUR, was der Kunde ausdrücklich für die Ärmel wünscht – genau auf den gewünschten Ärmel (oberes Teil = LINKER Ärmel, unteres Teil = RECHTER Ärmel), mittig auf der Aussenseite. Sagt der Kunde nichts zu den Ärmeln: nur Grundfarbe/Muster.
+Auf die Ärmel kommt NUR, was der Kunde ausdrücklich für die Ärmel wünscht – genau auf den gewünschten Ärmel (oberes Teil = ${rf ? 'RECHTER' : 'LINKER'} Ärmel, unteres Teil = ${rf ? 'LINKER' : 'RECHTER'} Ärmel), mittig auf der Aussenseite. Sagt der Kunde nichts zu den Ärmeln: nur Grundfarbe/Muster.
 Flache Druckgrafik: keine Schatten, Falten, Nähte oder Fotoeffekte.`;
 
 // ---------- Vorlagen ----------
@@ -96,14 +96,17 @@ export function bodyLayout(pattern) {
   };
 }
 
-export function sleeveLayout(pattern) {
+// rf = rechter Ärmel oben (wenn der Kunde nur den rechten Ärmel erwähnt – die KI malt Ärmel-Motive bevorzugt oben)
+export function sleeveLayout(pattern, rf = false) {
   const sl = pattern.pieces.find((p) => p.id === 'sleeve_l');
   const sr = pattern.pieces.find((p) => p.id === 'sleeve_r');
   const x0 = W / 2 + 20;
   const wBox = W / 2 - 40;
   const hBox = (H - 60) / 2;
   const k = Math.min(wBox / sl.bounds.w, hBox / sl.bounds.h);
-  return { sleeve_l: placement(sl, x0, 20, wBox, hBox, k), sleeve_r: placement(sr, x0, 40 + hBox, wBox, hBox, k) };
+  const yl = rf ? 40 + hBox : 20;
+  const yr = rf ? 20 : 40 + hBox;
+  return { sleeve_l: placement(sl, x0, yl, wBox, hBox, k), sleeve_r: placement(sr, x0, yr, wBox, hBox, k) };
 }
 
 async function bodyTemplate(pattern, logoImg) {
@@ -121,8 +124,8 @@ async function bodyTemplate(pattern, logoImg) {
   return toBlob(c);
 }
 
-async function sleeveTemplate(pattern, bodyImg, prevSleeves) {
-  const L = sleeveLayout(pattern);
+async function sleeveTemplate(pattern, bodyImg, prevSleeves, rf = false) {
+  const L = sleeveLayout(pattern, rf);
   const c = canvas();
   const ctx = c.getContext('2d');
   ctx.fillStyle = GREY;
@@ -141,8 +144,8 @@ async function sleeveTemplate(pattern, bodyImg, prevSleeves) {
   ctx.fillStyle = '#333';
   ctx.font = 'bold 24px Arial, sans-serif';
   ctx.textBaseline = 'bottom';
-  ctx.fillText('LINKER ÄRMEL (oben)', W / 2 + 30, L.sleeve_l.oy - 8);
-  ctx.fillText('RECHTER ÄRMEL (unten)', W / 2 + 30, L.sleeve_r.oy - 8);
+  ctx.fillText(`LINKER ÄRMEL (${rf ? 'unten' : 'oben'})`, W / 2 + 30, L.sleeve_l.oy - 8);
+  ctx.fillText(`RECHTER ÄRMEL (${rf ? 'oben' : 'unten'})`, W / 2 + 30, L.sleeve_r.oy - 8);
   return toBlob(c);
 }
 
@@ -309,7 +312,7 @@ function cropLayer(map) {
 
 function buildDesign(state, pattern, wish) {
   const bodyL = bodyLayout(pattern);
-  const slL = sleeveLayout(pattern);
+  const slL = sleeveLayout(pattern, !!state.rf);
   const idea = parseIdea(wish);
   const background = dominantColor(state.body, [bodyL.front, bodyL.back], pattern);
   return {
@@ -328,6 +331,21 @@ function buildDesign(state, pattern, wish) {
   };
 }
 
+// Welcher Ärmel ist gemeint? 'r', 'l' oder '' (beide/keiner)
+export function sleeveFocus(text) {
+  const t = (text || '').toLowerCase();
+  const r = /recht\w*\s+(ä|ae)rmel|(ä|ae)rmel\w*\s+(rechts|recht)/.test(t);
+  const l = /link\w*\s+(ä|ae)rmel|(ä|ae)rmel\w*\s+(links|link)/.test(t);
+  return r && !l ? 'r' : l && !r ? 'l' : '';
+}
+// Seitenangaben des Kunden in Bildpositionen übersetzen (die KI verwechselt sonst links/rechts)
+export function markSides(text, rf) {
+  const pos = (side) => ((side === 'r') === rf ? 'OBERE' : 'UNTERE');
+  return (text || '')
+    .replace(/(recht\w*)(\s+)((ä|ae)rmel\w*)/gi, (m) => `${m} (= das ${pos('r')} Ärmelteil im Bild)`)
+    .replace(/(link\w*)(\s+)((ä|ae)rmel\w*)/gi, (m) => `${m} (= das ${pos('l')} Ärmelteil im Bild)`);
+}
+
 // Neues Design
 export async function aiNewDesign({ prompt, logoImg, onStep = () => {} }) {
   const pattern = buildPattern('M');
@@ -335,16 +353,17 @@ export async function aiNewDesign({ prompt, logoImg, onStep = () => {} }) {
     ? '\nDas kleine Bild oben in der Mitte zwischen den Teilen ist das Foto/Logo des Kunden: verwende es so, wie der Kunde es wünscht (ohne Wunsch: klein auf der linken Brust des Trägers).'
     : '';
   const bodyPls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
-  const slPls = Object.values(sleeveLayout(pattern));
+  const rf = sleeveFocus(prompt) === 'r';
+  const slPls = Object.values(sleeveLayout(pattern, rf));
   onStep('Die KI gestaltet Vorder- und Rückenteil … (ca. 1 Min.)');
   const bodyPrompt = `${BODY_RULES}${logoNote}\n\nKUNDENWUNSCH:\n${prompt}`;
   const bodyBlob = () => bodyTemplate(pattern, logoImg);
   const body = await callChecked(bodyPrompt, await bodyBlob(), pattern, bodyPls, { prompt: bodyPrompt, blob: bodyBlob }, prompt);
   onStep('Die KI gestaltet die Ärmel passend dazu … (ca. 1 Min.)');
-  const slPrompt = `${SLEEVE_RULES}\n\nKUNDENWUNSCH:\n${prompt}`;
-  const slBlob = () => sleeveTemplate(pattern, body, null);
+  const slPrompt = `${sleeveRules(rf)}\n\nKUNDENWUNSCH:\n${markSides(prompt, rf)}`;
+  const slBlob = () => sleeveTemplate(pattern, body, null, rf);
   const sleeves = await callChecked(slPrompt, await slBlob(), pattern, slPls, { prompt: slPrompt, blob: slBlob }, prompt);
-  return buildDesign({ body, sleeves, wish: prompt }, pattern, prompt);
+  return buildDesign({ body, sleeves, wish: prompt, rf }, pattern, prompt);
 }
 
 // Welche Teile betrifft eine Änderung?
@@ -373,7 +392,8 @@ export async function aiChangeDesign({ design, change, onStep = () => {} }) {
     return { ...design, idea: { ...design.idea, trim }, trim, ai: { ...prev, wish } };
   }
   const bodyPls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
-  const slPls = Object.values(sleeveLayout(pattern));
+  const rf = !!prev.rf; // Lage wie im bisherigen Ärmelbild
+  const slPls = Object.values(sleeveLayout(pattern, rf));
   let body = prev.body;
   if (!sleevesOnly) {
     onStep('Die KI ändert Vorder- und Rückenteil … (ca. 1 Min.)');
@@ -384,12 +404,12 @@ export async function aiChangeDesign({ design, change, onStep = () => {} }) {
     }, wish);
   }
   onStep('Die KI passt die Ärmel an … (ca. 1 Min.)');
-  const sp = `${SLEEVE_RULES}\n\nBISHERIGER WUNSCH:\n${prev.wish}\n\nÄNDERE an den Ärmeln NUR FOLGENDES, alles andere beibehalten (betrifft es die Ärmel nicht: Ärmel nur an die Referenz anpassen):\n${change}`;
-  const sleeves = await callChecked(sp, await sleeveTemplate(pattern, body, prev.sleeves), pattern, slPls, {
-    prompt: `${SLEEVE_RULES}\n\nKUNDENWUNSCH (gilt vollständig, die Änderung am Schluss hat Vorrang):\n${wish}`,
-    blob: () => sleeveTemplate(pattern, body, null),
+  const sp = `${sleeveRules(rf)}\n\nBISHERIGER WUNSCH:\n${markSides(prev.wish, rf)}\n\nÄNDERE an den Ärmeln NUR FOLGENDES, alles andere beibehalten (betrifft es die Ärmel nicht: Ärmel nur an die Referenz anpassen):\n${markSides(change, rf)}`;
+  const sleeves = await callChecked(sp, await sleeveTemplate(pattern, body, prev.sleeves, rf), pattern, slPls, {
+    prompt: `${sleeveRules(rf)}\n\nKUNDENWUNSCH (gilt vollständig, die Änderung am Schluss hat Vorrang):\n${markSides(wish, rf)}`,
+    blob: () => sleeveTemplate(pattern, body, null, rf),
   }, wish);
-  return buildDesign({ body, sleeves, wish }, pattern, wish);
+  return buildDesign({ body, sleeves, wish, rf }, pattern, wish);
 }
 
 function imgCanvas(img) {

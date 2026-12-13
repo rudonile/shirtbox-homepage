@@ -5,11 +5,11 @@
 
 import { jsPDF } from 'jspdf';
 import { zipSync, strToU8 } from 'fflate';
-import { buildPattern } from './pd-pattern.js?v=7';
-import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=7';
-import { setPngDpi } from './pd-png-dpi.js?v=7';
+import { buildPattern } from './pd-pattern.js?v=8';
+import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=8';
+import { setPngDpi } from './pd-png-dpi.js?v=8';
 
-import { pngName, pdfName } from './pd-names.js?v=7';
+import { pngName, pdfName } from './pd-names.js?v=8';
 
 function makeCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
