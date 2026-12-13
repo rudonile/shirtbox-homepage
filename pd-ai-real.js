@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=12';
-import { buildPattern } from './pd-pattern.js?v=12';
-import { parseIdea } from './pd-ai.js?v=12';
+import { CONFIG } from './pd-config.js?v=13';
+import { buildPattern } from './pd-pattern.js?v=13';
+import { parseIdea } from './pd-ai.js?v=13';
 
 const W = 1536;
 const H = 1024;
@@ -117,7 +117,33 @@ export function sleeveLayout(pattern, rf = false) {
   return { sleeve_l: placement(sl, x0, yl, wBox, hBox, k), sleeve_r: placement(sr, x0, yr, wBox, hBox, k) };
 }
 
-async function bodyTemplate(pattern, logoImg) {
+// Wo kommt das Kundenfoto hin? Ohne Angabe gross mitten auf die Brust (es ist das Hauptmotiv).
+export function photoSpot(wish = '') {
+  const t = String(wish).toLowerCase();
+  const back = /(rück|rueck|hinten)/.test(t) && !/(vorne|vorder|brust)/.test(t);
+  const small = /(klein|logo|brust ?links|linke brust|wappen|emblem)/.test(t) && !/(gross|groß|ganze|riesig)/.test(t);
+  return { piece: back ? 'back' : 'front', small };
+}
+
+function drawPhoto(ctx, pattern, L, img, wish) {
+  const spot = photoSpot(wish);
+  const piece = pattern.pieces.find((p) => p.id === spot.piece);
+  const pl = L[spot.piece];
+  const b = piece.bounds;
+  // Masse in mm des Schnittteils
+  const size = spot.small ? b.w * 0.24 : b.w * 0.62;
+  const cx = spot.small && spot.piece === 'front' ? b.minX + b.w * 0.7 : b.minX + b.w * 0.5;
+  const cy = spot.small ? b.minY + b.h * 0.3 : b.minY + b.h * 0.45;
+  const s = Math.min(size / img.width, size / img.height);
+  const [x, y] = pl.place(cx - (img.width * s) / 2, cy - (img.height * s) / 2);
+  ctx.save();
+  pathMm(ctx, piece.cut, pl.place);
+  ctx.clip();
+  ctx.drawImage(img, x, y, img.width * s * pl.k, img.height * s * pl.k);
+  ctx.restore();
+}
+
+async function bodyTemplate(pattern, logoImg, wish = '') {
   const L = bodyLayout(pattern);
   const c = canvas();
   const ctx = c.getContext('2d');
@@ -125,11 +151,17 @@ async function bodyTemplate(pattern, logoImg) {
   ctx.fillRect(0, 0, W, H);
   drawWhite(ctx, pattern.pieces.find((p) => p.id === 'front'), L.front);
   drawWhite(ctx, pattern.pieces.find((p) => p.id === 'back'), L.back);
-  if (logoImg) {
-    const s = Math.min(L.logo.s / logoImg.width, L.logo.s / logoImg.height);
-    ctx.drawImage(logoImg, L.logo.x + (L.logo.s - logoImg.width * s) / 2, L.logo.y, logoImg.width * s, logoImg.height * s);
-  }
+  // Das Kundenfoto steht direkt im Schnittteil, damit die KI daraus gestaltet (und es nicht übersieht).
+  if (logoImg) drawPhoto(ctx, pattern, L, logoImg, wish);
   return toBlob(c);
+}
+
+export function photoNote(wish) {
+  const where = photoSpot(wish).piece === 'back' ? 'im RECHTEN Teil (Rückenteil)' : 'im LINKEN Teil (Vorderteil)';
+  return `\nFOTO DES KUNDEN: Das eingesetzte Foto ${where} ist das HAUPTMOTIV. Das Design MUSS aus diesem Foto entstehen: ` +
+    'Übernimm genau dieses Motiv (gleiches Tier, gleiche Person, gleicher Gegenstand, gleiche Form und Farben) gut erkennbar. ' +
+    'Du darfst es freistellen (ohne rechteckigen Fotohintergrund), sauber als Druckgrafik umsetzen und das restliche Polo farblich passend zum Foto gestalten. ' +
+    'Erfinde KEIN anderes Hauptmotiv und ersetze das Foto nicht durch etwas anderes. Wünscht der Kunde einen Stil oder eine andere Stelle, setze das Foto-Motiv so bzw. dort um.';
 }
 
 async function sleeveTemplate(pattern, bodyImg, prevSleeves, rf = false) {
@@ -304,8 +336,17 @@ function normalize(img, pls) {
 }
 
 // KI-Aufruf mit Prüfung: bleibt Grau in einem Teil, einmal neu auf frischer Vorlage, dann Rest füllen.
-async function callChecked(prompt, blob, pattern, pls, retry, wish = '') {
+async function callChecked(prompt, blob, pattern, pls, retry, wish = '', photo = false) {
   let img = normalize(await callAI(prompt, blob), pls);
+  // Mit Kundenfoto: Graue/weisse Stellen können zum Foto-Motiv gehören – nichts übermalen,
+  // nur bei grossen leeren Flächen einmal neu versuchen.
+  if (photo) {
+    if (greyShare(img, pattern, pls) > 0.2 && retry) {
+      const again = normalize(await callAI(retry.prompt, await retry.blob()), pls);
+      if (greyShare(again, pattern, pls) < greyShare(img, pattern, pls)) img = again;
+    }
+    return img;
+  }
   // Wünscht der Kunde selbst Hellgrau/Silber, ist Grau gewollt – dann nichts prüfen oder füllen.
   if (/hellgrau|silber|melier|grau(es|e|en)? (polo|shirt)|polo in grau/i.test(wish)) return img;
   if (greyShare(img, pattern, pls) > 0.04 && retry) {
@@ -423,21 +464,19 @@ export function markSides(text, rf) {
 // Neues Design
 export async function aiNewDesign({ prompt, logoImg, onStep = () => {} }) {
   const pattern = buildPattern('M');
-  const logoNote = logoImg
-    ? '\nDas kleine Bild oben in der Mitte zwischen den Teilen ist das Foto/Logo des Kunden: verwende es so, wie der Kunde es wünscht (ohne Wunsch: klein auf der linken Brust des Trägers).'
-    : '';
+  const logoNote = logoImg ? photoNote(prompt) : '';
   const bodyPls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
   const rf = sleeveFocus(prompt) === 'r';
   const slPls = Object.values(sleeveLayout(pattern, rf));
   onStep('Die KI gestaltet Vorder- und Rückenteil … (ca. 1 Min.)');
   const bodyPrompt = `${BODY_RULES}${logoNote}\n\nKUNDENWUNSCH:\n${prompt}`;
-  const bodyBlob = () => bodyTemplate(pattern, logoImg);
-  const body = await callChecked(bodyPrompt, await bodyBlob(), pattern, bodyPls, { prompt: bodyPrompt, blob: bodyBlob }, prompt);
+  const bodyBlob = () => bodyTemplate(pattern, logoImg, prompt);
+  const body = await callChecked(bodyPrompt, await bodyBlob(), pattern, bodyPls, { prompt: bodyPrompt, blob: bodyBlob }, prompt, !!logoImg);
   onStep('Die KI gestaltet die Ärmel passend dazu … (ca. 1 Min.)');
   const slPrompt = `${sleeveRules(rf)}\n\nKUNDENWUNSCH:\n${markSides(prompt, rf)}`;
   const slBlob = () => sleeveTemplate(pattern, body, null, rf);
   const sleeves = await callChecked(slPrompt, await slBlob(), pattern, slPls, { prompt: slPrompt, blob: slBlob }, prompt);
-  return buildDesign({ body, sleeves, wish: prompt, rf }, pattern, prompt);
+  return buildDesign({ body, sleeves, wish: prompt, rf, logo: logoImg || null }, pattern, prompt);
 }
 
 // Welche Teile betrifft eine Änderung?
@@ -473,9 +512,9 @@ export async function aiChangeDesign({ design, change, onStep = () => {} }) {
     onStep('Die KI ändert Vorder- und Rückenteil … (ca. 1 Min.)');
     const p = `${BODY_RULES}\n\nBISHERIGER WUNSCH:\n${prev.wish}\n\nÄNDERE NUR FOLGENDES, alles andere exakt beibehalten (Wünsche zu Ärmeln oder Kragen betreffen dieses Bild nicht):\n${change}`;
     body = await callChecked(p, await toBlob(imgCanvas(prev.body)), pattern, bodyPls, {
-      prompt: `${BODY_RULES}\n\nKUNDENWUNSCH (gilt vollständig, die Änderung am Schluss hat Vorrang):\n${wish}`,
-      blob: () => bodyTemplate(pattern, null),
-    }, wish);
+      prompt: `${BODY_RULES}${prev.logo ? photoNote(wish) : ''}\n\nKUNDENWUNSCH (gilt vollständig, die Änderung am Schluss hat Vorrang):\n${wish}`,
+      blob: () => bodyTemplate(pattern, prev.logo || null, wish),
+    }, wish, !!prev.logo);
   }
   onStep('Die KI passt die Ärmel an … (ca. 1 Min.)');
   const sp = `${sleeveRules(rf)}\n\nBISHERIGER WUNSCH:\n${markSides(prev.wish, rf)}\n\nÄNDERE an den Ärmeln NUR FOLGENDES, alles andere beibehalten (betrifft es die Ärmel nicht: Ärmel nur an die Referenz anpassen):\n${markSides(change, rf)}`;
@@ -483,7 +522,7 @@ export async function aiChangeDesign({ design, change, onStep = () => {} }) {
     prompt: `${sleeveRules(rf)}\n\nKUNDENWUNSCH (gilt vollständig, die Änderung am Schluss hat Vorrang):\n${markSides(wish, rf)}`,
     blob: () => sleeveTemplate(pattern, body, null, rf),
   }, wish);
-  return buildDesign({ body, sleeves, wish, rf }, pattern, wish);
+  return buildDesign({ body, sleeves, wish, rf, logo: prev.logo || null }, pattern, wish);
 }
 
 function imgCanvas(img) {

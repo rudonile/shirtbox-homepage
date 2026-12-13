@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Polo-Designer · shirtbox.ch</title>
-  <link rel="stylesheet" href="pd-styles.css?v=12" />
+  <link rel="stylesheet" href="pd-styles.css?v=13" />
   <script type="importmap">
     {
       "imports": {
@@ -40,7 +40,7 @@
         <button id="sizeOk" class="primary" type="button" disabled>Weiter</button>
       </div>
       <p class="hint small">Achtung: Die Grösse kann danach nicht mehr geändert werden. Für eine andere Grösse gestalten Sie einfach ein weiteres Polo.</p>
-      <p id="sizeFixed" class="fixed" hidden></p>
+      <div class="fixedRow"><p id="sizeFixed" class="fixed" hidden></p><button id="restart" class="ghost restart" type="button" hidden>↺ Ganz neu starten</button></div>
     </section>
 
     <!-- 2 Design -->
@@ -91,10 +91,11 @@
       <button id="order" class="primary big" type="button" disabled>🛒 Polo bestellen</button>
       <progress id="progress" max="1" value="0" hidden></progress>
       <div id="orderStatus" class="status" role="status" aria-live="polite"></div>
+      <button id="restart2" class="ghost restart wide" type="button" hidden>↺ Ganz neu starten – mit neuer Grösse</button>
     </section>
   </main>
 
   <script defer src="design-uebernahme.js?v=polo1"></script>
-  <script type="module" src="pd-app.js?v=12"></script>
+  <script type="module" src="pd-app.js?v=13"></script>
 </body>
 </html>

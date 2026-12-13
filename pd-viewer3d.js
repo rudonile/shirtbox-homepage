@@ -4,8 +4,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { renderPiece } from './pd-render.js?v=12';
-import { buildGarment, createSim } from './pd-sim3d.js?v=12';
+import { renderPiece } from './pd-render.js?v=13';
+import { buildGarment, createSim } from './pd-sim3d.js?v=13';
 
 function pieceTexture(piece, design, extra = null, maxPx = 4096) {
   const b = piece.bounds;
@@ -189,6 +189,35 @@ export function openViewer(container, pattern, design) {
       const dir = { vorne: [0, 0.05, 1], hinten: [0, 0.05, -1], links: [1, 0.05, 0], rechts: [-1, 0.05, 0], schraeg: [0.6, 0.15, 0.8] }[name];
       const l = Math.hypot(...dir);
       camera.position.set((dir[0] / l) * dd, (dir[1] / l) * dd + controls.target.y, (dir[2] / l) * dd);
+    },
+    // Bild des fertigen Polos (mit Kragen) von vorne und hinten nebeneinander – für Bestellung und Mail.
+    // Eigene Kamera und eigenes Bildformat, die Ansicht des Kunden bleibt unverändert.
+    async snapshot(size = 900) {
+      while (sewing) await new Promise((r) => setTimeout(r, 100));
+      const cam = new THREE.PerspectiveCamera(32, 3 / 4, 0.01, 20);
+      const old = renderer.getSize(new THREE.Vector2());
+      const oldRatio = renderer.getPixelRatio();
+      const out = document.createElement('canvas');
+      out.width = size * 1.5;
+      out.height = size;
+      const octx = out.getContext('2d');
+      octx.fillStyle = '#ffffff';
+      octx.fillRect(0, 0, out.width, out.height);
+      const bg = scene.background;
+      scene.background = new THREE.Color('#ffffff');
+      renderer.setPixelRatio(1);
+      renderer.setSize(size * 0.75, size, false);
+      for (const [i, z] of [1, -1].entries()) {
+        cam.position.set(0, 0.07, 2.35 * z);
+        cam.lookAt(0, 0.02, 0);
+        renderer.render(scene, cam);
+        octx.drawImage(renderer.domElement, i * size * 0.75, 0);
+      }
+      scene.background = bg;
+      renderer.setPixelRatio(oldRatio);
+      renderer.setSize(old.x, old.y, false);
+      renderer.render(scene, camera);
+      return new Promise((r) => out.toBlob(r, 'image/jpeg', 0.9));
     },
     toggleRotate() {
       controls.autoRotate = !controls.autoRotate;

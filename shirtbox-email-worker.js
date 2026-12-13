@@ -383,7 +383,7 @@ async function orderConfirmation(request, env, origin, ctx) {
     await env.ORDER_KV.delete(key);
     return reply(origin, 503, 'Bestellung konnte nicht gespeichert werden. Bitte erneut versuchen.');
   }
-  const inline = [], imageIds = [], prints = [], printNames = [], originals = [], originalNames = [], vectors = [];
+  const inline = [], imageIds = [], prints = [], printNames = [], originals = [], originalNames = [], vectors = [], production = [], productionInfo = [];
   for (let i = 0; i < order.designs.length; i++) {
     const d = order.designs[i], image = form.get(`bild_${i}`), print = form.get(`druck_${i}`);
     if (image && typeof image !== 'string' && image.size && image.size <= MAX_MAIL_IMAGE && IMAGE_TYPES.includes(image.type)) {
@@ -411,6 +411,19 @@ async function orderConfirmation(request, env, origin, ctx) {
       originals.push({filename: name, content: base64(await file.arrayBuffer())}); names.push(name);
     }
     originalNames.push(names);
+    // Schnittmuster/Produktionsdateien aus der Druckvorbereitung (PDF/PNG/JPG). Nur fürs Mail "Zum Weiterleiten".
+    for (const file of form.getAll(`produktion_${i}`)) {
+      if (typeof file === 'string' || !file.size || file.size > MAX_PRINT_FILE) continue;
+      const m = String(file.name || '').match(/\.(pdf|png|jpg|jpeg)$/i);
+      if (!m) continue;
+      const okType = {pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg'}[m[1].toLowerCase()];
+      if (file.type !== okType && file.type !== 'application/octet-stream') continue;
+      const name = String(file.name).replace(/[^\w.-]+/g, '_').slice(-120);
+      production.push({design: i, name, file});
+    }
+    let info = null;
+    try { const raw = form.get(`produktion_info_${i}`); if (typeof raw === 'string' && raw.length < 30000) info = JSON.parse(raw); } catch {}
+    productionInfo.push(info);
   }
   const customerName = `${order.customer.vorname} ${order.customer.nachname}`;
   try {
@@ -426,7 +439,7 @@ async function orderConfirmation(request, env, origin, ctx) {
   const result={bestellnummer:number,kunde,total:order.total/100};
   await env.ORDER_KV.put(key,JSON.stringify({status:'sent',result}),{expirationTtl:86400*14});
   // Erst nach erfolgreicher Originalbestellung zusätzlich senden. Kein erneuter Bestellversuch bei Mailfehlern.
-  const forwarding = forwardOrder(env, clientId, order, imageIds, printNames, originalNames, inline, prints, originals, vectors);
+  const forwarding = forwardOrder(env, clientId, order, imageIds, printNames, originalNames, inline, prints, originals, vectors, production, productionInfo);
   if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(forwarding);
   else await forwarding;
   return new Response(JSON.stringify(result),{headers:headers(origin)});
@@ -439,7 +452,7 @@ const FORWARD_EMAIL = 'jerome.straub@gmx.ch';
 // Pro Shirt genau zwei Motive (Vorderseite, Rueckseite), je als PNG, JPEG und PDF.
 // Fehlen die Seitendateien, werden wie bisher die vorhandenen Druckdateien angehaengt.
 // Die Dateien werden erst beim Versand des jeweiligen Mails kodiert (Speicher sparen).
-function buildForwardMails(order, imageIds, printNames, originalNames, inline, prints, originals, sideSets) {
+function buildForwardMails(order, imageIds, printNames, originalNames, inline, prints, originals, sideSets, production = [], productionInfo = []) {
   const c = order.customer;
   const address = [`${c.vorname} ${c.nachname}`, c.strasse, `${c.plz} ${c.ort}`, c.land];
   const order3 = ['Vorderseite.png', 'Vorderseite.jpg', 'Vorderseite.pdf', 'Rueckseite.png', 'Rueckseite.jpg', 'Rueckseite.pdf'];
@@ -458,6 +471,17 @@ function buildForwardMails(order, imageIds, printNames, originalNames, inline, p
     const rows = [...d.rows.map(r => `Grösse ${r.size} (beim Lieferanten ${r.ordered}): ${r.count} Stück`),
       ...(sides.length ? ['Dateien: Vorderseite und Rückseite je als PNG, JPEG und PDF – weisser Hintergrund, Druckgrösse 50 cm hoch (passend in 40 x 50 cm)'] : [])];
     return {label, rows, files, bytes: files.reduce((n, f) => n + f.bytes, 0)};
+  });
+  // Schnittmuster je Design (Polo-Designer: exakt aus dem Herstellerschnitt, in der Druckgrösse)
+  order.designs.forEach((d, i) => {
+    const label = `Design ${String(i + 1).padStart(2, '0')} – Schnittmuster`;
+    const files = production.filter(f => f.design === i).map(f => ({filename: f.name, file: f.file, bytes: f.file.size}));
+    const info = productionInfo[i] || {};
+    const notes = [...(info.modell ? [`Modell: ${info.modell}`] : []), ...(Array.isArray(info.hinweise) ? info.hinweise.map(h => String(h).slice(0, 700)) : [])];
+    if (info.fehler) notes.push(`ACHTUNG: ${String(info.fehler).slice(0, 300)}`);
+    if (!files.length && !notes.length) return;
+    const rows = [...(files.length ? [`Dateien: ${files.map(f => f.filename).join(', ')}`] : ['Keine Schnittmuster-Dateien mitgekommen.']), ...notes];
+    parts.splice(parts.findIndex(p => p.label === `Design ${String(i + 1).padStart(2, '0')}`) + 1, 0, {label, rows, files, bytes: files.reduce((n, f) => n + f.bytes, 0)});
   });
   // Mailanbieter-Grenze 40 MB (inkl. Kodierung): pro Mail hoechstens ca. 20 MB Dateien.
   const LIMIT = 20 * 1024 * 1024, groups = [];
@@ -480,10 +504,10 @@ async function encodeAttachments(mail) {
   return {...rest, attachments};
 }
 
-async function forwardOrder(env, clientId, order, imageIds, printNames, originalNames, inline, prints, originals, vectors) {
+async function forwardOrder(env, clientId, order, imageIds, printNames, originalNames, inline, prints, originals, vectors, production = [], productionInfo = []) {
   const statusKey = `forward:${clientId}`;
   try {
-    const mails = buildForwardMails(order, imageIds, printNames, originalNames, inline, prints, originals, vectors);
+    const mails = buildForwardMails(order, imageIds, printNames, originalNames, inline, prints, originals, vectors, production, productionInfo);
     let sent = true;
     for (const [g, mail] of mails.entries()) {
       const ok = await sendMail(env, await encodeAttachments(mail), g ? `shirtbox-forward-${clientId}-${g + 1}` : `shirtbox-forward-${clientId}`);

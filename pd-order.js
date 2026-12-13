@@ -3,8 +3,8 @@
 // Die Produktionsdateien werden hier vorbereitet, aber erst beim Absenden der Bestellung
 // von der Bestellseite an shirtbox geschickt (Mail "Zum Weiterleiten").
 
-import { buildPattern } from './pd-pattern.js?v=12';
-import { renderPiece } from './pd-render.js?v=12';
+import { buildPattern } from './pd-pattern.js?v=13';
+import { renderPiece } from './pd-render.js?v=13';
 
 // Bestellbare Grössen wie auf der Bestellseite ("gewohnte Grösse"). Gedruckt wird – wie bei allen
 // Modellen im Shop – zwei Grössen grösser (asiatische Grössen des Herstellers).
@@ -46,15 +46,16 @@ export async function previewImage(design, printSize) {
 }
 
 // Design in die Bestellung legen (bestehende Shirts in der Bestellung bleiben erhalten).
-export async function addToOrder({ design, orderSize, prompt, onProgress = () => {} }) {
+export async function addToOrder({ design, orderSize, prompt, snapshot = null, onProgress = () => {} }) {
   const transfer = window.ShirtboxDesignTransfer;
   if (!transfer) throw new Error('Die Bestellung ist auf dieser Seite nicht verfügbar (nur auf shirtbox.ch).');
   const printSize = printSizeOf(orderSize);
   const existing = (await transfer.load().catch(() => null))?.blobs || [];
   const number = existing.reduce((m, it, i) => Math.max(m, Number(it.number) || i + 1), 0) + 1;
   onProgress('Vorschau wird erstellt …');
-  const preview = await previewImage(design, printSize);
-  const { exportForOrder } = await import('./pd-export.js?v=12');
+  // Bild wie in der 3D-Ansicht (mit Kragen); ohne 3D: flache Schnittteile
+  const preview = (snapshot && (await snapshot().catch(() => null))) || (await previewImage(design, printSize));
+  const { exportForOrder } = await import('./pd-export.js?v=13');
   const { files, info } = await exportForOrder({
     design,
     printSize,

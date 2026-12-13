@@ -4,10 +4,10 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=12';
-import { renderPiece, layoutPieces } from './pd-render.js?v=12';
-import { generateDesign, changeDesign } from './pd-ai.js?v=12';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=12';
+import { buildPattern } from './pd-pattern.js?v=13';
+import { renderPiece, layoutPieces } from './pd-render.js?v=13';
+import { generateDesign, changeDesign } from './pd-ai.js?v=13';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=13';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
@@ -47,6 +47,7 @@ function setupSize() {
     $('sizeOk').hidden = true;
     $('sizeFixed').hidden = false;
     $('sizeFixed').textContent = `✔ Ihre Grösse: ${state.size}`;
+    $('restart').hidden = false;
     setStep('stepSize', 'done');
     setStep('stepDesign', 'active');
     refreshButtons();
@@ -110,6 +111,7 @@ async function onGenerate() {
     );
     showResult();
     setStep('stepOrder', 'active');
+    $('restart2').hidden = false;
   } catch (e) {
     console.error(e);
     // Fehler: Text zurückgeben, damit nichts verloren geht
@@ -171,7 +173,7 @@ function setupInput() {
 // ---------- Ergebnis: 3D + Schnittmuster ----------
 async function showResult() {
   $('result').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=12');
+  const { openViewer } = await import('./pd-viewer3d.js?v=13');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
@@ -215,7 +217,7 @@ async function onOrder() {
   prog.removeAttribute('value');
   const os = $('orderStatus');
   try {
-    await addToOrder({ design: state.design, orderSize: state.size, prompt: state.prompt, onProgress: (t) => setStatus(os, t, 'busy') });
+    await addToOrder({ design: state.design, orderSize: state.size, prompt: state.prompt, snapshot: state.viewer ? () => state.viewer.snapshot() : null, onProgress: (t) => setStatus(os, t, 'busy') });
     setStatus(os, 'Ihr Polo ist in der Bestellung – Sie werden weitergeleitet …', 'busy');
     location.href = 'bestellen.html';
   } catch (e) {
@@ -227,12 +229,22 @@ async function onOrder() {
   }
 }
 
+// ---------- Ganz neu starten ----------
+// Alles zurück auf Anfang: Grösse wieder wählen, leeres Feld. Polos, die schon in der Bestellung sind, bleiben dort.
+function restart() {
+  if (state.busy) return;
+  if (state.design && !confirm('Ganz neu starten? Ihr jetziges Design geht verloren (Polos in der Bestellung bleiben).')) return;
+  stopDictation();
+  location.href = location.pathname;
+}
+
 // ---------- Start ----------
 async function start() {
   setupSize();
   setupInput();
   $('generate').addEventListener('click', onGenerate);
   $('order').addEventListener('click', onOrder);
+  for (const id of ['restart', 'restart2']) $(id).addEventListener('click', restart);
   document.querySelector('.patternDetails').addEventListener('toggle', (e) => e.target.open && drawPattern());
   window.addEventListener('resize', () => document.querySelector('.patternDetails').open && drawPattern());
   refreshButtons();
