@@ -7,7 +7,7 @@
 // Koordinaten: mm, Y nach oben (Saum Rückenteil ≈ 0), Z nach vorne, X = links des Trägers.
 
 import Delaunator from 'delaunator';
-import { pointInPolygon } from './pd-geometry.js?v=22';
+import { pointInPolygon } from './pd-geometry.js?v=23';
 
 const SPACING = 16; // Netzabstand Rumpf/Ärmel in mm
 const COLLAR_SPACING = 8; // feiner beim Kragen (Umbruch)
@@ -223,6 +223,11 @@ function visiblePiece(pc) {
     const o = lm.foldL;
     return { ...pc, cut: vis, lm: { hemL: 0, underL: lm.underL - o, top: lm.top - o, underR: lm.underR - o, hemR: lm.foldR - o } };
   }
+  if (pc.id === 'band') {
+    // Halsbündchen (T-Shirt): doppelt gelegt – sichtbar ist die äussere Hälfte, Bruchkante oben
+    const [w, h] = [Math.abs(pc.cut[0][0]), pc.cut[0][1]];
+    return { ...pc, cut: [[w, h], [-w, h], [-w, h / 2], [w, h / 2]] };
+  }
   if (pc.zone === 'front' || pc.zone === 'back') {
     const yCut = pc.cut[pc.lm.hemR][1] - 30;
     return { ...pc, cut: pc.cut.map(([x, y]) => [x, Math.min(y, yCut)]) };
@@ -244,8 +249,13 @@ const COLLAR_PROFILE = [
   [84, -6, 12],
   [100, -18, 12],
 ];
-function profile(d) {
-  const P = COLLAR_PROFILE;
+// Halsbündchen: steht vom Ausschnitt leicht nach innen geneigt hoch (ca. 26 mm sichtbar)
+const BAND_PROFILE = [
+  [0, 0, 0],
+  [8, 7, -1.5],
+  [28, 25, -5],
+];
+function profile(d, P = COLLAR_PROFILE) {
   if (d <= P[0][0]) return [P[0][1], P[0][2]];
   for (let i = 1; i < P.length; i++) {
     if (d <= P[i][0]) {
@@ -261,13 +271,14 @@ export function buildGarment(pattern) {
   const vis = new Map(pattern.pieces.map((p) => [p.id, visiblePiece(p)]));
   const get = (id) => vis.get(id);
   const bodyIds = ['front', 'back', 'sleeve_l', 'sleeve_r'];
-  const ids = [...bodyIds, 'collar_out'];
+  const collarId = vis.has('band') ? 'band' : 'collar_out';
+  const ids = [...bodyIds, collarId];
   const defs = {
     front: bodyEdges(get('front').lm),
     back: bodyEdges(get('back').lm),
     sleeve_l: sleeveEdges(get('sleeve_l').lm),
     sleeve_r: sleeveEdges(get('sleeve_r').lm),
-    collar_out: collarEdges(get('collar_out').lm),
+    [collarId]: collarEdges(get(collarId).lm),
   };
   const counts = Object.fromEntries(ids.map((id) => [id, {}]));
   const edgeLen = (id, name) => {
@@ -281,16 +292,16 @@ export function buildGarment(pattern) {
   }
   // Halsausschnitt fein und mit gerader Anzahl (Punkt genau in der vorderen Mitte)
   const nF = 2 * Math.ceil(edgeLen('front', 'neck') / 16);
-  const nB = Math.ceil(edgeLen('back', 'neck') / 8);
+  const nB = collarId === 'band' ? 2 * Math.ceil(edgeLen('back', 'neck') / 16) : Math.ceil(edgeLen('back', 'neck') / 8);
   counts.front.neck = nF;
   counts.back.neck = nB;
   const loopCount = nF / 2 + 1 + (nB + 1) + (nF / 2 + 1);
-  counts.collar_out.neck = loopCount - 1;
+  counts[collarId].neck = loopCount - 1;
 
   const meshes = {};
   let offset = 0;
   for (const id of ids) {
-    meshes[id] = meshPiece(get(id), defs[id], counts[id], id === 'collar_out' ? COLLAR_SPACING : SPACING);
+    meshes[id] = meshPiece(get(id), defs[id], counts[id], id === collarId ? COLLAR_SPACING : SPACING);
     meshes[id].offset = offset;
     meshes[id].piece = get(id);
     offset += meshes[id].uv2d.length;
@@ -298,7 +309,7 @@ export function buildGarment(pattern) {
   const N = offset;
   const P = new Float32Array(N * 3);
   const m = mannequin(pattern);
-  const collarOffset = meshes.collar_out.offset;
+  const collarOffset = meshes[collarId].offset;
 
   // Startlage: Vorder-/Rückenteil auf weiter Ellipse, Ärmel als Röhre um den Arm
   const W = get('back').measures.width;
@@ -360,7 +371,7 @@ export function buildGarment(pattern) {
   const bendCollar = []; // Index in cons: Ruhelänge wird beim Annähen aus der 3D-Form gesetzt
   for (const id of ids) {
     const ms = meshes[id];
-    const isCollar = id === 'collar_out';
+    const isCollar = id === collarId;
     const seen = new Map();
     const T = ms.tris;
     const add = (a, b, opp) => {
@@ -396,17 +407,24 @@ export function buildGarment(pattern) {
   const fN = meshes.front.edgeIdx.neck.map((k) => meshes.front.offset + k);
   const bN = meshes.back.edgeIdx.neck.map((k) => meshes.back.offset + k);
   const mid = nF / 2;
-  const loop = [...fN.slice(mid), ...bN, ...fN.slice(0, mid + 1)];
-  const cN = meshes.collar_out.edgeIdx.neck.map((k) => meshes.collar_out.offset + k);
+  let loop = [...fN.slice(mid), ...bN, ...fN.slice(0, mid + 1)];
+  if (collarId === 'band') {
+    // Bündchen: Naht hinten in der Mitte statt vorne
+    const ring = loop.slice(0, -1);
+    const r = ring.indexOf(bN[nB / 2]);
+    loop = [...ring.slice(r), ...ring.slice(0, r), ring[r]];
+  }
+  const cN = meshes[collarId].edgeIdx.neck.map((k) => meshes[collarId].offset + k);
   const collarSeams = cN.map((c, k) => [c, loop[k]]);
 
-  return { meshes, P, N, cons, seams, collarSeams, bendCollar, loop, collarOffset, m, ids };
+  return { meshes, P, N, cons, seams, collarSeams, bendCollar, loop, collarOffset, m, ids, collarId };
 }
 
 // Kragen an die aktuelle Halslinie legen (Steg + Umbruch + Fall)
 function placeCollar(g) {
   const { P, loop, meshes } = g;
-  const ms = meshes.collar_out;
+  const ms = meshes[g.collarId];
+  const isBand = g.collarId === 'band';
   const neck2d = ms.edgeIdx.neck.map((k) => ms.uv2d[k]);
   let cx = 0;
   let cz = 0;
@@ -434,10 +452,10 @@ function placeCollar(g) {
     const l = Math.hypot(nx, nz) || 1;
     nx /= l;
     nz /= l;
-    let [h, out] = profile(d);
+    let [h, out] = profile(d, isBand ? BAND_PROFILE : COLLAR_PROFILE);
     // Kragenspitzen vorne: der Fall spreizt sich zur Knopfleiste hin ab
     const n = neck2d.length - 1;
-    const endF = Math.max(0, 1 - Math.min(best, n - best) / (n * 0.14)) ** 1.5;
+    const endF = isBand ? 0 : Math.max(0, 1 - Math.min(best, n - best) / (n * 0.14)) ** 1.5;
     const f = endF * Math.max(0, d - 38);
     out += f * 0.55;
     h -= f * 0.35;

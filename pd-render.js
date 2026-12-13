@@ -79,7 +79,7 @@ export function layoutPieces(pattern, gap = 40) {
   const rows = [
     [get('front'), get('back')],
     [get('sleeve_l'), get('sleeve_r')],
-    [get('collar_out'), get('collar_in')],
+    pattern.pieces.filter((p) => p.zone === 'collar'),
   ];
   const items = [];
   let y = 0;

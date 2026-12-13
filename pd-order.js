@@ -3,8 +3,9 @@
 // Die Produktionsdateien werden hier vorbereitet, aber erst beim Absenden der Bestellung
 // von der Bestellseite an shirtbox geschickt (Mail "Zum Weiterleiten").
 
-import { buildPattern } from './pd-pattern.js?v=22';
-import { renderPiece } from './pd-render.js?v=22';
+import { buildPattern } from './pd-pattern.js?v=23';
+import { renderPiece } from './pd-render.js?v=23';
+import { MODEL, txt } from './pd-model.js?v=23';
 
 // Bestellbare Grössen wie auf der Bestellseite ("gewohnte Grösse"). Gedruckt wird – wie bei allen
 // Modellen im Shop – genau in dieser Grösse (keine Umrechnung).
@@ -55,7 +56,7 @@ export async function addToOrder({ design, orderSize, prompt, snapshot = null, o
   onProgress('Vorschau wird erstellt …');
   // Bild wie in der 3D-Ansicht (mit Kragen); ohne 3D: flache Schnittteile
   const preview = (snapshot && (await snapshot().catch(() => null))) || (await previewImage(design, printSize));
-  const { exportForOrder } = await import('./pd-export.js?v=22');
+  const { exportForOrder } = await import('./pd-export.js?v=23');
   const { files, info } = await exportForOrder({
     design,
     printSize,
@@ -66,15 +67,15 @@ export async function addToOrder({ design, orderSize, prompt, snapshot = null, o
   });
   const item = {
     blob: new File([preview], `shirtbox-design-${number}.jpg`, { type: 'image/jpeg' }),
-    model: 'polo',
-    prompt: `Modell: Polo (KI-Designer)\n${prompt}`,
+    model: MODEL.id,
+    prompt: `Modell: ${MODEL.full} (KI-Designer)\n${prompt}`,
     number,
     fixedSize: orderSize,
     produktion: files,
     produktionInfo: info,
-    designer: 'polo-designer.html',
+    designer: MODEL.id === 'polo' ? 'polo-designer.html' : `polo-designer.html?modell=${MODEL.id}`,
   };
-  onProgress('Polo wird in die Bestellung gelegt …');
+  onProgress(txt('Polo wird in die Bestellung gelegt …'));
   await transfer.save([...existing, item]);
   return { number, count: existing.length + 1 };
 }
@@ -82,7 +83,7 @@ export async function addToOrder({ design, orderSize, prompt, snapshot = null, o
 export async function ordersInCart() {
   try {
     const saved = await window.ShirtboxDesignTransfer?.load();
-    return (saved?.blobs || []).filter((it) => it.designer === 'polo-designer.html').length;
+    return (saved?.blobs || []).filter((it) => String(it.designer || '').startsWith('polo-designer.html') && (it.model || 'polo') === MODEL.id).length;
   } catch {
     return 0;
   }

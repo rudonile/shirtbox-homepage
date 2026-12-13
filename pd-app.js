@@ -4,10 +4,11 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=22';
-import { renderPiece, layoutPieces } from './pd-render.js?v=22';
-import { generateDesign, changeDesign } from './pd-ai.js?v=22';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=22';
+import { buildPattern } from './pd-pattern.js?v=23';
+import { renderPiece, layoutPieces } from './pd-render.js?v=23';
+import { generateDesign, changeDesign } from './pd-ai.js?v=23';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=23';
+import { MODEL, txt } from './pd-model.js?v=23';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
@@ -15,7 +16,7 @@ window.__polo = { state, ready: false };
 
 // ---------- Hilfen ----------
 function setStatus(el, text, kind = '') {
-  el.textContent = text;
+  el.textContent = txt(text);
   el.classList.toggle('error', kind === 'error');
   el.classList.toggle('busy', kind === 'busy');
 }
@@ -88,8 +89,8 @@ function magic(on, isChange) {
     ? ["✨ Ihre Änderung wird umgesetzt …", "🎨 Farben und Motive werden angepasst …", "✂️ Alles wird aufs Schnittmuster gelegt …", "🧵 Gleich fertig …"]
     : ["✨ Ihr Polo wird gestaltet …", "🎨 Farben werden gemischt …", "🖌️ Motive werden gezeichnet …", "✂️ Alles wird aufs Schnittmuster gelegt …", "🧵 Gleich fertig …"];
   let i = 0;
-  $("magicText").textContent = texts[0];
-  magicTimer = setInterval(() => { i = Math.min(i + 1, texts.length - 1); $("magicText").textContent = texts[i]; }, 9000);
+  $("magicText").textContent = txt(texts[0]);
+  magicTimer = setInterval(() => { i = Math.min(i + 1, texts.length - 1); $("magicText").textContent = txt(texts[i]); }, 9000);
 }
 
 async function onGenerate() {
@@ -197,7 +198,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=22');
+  const { openViewer } = await import('./pd-viewer3d.js?v=23');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -206,7 +207,7 @@ async function showResult() {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=22');
+  const { openViewer } = await import('./pd-viewer3d.js?v=23');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
@@ -266,13 +267,31 @@ async function onOrder() {
 // Alles zurück auf Anfang: Grösse wieder wählen, leeres Feld. Polos, die schon in der Bestellung sind, bleiben dort.
 function restart() {
   if (state.busy) return;
-  if (state.design && !confirm('Ganz neu starten? Ihr jetziges Design geht verloren (Polos in der Bestellung bleiben).')) return;
+  if (state.design && !confirm(txt('Ganz neu starten? Ihr jetziges Design geht verloren (Polos in der Bestellung bleiben).'))) return;
   stopDictation();
-  location.href = location.pathname;
+  location.href = location.pathname + location.search;
 }
 
 // ---------- Start ----------
+// Seite an das Modell anpassen (Texte, Titel, Modellauswahl)
+function applyModel() {
+  document.querySelectorAll('.models [data-model]').forEach((el) => {
+    const on = el.dataset.model === MODEL.id;
+    el.classList.toggle('on', on);
+    if (on) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
+  });
+  if (MODEL.id === 'polo') return;
+  document.title = txt(document.title);
+  const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (/Polo|Kragen/.test(n.textContent) && !n.parentElement.closest('.models')) n.textContent = txt(n.textContent);
+  for (const el of document.querySelectorAll('main [aria-label], main [placeholder]')) {
+    for (const a of ['aria-label', 'placeholder']) if (el.hasAttribute(a)) el.setAttribute(a, txt(el.getAttribute(a)));
+  }
+}
+
 async function start() {
+  applyModel();
   setupSize();
   setupInput();
   $('generate').addEventListener('click', onGenerate);
@@ -288,7 +307,7 @@ async function start() {
   const n = await ordersInCart();
   if (n) {
     $('again').hidden = false;
-    $('againText').textContent = n === 1 ? 'Ihr Polo ist in der Bestellung.' : `${n} Polos sind in der Bestellung.`;
+    $('againText').textContent = txt(n === 1 ? 'Ihr Polo ist in der Bestellung.' : `${n} Polos sind in der Bestellung.`);
     $('cartLink').hidden = false;
   }
 }

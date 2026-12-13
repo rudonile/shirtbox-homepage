@@ -10,38 +10,39 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=22';
-import { buildPattern } from './pd-pattern.js?v=22';
-import { parseIdea } from './pd-ai.js?v=22';
+import { CONFIG } from './pd-config.js?v=23';
+import { buildPattern } from './pd-pattern.js?v=23';
+import { parseIdea } from './pd-ai.js?v=23';
+import { MODEL, txt } from './pd-model.js?v=23';
 
 const W = 1536;
 const H = 1024;
 const GREY = '#c8c8c8';
 
-const BODY_RULES = `WICHTIG – dies sind KEINE fertigen Shirts, sondern zwei flache Schnittteile eines Polo-Shirts für Allover-Sublimationsdruck:
+const BODY_RULES = txt(`WICHTIG – dies sind KEINE fertigen Shirts, sondern zwei flache Schnittteile eines Polo-Shirts für Allover-Sublimationsdruck:
 Links das VORDERTEIL (von aussen gesehen, oben der Halsausschnitt; die linke Brust des Trägers ist im Bild rechts, die rechte Brust links).
 Rechts das RÜCKENTEIL (von aussen gesehen, oben der Nacken; links im Bild ist die linke Seite des Trägers).
 Jedes Teil steht in einem RECHTECK (weiss = das Schnittteil, leicht grau getönt = Ecken, die beim Zuschnitt weggeschnitten werden). Fülle JEDES RECHTECK VOLLSTÄNDIG bis in alle vier Ecken und Kanten – auch die getönten Ecken mit dem Hintergrund/Muster. Kein Rahmen, kein Rand, keine Kontur, keine Umrisslinie. Lage und Grösse der Rechtecke exakt beibehalten. Alles ausserhalb der Rechtecke bleibt mittelgrau.
 Motive, Figuren, Texte und Nummern NUR auf die weisse Fläche und mit etwas Abstand zu deren Umriss (Halsausschnitt, Armlöcher, Schultern, Seiten, Saum), damit beim Zuschnitt nichts angeschnitten wird. In den getönten Ecken nur Hintergrund/Muster.
 Die beiden Teile werden an den Seiten zusammengenäht und stehen im Bild genau auf gleicher Höhe (Saum unten auf derselben Linie). Alles, was um das Shirt herumläuft (Streifen, Bänder, Wellen, Farbverläufe, Flächen), muss auf Vorder- und Rückenteil auf EXAKT derselben Bildhöhe liegen, gleich breit sein und an den Aussenkanten nahtlos ineinander übergehen – also waagrecht von Kante zu Kante, keine schrägen oder versetzten Linien zwischen vorne und hinten.
 Flache Druckgrafik: keine Schatten, Falten, Nähte, Knöpfe, Kragen, Stoffstruktur oder Fotoeffekte, keine Menschen.
-Kragen und Knopfleiste werden separat genäht – nicht zeichnen.
+${MODEL.id === 'tshirt' ? 'Das Halsbündchen wird separat genäht – nicht zeichnen.' : 'Kragen und Knopfleiste werden separat genäht – nicht zeichnen.'}
 Die ÄRMEL sind NICHT in diesem Bild, sie werden separat gestaltet: Alles, was der Kunde für die Ärmel wünscht (z. B. Flagge, Logo oder Text am Ärmel), hier NICHT zeichnen – auch nicht am Rand von Vorder- oder Rückenteil.
-Setze JEDES Detail des Kundenwunsches für Vorder- und Rückseite genau um (Farben, Motive, Texte mit exakter Schreibweise, Nummern, Position, Grösse, Stil). Füge nichts hinzu, was nicht gewünscht ist.`;
+Setze JEDES Detail des Kundenwunsches für Vorder- und Rückseite genau um (Farben, Motive, Texte mit exakter Schreibweise, Nummern, Position, Grösse, Stil). Füge nichts hinzu, was nicht gewünscht ist.`);
 
 // Gilt für jeden Aufruf: das Grau ist nur der Bildhintergrund, nie Teil des Designs.
 const NO_GREY = `
 GANZ WICHTIG: Das mittelgraue Feld ist NUR die leere Fläche um die Rechtecke – es gehört NICHT zum Shirt. Male NIEMALS grau in ein Rechteck und lass keine Stelle eines Rechtecks leer, weiss oder grau getönt stehen. Jedes Rechteck ist vollständig randlos gestaltet.
 Wenn der Kunde „Hintergrund“, „nur Hintergrund“, „leer“, „weglassen“ oder „entfernen“ sagt, heisst das: dort nur die Grundfarbe bzw. das Grundmuster des Shirts (z. B. das Blätter- oder Streifenmuster bzw. die Grundfarbe), so als wäre das Motiv nie da gewesen – NICHT grau, NICHT weiss, NICHT leer.`;
 
-const sleeveRules = (rf) => `WICHTIG – links im Bild sind Vorderteil und Rückenteil eines Polo-Shirts als fertig gestaltete, flache Schnittteile: nur REFERENZ, nicht verändern.
+const sleeveRules = (rf) => txt(`WICHTIG – links im Bild sind Vorderteil und Rückenteil eines Polo-Shirts als fertig gestaltete, flache Schnittteile: nur REFERENZ, nicht verändern.
 Rechts sind die zwei ÄRMEL als flache Schnittteile (oben die Ärmelkugel/Schulter, unten der Ärmelsaum): das OBERE Teil ist der ${rf ? 'RECHTE' : 'LINKE'} Ärmel, das UNTERE Teil ist der ${rf ? 'LINKE' : 'RECHTE'} Ärmel des Trägers (steht auch als Beschriftung im grauen Feld darüber), beide von aussen gesehen. Links und rechts NIE verwechseln: „${rf ? 'rechter' : 'linker'} Ärmel“ = OBERES Teil, „${rf ? 'linker' : 'rechter'} Ärmel“ = UNTERES Teil. Die Beschriftungen unverändert stehen lassen.
 Jeder Ärmel ist ein weisses RECHTECK – der Ärmel wird später exakt daraus zugeschnitten (die Ecken oben links und oben rechts fallen weg). Fülle JEDES RECHTECK VOLLSTÄNDIG und randlos bis in alle vier Ecken und Kanten mit dem Hintergrund/Muster: keine weisse, graue oder leere Stelle, keine Ärmelform zeichnen, kein Rahmen, keine Kontur. Lage und Grösse exakt beibehalten. Alles ausserhalb der Rechtecke bleibt wie es ist.
 Motive, Logos, Texte nur MITTIG ins Rechteck (waagrecht in der Mitte, senkrecht in der Mitte bis leicht unten) und mit grossem Abstand zu allen Rändern, damit beim Zuschnitt nichts angeschnitten wird.
 Hintergrund der Ärmel: dieselbe Grundfarbe und – falls vorhanden – dasselbe flächige Muster (z. B. Streifen, Farbverlauf) wie die Referenz, damit das Polo zusammenpasst.
 Einzelne Motive, Figuren, Logos, Texte oder Nummern der Referenz (z. B. ein Tier vorne oder hinten) NICHT auf die Ärmel kopieren. Keine eigenen Verzierungen erfinden.
 Auf die Ärmel kommt NUR, was der Kunde ausdrücklich für die Ärmel wünscht – genau auf den gewünschten Ärmel (oberes Teil = ${rf ? 'RECHTER' : 'LINKER'} Ärmel, unteres Teil = ${rf ? 'LINKER' : 'RECHTER'} Ärmel), mittig auf der Aussenseite. Sagt der Kunde nichts zu den Ärmeln: nur Grundfarbe/Muster.
-Flache Druckgrafik: keine Schatten, Falten, Nähte oder Fotoeffekte.`;
+Flache Druckgrafik: keine Schatten, Falten, Nähte oder Fotoeffekte.`);
 
 // ---------- Vorlagen ----------
 function pathMm(ctx, poly, place) {
@@ -710,9 +711,9 @@ const STOP = /^(und|oder|mit|ohne|der|die|das|den|dem|des|ein|eine|einen|einem|b
 export function changeTargets(change) {
   const t = (change || '').toLowerCase();
   const words = t.split(/[^a-zäöüß]+/).filter(Boolean);
-  const collar = /kragen|knopfleiste/.test(t);
+  const collar = /kragen|knopfleiste|bündchen|buendchen/.test(t);
   // Nur Kragen/Knopfleiste + Farbe → ohne KI sofort umsetzen
-  const rest = words.filter((w) => !/^(kragen|knopfleiste)/.test(w) && !STOP.test(w) && !parseIdea(w).colors.length && !/^grundfarbe/.test(w));
+  const rest = words.filter((w) => !/^(kragen|knopfleiste|halsbündchen|bündchen|buendchen)/.test(w) && !STOP.test(w) && !parseIdea(w).colors.length && !/^grundfarbe/.test(w));
   const collarOnly = collar && rest.length === 0;
   const sleeve = /ärmel|aermel/.test(t);
   const bodyWord = /vorder|vorne|hinten|rück|rueck|brust|bauch|rumpf|ganze|gesamt|überall|ueberall|shirt|polo|seite/.test(t);

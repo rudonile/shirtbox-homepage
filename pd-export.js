@@ -5,11 +5,12 @@
 
 import { jsPDF } from 'jspdf';
 import { zipSync, strToU8 } from 'fflate';
-import { buildPattern } from './pd-pattern.js?v=22';
-import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=22';
-import { setPngDpi } from './pd-png-dpi.js?v=22';
+import { buildPattern } from './pd-pattern.js?v=23';
+import { MODEL } from './pd-model.js?v=23';
+import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=23';
+import { setPngDpi } from './pd-png-dpi.js?v=23';
 
-import { pngName, pdfName, safe } from './pd-names.js?v=22';
+import { pngName, pdfName, safe } from './pd-names.js?v=23';
 
 function makeCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -88,7 +89,7 @@ async function asJpeg(canvas, q) {
 export async function exportForOrder({ design, printSize, customerSize, number = 1, prompt = '', onProgress = () => {} }) {
   const pattern = buildPattern(printSize);
   const nr = String(number).padStart(2, '0');
-  const base = `ShirtBOX_Design-${nr}_Polo_${safe(printSize)}`;
+  const base = `ShirtBOX_Design-${nr}_${MODEL.file}_${safe(printSize)}`;
   const margin = 15;
   const MAX_TOTAL = 18 * 1024 * 1024;
   const MAX_FILE = 11.5 * 1024 * 1024;
@@ -121,15 +122,15 @@ export async function exportForOrder({ design, printSize, customerSize, number =
     const biggest = Math.max(...files.map((f) => f.size));
     if ((total <= MAX_TOTAL && biggest <= MAX_FILE) || attempt === 3) {
       const info = {
-        modell: 'Polo-Shirt (KI-Designer, Herstellerschnitt POLO.pdf)',
+        modell: `${MODEL.full} (KI-Designer, Herstellerschnitt ${MODEL.pdf})`,
         test: false,
-        schnitt: 'POLO.pdf (Hersteller), Grösse M original, übrige Grössen nach Grössentabelle abgestuft',
+        schnitt: `${MODEL.pdf} (Hersteller), Grösse M original, übrige Grössen nach Grössentabelle abgestuft`,
         grafik: 'KI-Design direkt in den Schnittteilen; Zuschnitt exakt nach Herstellerschnitt',
         druckgroesse: printSize,
         kundengroesse: customerSize,
         hinweise: [
           `Grösse ${printSize} (Schnittmuster in der bestellten Grösse).`,
-          `Kragen und Knopfleiste: ${design.trim ? `Farbe ${design.trim} (Kundenwunsch)` : `Grundfarbe ${design.background}`}.`,
+          `${MODEL.trimLabel}: ${design.trim ? `Farbe ${design.trim} (Kundenwunsch)` : `Grundfarbe ${design.background}`}.`,
           'PDF: alle Schnittteile 1:1, eine Seite je Teil, Schnittlinie als Vektor, Druckbild bis 5 mm über die Schnittlinie.',
           `PNG: je Schnittteil verlustfrei, ${pngDpi} dpi im Massstab 1:1.`,
           `Kundenwunsch: ${String(prompt).slice(0, 600)}`,

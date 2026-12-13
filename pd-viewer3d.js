@@ -4,8 +4,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { renderPiece } from './pd-render.js?v=22';
-import { buildGarment, createSim } from './pd-sim3d.js?v=22';
+import { renderPiece } from './pd-render.js?v=23';
+import { buildGarment, createSim } from './pd-sim3d.js?v=23';
 
 function pieceTexture(piece, design, extra = null, maxPx = 4096) {
   const b = piece.bounds;
@@ -84,13 +84,13 @@ export function buildPoloModel(pattern, design) {
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(Array.from(ms.tris));
     const mat = new THREE.MeshStandardMaterial({
-      map: pieceTexture(piece, design, id === 'front' ? placketPainter(pattern, design) : null),
+      map: pieceTexture(piece, design, id === 'front' && pattern.model !== 'tshirt' ? placketPainter(pattern, design) : null),
       side: THREE.DoubleSide,
       roughness: 1,
       metalness: 0,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    if (id === 'collar_out') collarMesh = mesh;
+    if (id === g.collarId) collarMesh = mesh;
     group.add(mesh);
     meshes.push({ ms, geo });
   }

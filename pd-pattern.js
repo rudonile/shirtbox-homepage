@@ -11,9 +11,11 @@
 // Verhältnis Armkugel / Armloch (Mehrweite) wie beim Original bleibt, und der
 // Kragen so, dass er genau so viel länger wird wie der Halsausschnitt.
 
-import { BASE, BASE_SIZE } from './pd-base-m.js?v=22';
-import { ALL_SIZES } from './pd-sizes.js?v=22';
-import { bbox, offsetPolygon } from './pd-geometry.js?v=22';
+import { BASE as POLO_BASE, BASE_SIZE } from './pd-base-m.js?v=23';
+import { BASE as TSHIRT_BASE } from './pd-base-tshirt-m.js?v=23';
+import { MODEL_ID } from './pd-model.js?v=23';
+import { ALL_SIZES } from './pd-sizes.js?v=23';
+import { bbox, offsetPolygon } from './pd-geometry.js?v=23';
 
 export const BLEED = 5; // Druck-Überstand über die Schnittlinie hinaus (mm)
 export const SEAM = 10; // Nahtzugabe im Herstellerschnitt (mm)
@@ -161,8 +163,16 @@ function piece(id, name, zone, pts, extra = {}) {
 
 const cache = new Map();
 
-export function buildPattern(sizeKey) {
-  if (cache.has(sizeKey)) return cache.get(sizeKey);
+// Halsbündchen (T-Shirt): Rechteck, wird um so viel länger wie der Halsausschnitt (vorne + hinten)
+function gradeBand(base, dLen) {
+  const s = (base.width + dLen) / base.width;
+  return base.pts.map(([x, y]) => [x * s, y]);
+}
+
+export function buildPattern(sizeKey, model = MODEL_ID) {
+  const key = `${model}:${sizeKey}`;
+  if (cache.has(key)) return cache.get(key);
+  const BASE = model === 'tshirt' ? TSHIRT_BASE : POLO_BASE;
   const s = ALL_SIZES[sizeKey];
   if (!s) throw new Error(`Unbekannte Grösse: ${sizeKey}`);
   const dB = (s.B - M.B) * 10;
@@ -188,13 +198,6 @@ export function buildPattern(sizeKey) {
   const sleeveA = gradeSleeve(BASE.sleeveA, db, dCap, dCenter, dD);
   const sleeveB = gradeSleeve(BASE.sleeveB, db, dCap, dCenter, dD);
 
-  // Kragen: wird um so viel länger wie der Halsausschnitt (vorne + hinten)
-  const cA = BASE.collarA;
-  const neckTarget = collarNeckEdge(cA.pts, cA.lm) + (fm.neck - fm0.neck) + (bm.neck - bm0.neck);
-  const cs = solve((v) => collarNeckEdge(gradeCollar(cA, v), cA.lm), neckTarget, -300, 300);
-  const collarA = gradeCollar(BASE.collarA, cs);
-  const collarB = gradeCollar(BASE.collarB, cs);
-
   const sleeveMeasures = (pts, lm) => ({
     center: pts[lm.foldR][1] - pts[lm.top][1],
     centerCut: pts[lm.hemR][1] - Math.min(...pts.map((p) => p[1])),
@@ -204,27 +207,55 @@ export function buildPattern(sizeKey) {
     cap: capLength(pts, lm),
     under: [pts[lm.underL], pts[lm.underR]],
   });
-
-  const pieces = [
+  const bodyPieces = [
     piece('front', 'Vorderteil', 'front', front.pts, { lm: BASE.front.lm, measures: fm, labelAt: [0, front.pts[BASE.front.lm.hemR][1] - 12] }),
     piece('back', 'Rückenteil', 'back', back.pts, { lm: BASE.back.lm, measures: bm, labelAt: [0, back.pts[BASE.back.lm.hemR][1] - 12] }),
     piece('sleeve_l', 'Ärmel links', 'sleeve', sleeveA, { lm: sl.lm, measures: sleeveMeasures(sleeveA, sl.lm), labelAt: [0, sleeveA[sl.lm.hemR][1] - 8] }),
     piece('sleeve_r', 'Ärmel rechts', 'sleeve', sleeveB, { lm: BASE.sleeveB.lm, mirrored: true, measures: sleeveMeasures(sleeveB, BASE.sleeveB.lm), labelAt: [0, sleeveB[BASE.sleeveB.lm.hemR][1] - 8] }),
+  ];
+  const params = {
+    frontNeckDepth: Math.max(...front.pts.filter((p) => Math.abs(p[0]) < 1 && p[1] < fm.under[1][1]).map((p) => p[1])),
+    ease,
+  };
+
+  if (model === 'tshirt') {
+    const dNeck = fm.neck - fm0.neck + (bm.neck - bm0.neck);
+    const band = gradeBand(BASE.band, dNeck);
+    const result = {
+      model,
+      size: sizeKey,
+      table: s,
+      base: BASE_SIZE,
+      deltas: { dB, dA, dC, dD, dShoulder, dCap, db, band: dNeck },
+      params,
+      pieces: [...bodyPieces, piece('band', 'Halsbündchen', 'collar', band, { lm: BASE.band.lm, measures: { neckEdge: Math.abs(band[0][0] - band[1][0]) }, labelAt: [0, 6] })],
+    };
+    cache.set(key, result);
+    return result;
+  }
+
+  // Kragen: wird um so viel länger wie der Halsausschnitt (vorne + hinten)
+  const cA = BASE.collarA;
+  const neckTarget = collarNeckEdge(cA.pts, cA.lm) + (fm.neck - fm0.neck) + (bm.neck - bm0.neck);
+  const cs = solve((v) => collarNeckEdge(gradeCollar(cA, v), cA.lm), neckTarget, -300, 300);
+  const collarA = gradeCollar(BASE.collarA, cs);
+  const collarB = gradeCollar(BASE.collarB, cs);
+
+  const pieces = [
+    ...bodyPieces,
     piece('collar_out', 'Kragen aussen', 'collar', collarA, { lm: cA.lm, measures: { neckEdge: collarNeckEdge(collarA, cA.lm) }, labelAt: [0, 6] }),
     piece('collar_in', 'Kragen innen', 'collar', collarB, { lm: BASE.collarB.lm, measures: { neckEdge: collarNeckEdge(collarB, BASE.collarB.lm) }, labelAt: [0, 6] }),
   ];
 
   const result = {
+    model,
     size: sizeKey,
     table: s,
     base: BASE_SIZE,
     deltas: { dB, dA, dC, dD, dShoulder, dCap, db, collar: cs },
-    params: {
-      frontNeckDepth: Math.max(...front.pts.filter((p) => Math.abs(p[0]) < 1 && p[1] < fm.under[1][1]).map((p) => p[1])),
-      ease,
-    },
+    params,
     pieces,
   };
-  cache.set(sizeKey, result);
+  cache.set(key, result);
   return result;
 }

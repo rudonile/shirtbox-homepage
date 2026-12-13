@@ -17,7 +17,8 @@
 //    (Farben, Muster, Teamname, Nummer, hochgeladenes Logo). Vektoren sind in
 //    jeder Auflösung gestochen scharf.
 
-import { CONFIG } from './pd-config.js?v=22';
+import { CONFIG } from './pd-config.js?v=23';
+import { txt } from './pd-model.js?v=23';
 
 const COLORS = {
   rot: '#c62828', dunkelrot: '#7f0000', bordeaux: '#6d1a36', weinrot: '#6d1a36',
@@ -68,7 +69,7 @@ export function parseIdea(prompt) {
   let trim = null;
   const trimIdx = new Set();
   words.forEach((w, i) => {
-    if (/^(kragen|knopfleiste)/.test(w)) {
+    if (/^(kragen|knopfleiste|halsbündchen|bündchen|buendchen)/.test(w)) {
       // "roter Kragen" / "Kragen und Knopfleiste in Rot" / "Kragen rot"
       let found = false;
       for (const j of [i - 1, i - 2]) {
@@ -368,13 +369,13 @@ export function fileToImage(file) {
 export async function generateDesign({ prompt, imageFile, onStep }) {
   const logo = imageFile ? await fileToImage(imageFile) : null;
   if (!CONFIG.aiEndpoint) return demoDesign(prompt, logo);
-  const { aiNewDesign } = await import('./pd-ai-real.js?v=22');
-  return aiNewDesign({ prompt: prompt || 'Gestalte das Polo aus dem mitgeschickten Foto: das Motiv des Fotos gross auf der Vorderseite, Farben passend zum Foto.', logoImg: logo, onStep });
+  const { aiNewDesign } = await import('./pd-ai-real.js?v=23');
+  return aiNewDesign({ prompt: prompt || txt('Gestalte das Polo aus dem mitgeschickten Foto: das Motiv des Fotos gross auf der Vorderseite, Farben passend zum Foto.'), logoImg: logo, onStep });
 }
 
 // Änderung: nur das Gewünschte ändern (echte KI), Demo-KI erstellt neu
 export async function changeDesign({ design, change, fullPrompt, imageFile, onStep }) {
   if (design?.source !== 'ai') return generateDesign({ prompt: fullPrompt, imageFile, onStep });
-  const { aiChangeDesign } = await import('./pd-ai-real.js?v=22');
+  const { aiChangeDesign } = await import('./pd-ai-real.js?v=23');
   return aiChangeDesign({ design, change, onStep });
 }
