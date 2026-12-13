@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Polo-Designer · shirtbox.ch</title>
+  <link rel="stylesheet" href="pd-styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "jspdf": "https://cdn.jsdelivr.net/npm/jspdf@2.5.2/+esm",
+        "fflate": "https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js",
+        "delaunator": "https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="b1">shirt</span><span class="b2">box</span><span class="b3">.ch</span></div>
+    <div class="subtitle">Polo-Designer · Prototyp</div>
+  </header>
+
+  <main class="layout">
+    <section class="panel">
+      <div class="step">
+        <h2><span class="num">1</span> Ihre Idee</h2>
+        <p class="hint">Beschreiben Sie Ihr Wunsch-Polo – schreiben oder sprechen. Ein eigenes Foto oder Logo ist optional.</p>
+        <textarea id="prompt" rows="4" placeholder="z. B. Dunkelblaues Polo mit orangen Streifen, Teamname &quot;Bullseye Bern&quot;, Nummer 7"></textarea>
+        <div class="row">
+          <button id="mic" class="ghost" type="button">🎤 Sprechen</button>
+          <label class="ghost file">📎 Foto / Logo<input id="logo" type="file" accept="image/*" hidden /></label>
+          <span id="logoName" class="small"></span>
+        </div>
+        <p class="hint small">Kragen und Knopfleiste sind automatisch in der Grundfarbe. Anders gewünscht? Einfach dazuschreiben, z. B. „Kragen weiss“.</p>
+        <button id="generate" class="primary" type="button">✨ Design erstellen</button>
+        <div id="status" class="status" role="status"></div>
+      </div>
+
+      <div class="step">
+        <h2><span class="num">2</span> Grössen &amp; Anzahl</h2>
+        <div id="sizes" class="sizes"></div>
+        <p class="hint small" id="kidNote"></p>
+      </div>
+
+      <div class="step">
+        <h2><span class="num">3</span> Ansehen &amp; Dateien</h2>
+        <div class="row">
+          <button id="view3d" class="primary" type="button" disabled>🧊 In 3D ansehen</button>
+          <button id="export" class="secondary" type="button" disabled>⬇ Produktionsdateien</button>
+        </div>
+        <p class="hint small">PDF (1:1, Schnittlinien als Vektor) und PNG mit 300 dpi je Schnittteil, als ZIP.</p>
+        <progress id="progress" max="1" value="0" hidden></progress>
+      </div>
+    </section>
+
+    <section class="canvasWrap">
+      <div class="canvasHead">
+        <h2>Ihr Schnittmuster</h2>
+        <label>Ansicht Grösse <select id="previewSize"></select></label>
+      </div>
+      <div class="canvasBox"><canvas id="patternCanvas"></canvas></div>
+      <p class="hint small" id="measureInfo"></p>
+    </section>
+  </main>
+
+  <div id="modal3d" class="modal" hidden>
+    <div class="modalInner">
+      <div class="modalHead">
+        <strong>Ihr Polo in 3D</strong>
+        <div class="row">
+          <button data-view="vorne" class="ghost" type="button">Vorne</button>
+          <button data-view="hinten" class="ghost" type="button">Hinten</button>
+          <button data-view="links" class="ghost" type="button">Links</button>
+          <button data-view="rechts" class="ghost" type="button">Rechts</button>
+          <button id="rotate" class="ghost" type="button">⟳ Drehen</button>
+          <button id="close3d" class="ghost" type="button" aria-label="Schliessen">✕</button>
+        </div>
+      </div>
+      <div id="viewer" class="viewer"></div>
+      <p class="hint small center">Mit der Maus ziehen zum Drehen, Mausrad zum Zoomen. Vereinfachte Vorschau – das Druckbild ist exakt das Schnittmuster.</p>
+    </div>
+  </div>
+
+  <script type="module" src="pd-app.js"></script>
+</body>
+</html>
