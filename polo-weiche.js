@@ -1,7 +1,11 @@
-// Shirt-Gestalter: Wer „Polo-Shirt“ wählt, kommt in den eigenen Polo-Designer
-// (Grösse wählen → Design → Bestellen, mit exaktem Herstellerschnitt).
-// Läuft vor allen anderen Klick-Behandlungen der Modellauswahl; T-Shirt, Zip und Hoodie bleiben unverändert.
+// Alte Seite „Designen Sie Ihr T-Shirt“ (designhilfe.html):
+// - Ohne Zusatz in der Adresse → neue Seite „Shirt gestalten“ (polo-designer.html, mit Modellauswahl).
+// - ?modell=tshirt (vom neuen Designer) → hier bleiben und T-Shirt vorwählen.
+// - ?weiterbearbeiten=… (aus der Bestellung) → hier bleiben wie bisher.
+// - Wer hier „Polo-Shirt“ wählt, kommt in den Polo-Designer.
 (() => {
+  const q = new URLSearchParams(location.search);
+  if (!location.search && !location.hash) { location.replace('polo-designer.html'); return; }
   window.addEventListener('click', e => {
     const button = e.target.closest && e.target.closest('#studio-models [data-model="polo"]');
     if (!button) return;
@@ -9,4 +13,10 @@
     e.stopImmediatePropagation();
     location.href = 'polo-designer.html';
   }, true);
+  if (q.get('modell') === 'tshirt') {
+    window.addEventListener('load', () => {
+      const b = document.querySelector('#studio-models [data-model="tshirt"]');
+      if (b && b.getAttribute('aria-pressed') !== 'true') b.click();
+    });
+  }
 })();

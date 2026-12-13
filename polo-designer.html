@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Polo-Designer · shirtbox.ch</title>
-  <link rel="stylesheet" href="pd-styles.css?v=18" />
+  <title>Shirt gestalten · ShirtBOX.ch</title>
+  <link rel="stylesheet" href="pd-styles.css?v=20" />
   <script type="importmap">
     {
       "imports": {
@@ -20,7 +20,8 @@
 <body>
   <header class="top">
     <a class="brand" href="index.html"><span class="b1">shirt</span><span class="b2">box</span><span class="b3">.ch</span></a>
-    <div class="subtitle">Polo selbst gestalten</div>
+    <div class="subtitle">Shirt selbst gestalten</div>
+    <nav class="topNav" aria-label="Hauptnavigation"><a href="index.html">Startseite</a><a href="shirts-live.html">Shirts live</a><a href="faq.html">FAQs</a><a href="ueber-uns.html">Über uns</a></nav>
     <a id="cartLink" class="cartLink" href="bestellen.html" hidden>🛒 Zur Bestellung</a>
   </header>
 
@@ -28,6 +29,18 @@
     <div id="again" class="again" hidden>
       ✔ <span id="againText"></span> Sie gestalten jetzt ein weiteres Polo – wieder mit Grösse, Design und Bestellen.
     </div>
+
+    <!-- Modell -->
+    <section id="stepModel" class="step modelStep" aria-labelledby="modelTitle">
+      <h2 id="modelTitle">Shirt-Modell</h2>
+      <div class="models">
+        <button type="button" class="model on" aria-pressed="true"><img src="anleitung/polo-auswahl.jpg?v=20261024" alt="" /><span>Polo-Shirt</span></button>
+        <a class="model" href="designhilfe.html?modell=tshirt"><img src="anleitung/tshirt-auswahl.jpg?v=20261114c" alt="" /><span>T-Shirt</span></a>
+        <span class="model soldOut" aria-disabled="true" title="Ausverkauft"><img src="anleitung/zip-auswahl.jpg?v=20261024" alt="" /><span>Zip-Shirt</span><b>SOLD OUT</b></span>
+        <span class="model soldOut" aria-disabled="true" title="Ausverkauft"><img src="anleitung/oversize-auswahl.jpg?v=20261114c" alt="" /><span>Oversize</span><b>SOLD OUT</b></span>
+        <span class="model soldOut" aria-disabled="true" title="Ausverkauft"><img src="hoodie-auswahl-r8.jpg" alt="" /><span>Hoodie</span><b>SOLD OUT</b></span>
+      </div>
+    </section>
 
     <!-- 1 Grösse -->
     <section id="stepSize" class="step active">
@@ -70,14 +83,16 @@
       <ul id="history" class="history" hidden></ul>
     </section>
 
+    <div class="rightCol">
     <!-- Ergebnis -->
     <section id="result" class="step resultStep" hidden>
       <h2>Ihr Polo</h2>
+      <p class="hint small previewNote" id="previewNote" hidden>Hier erscheint Ihr Design – sobald Sie es erstellt haben.</p>
       <div class="viewerWrap">
         <div id="viewer" class="viewer"></div>
         <div class="turnHint" id="turnHint">↻ Mit Maus oder Finger drehen – so weit Sie wollen</div>
       </div>
-      <details class="patternDetails">
+      <details class="patternDetails" id="patternDetails">
         <summary>Schnittmuster ansehen</summary>
         <div class="canvasBox"><canvas id="patternCanvas"></canvas></div>
         <p class="hint small" id="measureInfo"></p>
@@ -93,9 +108,10 @@
       <div id="orderStatus" class="status" role="status" aria-live="polite"></div>
       <button id="restart2" class="ghost restart wide" type="button" hidden>↺ Ganz neu starten – mit neuer Grösse</button>
     </section>
+    </div>
   </main>
 
   <script defer src="design-uebernahme.js?v=polo1"></script>
-  <script type="module" src="pd-app.js?v=18"></script>
+  <script type="module" src="pd-app.js?v=20"></script>
 </body>
 </html>

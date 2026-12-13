@@ -4,10 +4,10 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=18';
-import { renderPiece, layoutPieces } from './pd-render.js?v=18';
-import { generateDesign, changeDesign } from './pd-ai.js?v=18';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=18';
+import { buildPattern } from './pd-pattern.js?v=20';
+import { renderPiece, layoutPieces } from './pd-render.js?v=20';
+import { generateDesign, changeDesign } from './pd-ai.js?v=20';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=20';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
@@ -51,7 +51,7 @@ function setupSize() {
     setStep('stepSize', 'done');
     setStep('stepDesign', 'active');
     refreshButtons();
-    $('stepDesign').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!wide()) $('stepDesign').scrollIntoView({ behavior: 'smooth', block: 'start' });
     setTimeout(() => $('prompt').focus({ preventScroll: true }), 400);
   });
 }
@@ -171,16 +171,31 @@ function setupInput() {
 }
 
 // ---------- Ergebnis: 3D + Schnittmuster ----------
+// Am Computer (breiter Bildschirm) steht die 3D-Ansicht rechts daneben und ist von Anfang an sichtbar.
+const wide = () => window.matchMedia('(min-width: 1000px)').matches;
+const BLANK = { background: '#ffffff', layers: {} };
+
+async function showPreview() {
+  $('result').hidden = false;
+  $('previewNote').hidden = false;
+  $('patternDetails').hidden = true;
+  const { openViewer } = await import('./pd-viewer3d.js?v=20');
+  if (state.design) return; // Design kam schneller
+  state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
+}
+
 async function showResult() {
   $('result').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=18');
+  $('previewNote').hidden = true;
+  $('patternDetails').hidden = false;
+  const { openViewer } = await import('./pd-viewer3d.js?v=20');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
   hint.classList.remove('gone');
   $('viewer').addEventListener('pointerdown', () => setTimeout(() => hint.classList.add('gone'), 2500), { once: true });
   if (document.querySelector('.patternDetails').open) drawPattern();
-  $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!wide()) $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function drawPattern() {
@@ -248,6 +263,7 @@ async function start() {
   document.querySelector('.patternDetails').addEventListener('toggle', (e) => e.target.open && drawPattern());
   window.addEventListener('resize', () => document.querySelector('.patternDetails').open && drawPattern());
   refreshButtons();
+  if (wide()) showPreview().catch(() => {});
   window.__polo.ready = true;
   // Schon Polos in der Bestellung? Dann klar zeigen: hier entsteht ein weiteres.
   await new Promise((r) => setTimeout(r, 0));
