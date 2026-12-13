@@ -7,7 +7,7 @@
 // Koordinaten: mm, Y nach oben (Saum Rückenteil ≈ 0), Z nach vorne, X = links des Trägers.
 
 import Delaunator from 'delaunator';
-import { pointInPolygon } from './pd-geometry.js?v=5';
+import { pointInPolygon } from './pd-geometry.js?v=6';
 
 const SPACING = 16; // Netzabstand Rumpf/Ärmel in mm
 const COLLAR_SPACING = 8; // feiner beim Kragen (Umbruch)

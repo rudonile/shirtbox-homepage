@@ -17,7 +17,7 @@
 //    (Farben, Muster, Teamname, Nummer, hochgeladenes Logo). Vektoren sind in
 //    jeder Auflösung gestochen scharf.
 
-import { CONFIG } from './pd-config.js?v=5';
+import { CONFIG } from './pd-config.js?v=6';
 
 const COLORS = {
   rot: '#c62828', dunkelrot: '#7f0000', bordeaux: '#6d1a36', weinrot: '#6d1a36',
@@ -69,6 +69,24 @@ export function parseIdea(prompt) {
   const trimIdx = new Set();
   words.forEach((w, i) => {
     if (/^(kragen|knopfleiste)/.test(w)) {
+      // "roter Kragen" / "Kragen und Knopfleiste in Rot" / "Kragen rot"
+      let found = false;
+      for (const j of [i - 1, i - 2]) {
+        if (j < 0) break;
+        const c = colorOf(words[j]);
+        if (c) {
+          trim = c;
+          trimIdx.add(j);
+          found = true;
+          break;
+        }
+        if (!/^(und|den|die|der|einen|ein|eine)$/.test(words[j])) break;
+      }
+      if (/^grundfarbe/.test(words[i + 1] || '') || /^grundfarbe/.test(words[i + 2] || '') || /^grundfarbe/.test(words[i + 3] || '')) {
+        trim = null;
+        return;
+      }
+      if (found) return;
       for (let j = i + 1; j <= i + 4 && j < words.length; j++) {
         const c = colorOf(words[j]);
         if (c) {
@@ -350,13 +368,13 @@ export function fileToImage(file) {
 export async function generateDesign({ prompt, imageFile, onStep }) {
   const logo = imageFile ? await fileToImage(imageFile) : null;
   if (!CONFIG.aiEndpoint) return demoDesign(prompt, logo);
-  const { aiNewDesign } = await import('./pd-ai-real.js?v=5');
+  const { aiNewDesign } = await import('./pd-ai-real.js?v=6');
   return aiNewDesign({ prompt: prompt || 'Gestalte ein passendes Polo mit dem mitgeschickten Logo.', logoImg: logo, onStep });
 }
 
 // Änderung: nur das Gewünschte ändern (echte KI), Demo-KI erstellt neu
 export async function changeDesign({ design, change, fullPrompt, imageFile, onStep }) {
   if (design?.source !== 'ai') return generateDesign({ prompt: fullPrompt, imageFile, onStep });
-  const { aiChangeDesign } = await import('./pd-ai-real.js?v=5');
+  const { aiChangeDesign } = await import('./pd-ai-real.js?v=6');
   return aiChangeDesign({ design, change, onStep });
 }

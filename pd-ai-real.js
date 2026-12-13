@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=5';
-import { buildPattern } from './pd-pattern.js?v=5';
-import { parseIdea } from './pd-ai.js?v=5';
+import { CONFIG } from './pd-config.js?v=6';
+import { buildPattern } from './pd-pattern.js?v=6';
+import { parseIdea } from './pd-ai.js?v=6';
 
 const W = 1536;
 const H = 1024;
@@ -27,6 +27,11 @@ Flache Druckgrafik: keine Schatten, Falten, Nähte, Knöpfe, Kragen, Stoffstrukt
 Kragen und Knopfleiste werden separat genäht – nicht zeichnen.
 Die ÄRMEL sind NICHT in diesem Bild, sie werden separat gestaltet: Alles, was der Kunde für die Ärmel wünscht (z. B. Flagge, Logo oder Text am Ärmel), hier NICHT zeichnen – auch nicht am Rand von Vorder- oder Rückenteil.
 Setze JEDES Detail des Kundenwunsches für Vorder- und Rückseite genau um (Farben, Motive, Texte mit exakter Schreibweise, Nummern, Position, Grösse, Stil). Füge nichts hinzu, was nicht gewünscht ist.`;
+
+// Gilt für jeden Aufruf: das Grau ist nur der Bildhintergrund, nie Teil des Designs.
+const NO_GREY = `
+GANZ WICHTIG: Das hellgraue Feld ist NUR die leere Fläche um die Schnittteile – es gehört NICHT zum Shirt. Male NIEMALS hellgrau in ein Schnittteil und lass keine Stelle eines Teils leer oder weiss stehen. Jedes Teil ist vollständig bis an seinen Umriss gestaltet.
+Wenn der Kunde „Hintergrund“, „nur Hintergrund“, „leer“, „weglassen“ oder „entfernen“ sagt, heisst das: dort nur die Grundfarbe bzw. das Grundmuster des Shirts (z. B. das Blätter- oder Streifenmuster bzw. die Grundfarbe), so als wäre das Motiv nie da gewesen – NICHT grau, NICHT weiss, NICHT leer.`;
 
 const SLEEVE_RULES = `WICHTIG – links im Bild sind Vorderteil und Rückenteil eines Polo-Shirts als fertig gestaltete, flache Schnittteile: nur REFERENZ, nicht verändern.
 Rechts sind die zwei ÄRMEL als flache Schnittteile (oben die Ärmelkugel/Schulter, unten der Ärmelsaum): oben der LINKE Ärmel, unten der RECHTE Ärmel des Trägers, beide von aussen gesehen.
@@ -134,11 +139,101 @@ async function sleeveTemplate(pattern, bodyImg, prevSleeves) {
 
 const toBlob = (c) => new Promise((res) => c.toBlob(res, 'image/png'));
 
+// ---------- Prüfen: hat die KI jedes Teil ganz gestaltet? ----------
+// Anteil der Pixel in den Schnittteilen, die noch Vorlagen-Grau (oder Vorlagen-Weiss) sind.
+function isGrey(d, i) {
+  const r = d[i];
+  const g = d[i + 1];
+  const b = d[i + 2];
+  // Vorlagen-Grau (200) inkl. Übergangssaum zum Weiss; reines Weiss (Design) bleibt unangetastet
+  return r >= 182 && r <= 244 && g >= 182 && g <= 244 && b >= 182 && b <= 244 && Math.max(r, g, b) - Math.min(r, g, b) <= 12;
+}
+
+function pieceMask(pattern, pls) {
+  const m = document.createElement('canvas');
+  m.width = W;
+  m.height = H;
+  const ctx = m.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff';
+  for (const pl of pls) {
+    pathMm(ctx, pattern.pieces.find((p) => p.id === pl.id).bleed, pl.place);
+    ctx.fill();
+  }
+  return ctx.getImageData(0, 0, W, H).data;
+}
+
+function greyShare(img, pattern, pls) {
+  const c = imgCanvas(img);
+  const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  const md = pieceMask(pattern, pls);
+  let n = 0;
+  let grey = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (md[i] < 128) continue;
+    n++;
+    if (isGrey(d, i)) grey++;
+  }
+  return n ? grey / n : 0;
+}
+
+// Letzte Sicherung: übrig gebliebenes Grau in den Teilen mit der nächstgelegenen Designfarbe füllen.
+function fillGrey(img, pattern, pls) {
+  const c = imgCanvas(img);
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const id = ctx.getImageData(0, 0, W, H);
+  const d = id.data;
+  const md = pieceMask(pattern, pls);
+  const N = W * H;
+  const state = new Uint8Array(N); // 0 = ausserhalb, 1 = gut, 2 = zu füllen
+  const queue = new Int32Array(N);
+  let qh = 0;
+  let qt = 0;
+  let todo = 0;
+  for (let p = 0; p < N; p++) {
+    if (md[p * 4] < 128) continue;
+    if (isGrey(d, p * 4)) {
+      state[p] = 2;
+      todo++;
+    } else {
+      state[p] = 1;
+      queue[qt++] = p;
+    }
+  }
+  if (!todo) return img;
+  while (qh < qt) {
+    const p = queue[qh++];
+    const x = p % W;
+    for (const q of [p - 1, p + 1, p - W, p + W]) {
+      if (q < 0 || q >= N || state[q] !== 2) continue;
+      if ((q === p - 1 && x === 0) || (q === p + 1 && x === W - 1)) continue;
+      d[q * 4] = d[p * 4];
+      d[q * 4 + 1] = d[p * 4 + 1];
+      d[q * 4 + 2] = d[p * 4 + 2];
+      state[q] = 1;
+      queue[qt++] = q;
+    }
+  }
+  ctx.putImageData(id, 0, 0);
+  return c;
+}
+
+// KI-Aufruf mit Prüfung: bleibt Grau in einem Teil, einmal neu auf frischer Vorlage, dann Rest füllen.
+async function callChecked(prompt, blob, pattern, pls, retry, wish = '') {
+  let img = await callAI(prompt, blob);
+  // Wünscht der Kunde selbst Hellgrau/Silber, ist Grau gewollt – dann nichts prüfen oder füllen.
+  if (/hellgrau|silber|melier|grau(es|e|en)? (polo|shirt)|polo in grau/i.test(wish)) return img;
+  if (greyShare(img, pattern, pls) > 0.015 && retry) {
+    const again = await callAI(retry.prompt, await retry.blob());
+    if (greyShare(again, pattern, pls) < greyShare(img, pattern, pls)) img = again;
+  }
+  return fillGrey(img, pattern, pls);
+}
+
 // ---------- KI-Aufruf ----------
 async function callAI(prompt, imageBlob) {
   const fd = new FormData();
   fd.set('mode', 'edit');
-  fd.set('prompt', prompt);
+  fd.set('prompt', prompt + NO_GREY);
   fd.set('image', imageBlob, 'schnittteile.png');
   const r = await fetch(`${CONFIG.aiEndpoint}/generate`, { method: 'POST', body: fd, signal: AbortSignal.timeout(200000) });
   const j = await r.json().catch(() => ({}));
@@ -230,11 +325,31 @@ export async function aiNewDesign({ prompt, logoImg, onStep = () => {} }) {
   const logoNote = logoImg
     ? '\nDas kleine Bild oben in der Mitte zwischen den Teilen ist das Foto/Logo des Kunden: verwende es so, wie der Kunde es wünscht (ohne Wunsch: klein auf der linken Brust des Trägers).'
     : '';
+  const bodyPls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
+  const slPls = Object.values(sleeveLayout(pattern));
   onStep('Die KI gestaltet Vorder- und Rückenteil … (ca. 1 Min.)');
-  const body = await callAI(`${BODY_RULES}${logoNote}\n\nKUNDENWUNSCH:\n${prompt}`, await bodyTemplate(pattern, logoImg));
+  const bodyPrompt = `${BODY_RULES}${logoNote}\n\nKUNDENWUNSCH:\n${prompt}`;
+  const bodyBlob = () => bodyTemplate(pattern, logoImg);
+  const body = await callChecked(bodyPrompt, await bodyBlob(), pattern, bodyPls, { prompt: bodyPrompt, blob: bodyBlob }, prompt);
   onStep('Die KI gestaltet die Ärmel passend dazu … (ca. 1 Min.)');
-  const sleeves = await callAI(`${SLEEVE_RULES}\n\nKUNDENWUNSCH:\n${prompt}`, await sleeveTemplate(pattern, body, null));
+  const slPrompt = `${SLEEVE_RULES}\n\nKUNDENWUNSCH:\n${prompt}`;
+  const slBlob = () => sleeveTemplate(pattern, body, null);
+  const sleeves = await callChecked(slPrompt, await slBlob(), pattern, slPls, { prompt: slPrompt, blob: slBlob }, prompt);
   return buildDesign({ body, sleeves, wish: prompt }, pattern, prompt);
+}
+
+// Welche Teile betrifft eine Änderung?
+const STOP = /^(und|oder|mit|ohne|der|die|das|den|dem|des|ein|eine|einen|einem|bitte|soll|sollen|sein|ist|mach|mache|machen|auch|nur|in|im|ich|will|möchte|moechte|hätte|haette|gerne|gern|farbe|farbig|farben|statt|anstatt|neu|neuen|neue|neuer|jetzt|lieber|doch|beim|am|an|auf|zu|wie|so)$/;
+export function changeTargets(change) {
+  const t = (change || '').toLowerCase();
+  const words = t.split(/[^a-zäöüß]+/).filter(Boolean);
+  const collar = /kragen|knopfleiste/.test(t);
+  // Nur Kragen/Knopfleiste + Farbe → ohne KI sofort umsetzen
+  const rest = words.filter((w) => !/^(kragen|knopfleiste)/.test(w) && !STOP.test(w) && !parseIdea(w).colors.length && !/^grundfarbe/.test(w));
+  const collarOnly = collar && rest.length === 0;
+  const sleeve = /ärmel|aermel/.test(t);
+  const bodyWord = /vorder|vorne|hinten|rück|rueck|brust|bauch|rumpf|ganze|gesamt|überall|ueberall|shirt|polo|seite/.test(t);
+  return { collarOnly, sleevesOnly: sleeve && !bodyWord && !collarOnly };
 }
 
 // Änderung an einem bestehenden KI-Design: nur das Gewünschte ändern
@@ -242,17 +357,29 @@ export async function aiChangeDesign({ design, change, onStep = () => {} }) {
   const pattern = buildPattern('M');
   const prev = design.ai;
   const wish = `${prev.wish}\nÄnderung: ${change}`;
-  onStep('Die KI ändert Vorder- und Rückenteil … (ca. 1 Min.)');
-  const bodyBlob = await toBlob(imgCanvas(prev.body));
-  const body = await callAI(
-    `${BODY_RULES}\n\nBISHERIGER WUNSCH:\n${prev.wish}\n\nÄNDERE NUR FOLGENDES, alles andere exakt beibehalten (wenn es nur die Ärmel betrifft: nichts ändern):\n${change}`,
-    bodyBlob,
-  );
+  const { collarOnly, sleevesOnly } = changeTargets(change);
+  if (collarOnly) {
+    // Kragen & Knopfleiste werden nicht von der KI gemalt – Farbe direkt übernehmen.
+    const trim = parseIdea(wish).trim;
+    return { ...design, idea: { ...design.idea, trim }, trim, ai: { ...prev, wish } };
+  }
+  const bodyPls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
+  const slPls = Object.values(sleeveLayout(pattern));
+  let body = prev.body;
+  if (!sleevesOnly) {
+    onStep('Die KI ändert Vorder- und Rückenteil … (ca. 1 Min.)');
+    const p = `${BODY_RULES}\n\nBISHERIGER WUNSCH:\n${prev.wish}\n\nÄNDERE NUR FOLGENDES, alles andere exakt beibehalten (Wünsche zu Ärmeln oder Kragen betreffen dieses Bild nicht):\n${change}`;
+    body = await callChecked(p, await toBlob(imgCanvas(prev.body)), pattern, bodyPls, {
+      prompt: `${BODY_RULES}\n\nKUNDENWUNSCH (gilt vollständig, die Änderung am Schluss hat Vorrang):\n${wish}`,
+      blob: () => bodyTemplate(pattern, null),
+    }, wish);
+  }
   onStep('Die KI passt die Ärmel an … (ca. 1 Min.)');
-  const sleeves = await callAI(
-    `${SLEEVE_RULES}\n\nBISHERIGER WUNSCH:\n${prev.wish}\n\nÄNDERE an den Ärmeln NUR FOLGENDES, alles andere beibehalten (wenn es die Ärmel nicht betrifft: Ärmel nur an die geänderte Referenz anpassen):\n${change}`,
-    await sleeveTemplate(pattern, body, prev.sleeves),
-  );
+  const sp = `${SLEEVE_RULES}\n\nBISHERIGER WUNSCH:\n${prev.wish}\n\nÄNDERE an den Ärmeln NUR FOLGENDES, alles andere beibehalten (betrifft es die Ärmel nicht: Ärmel nur an die Referenz anpassen):\n${change}`;
+  const sleeves = await callChecked(sp, await sleeveTemplate(pattern, body, prev.sleeves), pattern, slPls, {
+    prompt: `${SLEEVE_RULES}\n\nKUNDENWUNSCH (gilt vollständig, die Änderung am Schluss hat Vorrang):\n${wish}`,
+    blob: () => sleeveTemplate(pattern, body, null),
+  }, wish);
   return buildDesign({ body, sleeves, wish }, pattern, wish);
 }
 
