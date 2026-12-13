@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=13';
-import { buildPattern } from './pd-pattern.js?v=13';
-import { parseIdea } from './pd-ai.js?v=13';
+import { CONFIG } from './pd-config.js?v=14';
+import { buildPattern } from './pd-pattern.js?v=14';
+import { parseIdea } from './pd-ai.js?v=14';
 
 const W = 1536;
 const H = 1024;
@@ -36,8 +36,8 @@ Wenn der Kunde „Hintergrund“, „nur Hintergrund“, „leer“, „weglasse
 
 const sleeveRules = (rf) => `WICHTIG – links im Bild sind Vorderteil und Rückenteil eines Polo-Shirts als fertig gestaltete, flache Schnittteile: nur REFERENZ, nicht verändern.
 Rechts sind die zwei ÄRMEL als flache Schnittteile (oben die Ärmelkugel/Schulter, unten der Ärmelsaum): das OBERE Teil ist der ${rf ? 'RECHTE' : 'LINKE'} Ärmel, das UNTERE Teil ist der ${rf ? 'LINKE' : 'RECHTE'} Ärmel des Trägers (steht auch als Beschriftung im grauen Feld darüber), beide von aussen gesehen. Links und rechts NIE verwechseln: „${rf ? 'rechter' : 'linker'} Ärmel“ = OBERES Teil, „${rf ? 'linker' : 'rechter'} Ärmel“ = UNTERES Teil. Die Beschriftungen unverändert stehen lassen.
-Jeder Ärmel steht in einem RECHTECK (weiss = das Ärmel-Schnittteil, leicht grau getönt = Ecken, die beim Zuschnitt weggeschnitten werden – v. a. oben links und rechts neben der runden Ärmelkugel). Fülle JEDES RECHTECK VOLLSTÄNDIG bis in alle Ecken und Kanten, auch die getönten Ecken mit dem Hintergrund/Muster. Kein Rahmen, kein Rand, keine Kontur. Lage und Grösse exakt beibehalten. Alles ausserhalb der Rechtecke bleibt wie es ist.
-Motive, Logos, Texte NUR auf die weisse Fläche, mittig und mit Abstand zum Umriss, damit beim Zuschnitt nichts angeschnitten wird.
+Jeder Ärmel ist ein weisses RECHTECK – der Ärmel wird später exakt daraus zugeschnitten (die Ecken oben links und oben rechts fallen weg). Fülle JEDES RECHTECK VOLLSTÄNDIG und randlos bis in alle vier Ecken und Kanten mit dem Hintergrund/Muster: keine weisse, graue oder leere Stelle, keine Ärmelform zeichnen, kein Rahmen, keine Kontur. Lage und Grösse exakt beibehalten. Alles ausserhalb der Rechtecke bleibt wie es ist.
+Motive, Logos, Texte nur MITTIG ins Rechteck (waagrecht in der Mitte, senkrecht in der Mitte bis leicht unten) und mit grossem Abstand zu allen Rändern, damit beim Zuschnitt nichts angeschnitten wird.
 Hintergrund der Ärmel: dieselbe Grundfarbe und – falls vorhanden – dasselbe flächige Muster (z. B. Streifen, Farbverlauf) wie die Referenz, damit das Polo zusammenpasst.
 Einzelne Motive, Figuren, Logos, Texte oder Nummern der Referenz (z. B. ein Tier vorne oder hinten) NICHT auf die Ärmel kopieren. Keine eigenen Verzierungen erfinden.
 Auf die Ärmel kommt NUR, was der Kunde ausdrücklich für die Ärmel wünscht – genau auf den gewünschten Ärmel (oberes Teil = ${rf ? 'RECHTER' : 'LINKER'} Ärmel, unteres Teil = ${rf ? 'LINKER' : 'RECHTER'} Ärmel), mittig auf der Aussenseite. Sagt der Kunde nichts zu den Ärmeln: nur Grundfarbe/Muster.
@@ -177,8 +177,10 @@ async function sleeveTemplate(pattern, bodyImg, prevSleeves, rf = false) {
   ctx.drawImage(bodyImg, 0, (H - rh) / 2, rw, rh);
   if (prevSleeves) ctx.drawImage(prevSleeves, W / 2, 0, W / 2, H, W / 2, 0, W / 2, H);
   else {
-    drawWhite(ctx, pattern.pieces.find((p) => p.id === 'sleeve_l'), L.sleeve_l);
-    drawWhite(ctx, pattern.pieces.find((p) => p.id === 'sleeve_r'), L.sleeve_r);
+    // Ganzes Rechteck weiss, ohne Ärmelform: Sonst malt die KI nur ungefähr die Form nach und lässt
+    // Spitzen leer. Der exakte Zuschnitt passiert danach im Programm.
+    ctx.fillStyle = '#ffffff';
+    for (const pl of [L.sleeve_l, L.sleeve_r]) ctx.fillRect(pl.ox - MARGIN, pl.oy - MARGIN, pl.w + 2 * MARGIN, pl.h + 2 * MARGIN);
   }
   // Beschriftung im grauen Feld (wird nicht ausgeschnitten): welcher Ärmel ist welcher
   ctx.fillStyle = GREY;
@@ -236,7 +238,92 @@ function greyShare(img, pattern, pls) {
   return worst;
 }
 
-// Letzte Sicherung: übrig gebliebenes Grau in den Teilen mit der nächstgelegenen Designfarbe füllen.
+// Letzte Sicherung: übrig gebliebenes Grau/leeres Weiss in den Teilen weich aus der Umgebung auffüllen
+// (Farben fliessen sanft ineinander – keine Streifen wie beim Kopieren der Nachbarpixel).
+export function smoothFill(d, fill, w, h) {
+  const levels = [];
+  let cw = w;
+  let ch = h;
+  let col = new Float32Array(w * h * 3);
+  let wt = new Float32Array(w * h);
+  for (let p = 0; p < w * h; p++) {
+    if (fill[p]) continue;
+    wt[p] = 1;
+    col[p * 3] = d[p * 4];
+    col[p * 3 + 1] = d[p * 4 + 1];
+    col[p * 3 + 2] = d[p * 4 + 2];
+  }
+  levels.push({ cw, ch, col, wt });
+  while (cw > 1 || ch > 1) {
+    const nw = Math.ceil(cw / 2);
+    const nh = Math.ceil(ch / 2);
+    const nc = new Float32Array(nw * nh * 3);
+    const nwt = new Float32Array(nw * nh);
+    for (let y = 0; y < ch; y++)
+      for (let x = 0; x < cw; x++) {
+        const p = y * cw + x;
+        const q = (y >> 1) * nw + (x >> 1);
+        nwt[q] += wt[p];
+        nc[q * 3] += col[p * 3];
+        nc[q * 3 + 1] += col[p * 3 + 1];
+        nc[q * 3 + 2] += col[p * 3 + 2];
+      }
+    cw = nw;
+    ch = nh;
+    col = nc;
+    wt = nwt;
+    levels.push({ cw, ch, col, wt });
+  }
+  // Farbe je Stufe (normiert); Lücken aus der gröberen Stufe bilinear übernehmen
+  let prev = null;
+  for (let l = levels.length - 1; l >= 0; l--) {
+    const L = levels[l];
+    const out = new Float32Array(L.cw * L.ch * 3);
+    for (let y = 0; y < L.ch; y++)
+      for (let x = 0; x < L.cw; x++) {
+        const p = y * L.cw + x;
+        let k = 0;
+        let c0 = 0;
+        let c1 = 0;
+        let c2 = 0;
+        if (L.wt[p] > 0) {
+          k = Math.min(1, L.wt[p]);
+          c0 = L.col[p * 3] / L.wt[p];
+          c1 = L.col[p * 3 + 1] / L.wt[p];
+          c2 = L.col[p * 3 + 2] / L.wt[p];
+        }
+        if (k < 1 && prev) {
+          const gx = Math.min(prev.cw - 1, Math.max(0, (x + 0.5) / 2 - 0.5));
+          const gy = Math.min(prev.ch - 1, Math.max(0, (y + 0.5) / 2 - 0.5));
+          const x0 = Math.floor(gx);
+          const y0 = Math.floor(gy);
+          const x1 = Math.min(prev.cw - 1, x0 + 1);
+          const y1 = Math.min(prev.ch - 1, y0 + 1);
+          const fx = gx - x0;
+          const fy = gy - y0;
+          for (let c = 0; c < 3; c++) {
+            const v =
+              (prev.out[(y0 * prev.cw + x0) * 3 + c] * (1 - fx) + prev.out[(y0 * prev.cw + x1) * 3 + c] * fx) * (1 - fy) +
+              (prev.out[(y1 * prev.cw + x0) * 3 + c] * (1 - fx) + prev.out[(y1 * prev.cw + x1) * 3 + c] * fx) * fy;
+            const own = c === 0 ? c0 : c === 1 ? c1 : c2;
+            out[p * 3 + c] = own * k + v * (1 - k);
+          }
+        } else {
+          out[p * 3] = c0;
+          out[p * 3 + 1] = c1;
+          out[p * 3 + 2] = c2;
+        }
+      }
+    prev = { cw: L.cw, ch: L.ch, out };
+  }
+  for (let p = 0; p < w * h; p++) {
+    if (!fill[p]) continue;
+    d[p * 4] = Math.round(prev.out[p * 3]);
+    d[p * 4 + 1] = Math.round(prev.out[p * 3 + 1]);
+    d[p * 4 + 2] = Math.round(prev.out[p * 3 + 2]);
+  }
+}
+
 function fillGrey(img, pattern, pls) {
   const c = imgCanvas(img);
   const ctx = c.getContext('2d', { willReadFrequently: true });
@@ -244,35 +331,20 @@ function fillGrey(img, pattern, pls) {
   const d = id.data;
   const md = pieceMask(pattern, pls);
   const N = W * H;
-  const state = new Uint8Array(N); // 0 = ausserhalb, 1 = gut, 2 = zu füllen
-  const queue = new Int32Array(N);
-  let qh = 0;
-  let qt = 0;
+  const fill = new Uint8Array(N);
   let todo = 0;
   for (let p = 0; p < N; p++) {
-    if (md[p * 4] < 128) continue;
-    if (isGrey(d, p * 4)) {
-      state[p] = 2;
+    if (md[p * 4] >= 128 && isGrey(d, p * 4)) {
+      fill[p] = 1;
       todo++;
-    } else {
-      state[p] = 1;
-      queue[qt++] = p;
     }
   }
   if (!todo) return img;
-  while (qh < qt) {
-    const p = queue[qh++];
-    const x = p % W;
-    for (const q of [p - 1, p + 1, p - W, p + W]) {
-      if (q < 0 || q >= N || state[q] !== 2) continue;
-      if ((q === p - 1 && x === 0) || (q === p + 1 && x === W - 1)) continue;
-      d[q * 4] = d[p * 4];
-      d[q * 4 + 1] = d[p * 4 + 1];
-      d[q * 4 + 2] = d[p * 4 + 2];
-      state[q] = 1;
-      queue[qt++] = q;
-    }
-  }
+  // Nur innerhalb der Teile auffüllen; Farben ausserhalb der Teile (Vorlagen-Grau) nicht als Quelle nehmen
+  for (let p = 0; p < N; p++) if (md[p * 4] < 128 && isGrey(d, p * 4)) fill[p] = 2;
+  const src = new Uint8Array(N);
+  for (let p = 0; p < N; p++) src[p] = fill[p] ? 1 : 0;
+  smoothFill(d, src, W, H);
   ctx.putImageData(id, 0, 0);
   return c;
 }
@@ -349,9 +421,14 @@ async function callChecked(prompt, blob, pattern, pls, retry, wish = '', photo =
   }
   // Wünscht der Kunde selbst Hellgrau/Silber, ist Grau gewollt – dann nichts prüfen oder füllen.
   if (/hellgrau|silber|melier|grau(es|e|en)? (polo|shirt)|polo in grau/i.test(wish)) return img;
-  if (greyShare(img, pattern, pls) > 0.04 && retry) {
+  let share = greyShare(img, pattern, pls);
+  for (let n = 0; n < 2 && share > 0.02 && retry; n++) {
     const again = normalize(await callAI(retry.prompt, await retry.blob()), pls);
-    if (greyShare(again, pattern, pls) < greyShare(img, pattern, pls)) img = again;
+    const s2 = greyShare(again, pattern, pls);
+    if (s2 < share) {
+      img = again;
+      share = s2;
+    }
   }
   return fillGrey(img, pattern, pls);
 }
