@@ -10,9 +10,9 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=4';
-import { buildPattern } from './pd-pattern.js?v=4';
-import { parseIdea } from './pd-ai.js?v=4';
+import { CONFIG } from './pd-config.js?v=5';
+import { buildPattern } from './pd-pattern.js?v=5';
+import { parseIdea } from './pd-ai.js?v=5';
 
 const W = 1536;
 const H = 1024;
@@ -22,6 +22,7 @@ const BODY_RULES = `WICHTIG – dies sind KEINE fertigen Shirts, sondern zwei fl
 Links das VORDERTEIL (von aussen gesehen, oben der Halsausschnitt; die linke Brust des Trägers ist im Bild rechts, die rechte Brust links).
 Rechts das RÜCKENTEIL (von aussen gesehen, oben der Nacken; links im Bild ist die linke Seite des Trägers).
 Gestalte NUR die beiden weissen Flächen, vollständig und randlos bis an die Kante. Umriss, Grösse und Lage der Flächen exakt beibehalten. Alles ausserhalb bleibt grau.
+Die beiden Teile werden an den Seiten zusammengenäht und stehen im Bild genau auf gleicher Höhe (Saum unten auf derselben Linie). Alles, was um das Shirt herumläuft (Streifen, Bänder, Wellen, Farbverläufe, Flächen), muss auf Vorder- und Rückenteil auf EXAKT derselben Bildhöhe liegen, gleich breit sein und an den Aussenkanten nahtlos ineinander übergehen – also waagrecht von Kante zu Kante, keine schrägen oder versetzten Linien zwischen vorne und hinten.
 Flache Druckgrafik: keine Schatten, Falten, Nähte, Knöpfe, Kragen, Stoffstruktur oder Fotoeffekte, keine Menschen.
 Kragen und Knopfleiste werden separat genäht – nicht zeichnen.
 Die ÄRMEL sind NICHT in diesem Bild, sie werden separat gestaltet: Alles, was der Kunde für die Ärmel wünscht (z. B. Flagge, Logo oder Text am Ärmel), hier NICHT zeichnen – auch nicht am Rand von Vorder- oder Rückenteil.
@@ -74,9 +75,18 @@ export function bodyLayout(pattern) {
   const hMax = Math.max(front.bounds.h, back.bounds.h);
   const wMax = Math.max(front.bounds.w, back.bounds.w);
   const k = Math.min((H - 40) / hMax, (W / 2 - 110) / wMax);
+  // Beide Teile mit dem Saum auf exakt derselben Bildzeile: Seitennähte sind gleich lang,
+  // damit liegt alles Waagrechte (Streifen, Bänder) vorne und hinten auf gleicher Höhe.
+  const bottom = H - 20;
+  const at = (piece, x0) => {
+    const pl = placement(piece, x0, 0, W / 2 - 80, 0, k);
+    const oy = bottom - piece.bounds.h * k;
+    const b = piece.bounds;
+    return { ...pl, oy, place: (x, y) => [pl.ox + (x - b.minX) * k, oy + (y - b.minY) * k] };
+  };
   return {
-    front: placement(front, 20, 20, W / 2 - 80, H - 40, k),
-    back: placement(back, W / 2 + 60, 20, W / 2 - 80, H - 40, k),
+    front: at(front, 20),
+    back: at(back, W / 2 + 60),
     logo: { x: W / 2 - 50, y: 30, s: 100 },
   };
 }

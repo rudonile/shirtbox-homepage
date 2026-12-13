@@ -7,7 +7,7 @@
 // Koordinaten: mm, Y nach oben (Saum Rückenteil ≈ 0), Z nach vorne, X = links des Trägers.
 
 import Delaunator from 'delaunator';
-import { pointInPolygon } from './pd-geometry.js?v=4';
+import { pointInPolygon } from './pd-geometry.js?v=5';
 
 const SPACING = 16; // Netzabstand Rumpf/Ärmel in mm
 const COLLAR_SPACING = 8; // feiner beim Kragen (Umbruch)
@@ -652,6 +652,8 @@ function roundSleeves(g) {
     }
     offs.sort((a, b) => a - b);
     const c0 = offs.length ? offs[Math.floor(offs.length / 2)] : 0;
+    // Oberkante des Ärmels = gerade Linie ab dem Schulterpunkt (keine Delle an der Schulter)
+    const off = (side * m.spx - jx) * ux + (m.H_sp - jy) * uy;
     for (let k = 0; k < n; k++) {
       const [u, v] = ms.uv2d[k];
       const t = c0 + (v - vTop);
@@ -661,9 +663,8 @@ function roundSleeves(g) {
       const h = hw(v);
       const r = Math.max(h / Math.PI, m.armR + 4);
       const ph = Math.max(-1, Math.min(1, ((u - uTop) * frontSign) / h)) * Math.PI;
-      const sag = Math.max(0, r - m.armR - 4) * 0.6; // Stoff liegt oben auf dem Arm
-      const cx = jx + dx * t - ux * sag;
-      const cy = jy + dy * t - uy * sag;
+      const cx = jx + dx * t + ux * (off - r);
+      const cy = jy + dy * t + uy * (off - r);
       const tx = cx + r * Math.cos(ph) * ux;
       const ty = cy + r * Math.cos(ph) * uy;
       const tz = r * Math.sin(ph);

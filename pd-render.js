@@ -21,7 +21,7 @@ export function canvasSizeFor(piece, pxPerMm) {
 }
 
 // mode: 'print'   = Produktionsdatei: Druckbild bis 5 mm über die Schnittlinie,
-//                   feine Schnittlinie, Etikett (Grösse · Teil) in der Saum-/Nahtzugabe
+//                   feine Schnittlinie, keine Schrift
 //       'preview' = Ansicht mit Schnittlinie
 //       'texture' = nur Druckbild (3D-Ansicht)
 export function renderPiece(ctx, piece, design, opts = {}) {
@@ -59,19 +59,7 @@ export function renderPiece(ctx, piece, design, opts = {}) {
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = lw(0.3);
     ctx.stroke();
-    if (piece.labelAt) {
-      const fs = piece.zone === 'collar' ? 3 : 4;
-      ctx.font = `600 ${fs}px Arial, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const label = `${sizeLabel} · ${piece.name}`;
-      const [lx, ly] = piece.labelAt;
-      ctx.lineWidth = lw(0.6);
-      ctx.strokeStyle = '#ffffff';
-      ctx.strokeText(label, lx, ly);
-      ctx.fillStyle = '#000000';
-      ctx.fillText(label, lx, ly);
-    }
+    // Keine Schrift im Druckbild: Grösse und Teil stehen nur im Dateinamen.
   } else if (mode === 'preview') {
     pathFrom(ctx, piece.cut);
     ctx.lineJoin = 'round';

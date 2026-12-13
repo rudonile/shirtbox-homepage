@@ -5,11 +5,11 @@
 
 import { jsPDF } from 'jspdf';
 import { zipSync, strToU8 } from 'fflate';
-import { buildPattern } from './pd-pattern.js?v=4';
-import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=4';
-import { setPngDpi } from './pd-png-dpi.js?v=4';
+import { buildPattern } from './pd-pattern.js?v=5';
+import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=5';
+import { setPngDpi } from './pd-png-dpi.js?v=5';
 
-import { pngName, pdfName } from './pd-names.js?v=4';
+import { pngName, pdfName } from './pd-names.js?v=5';
 
 function makeCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -86,14 +86,7 @@ export async function exportOrder({ design, quantities, prompt = '', dpi = DPI, 
       else pdf.addPage([pw, ph], orient);
       pdf.addImage(r.jpg, 'JPEG', margin, margin, piece.bounds.w, piece.bounds.h, undefined, 'NONE');
       drawVectorOverlay(pdf, piece, margin, margin);
-      pdf.setFontSize(10);
-      pdf.setTextColor(0, 0, 0);
-      pdf.text(`shirtbox.ch · Polo · Grösse ${size} · ${piece.name} · Massstab 1:1 · ${qty}×`, margin, margin * 0.6);
-      // Kontrollquadrat 50 × 50 mm zum Nachmessen nach dem Druck
-      pdf.setLineWidth(0.3);
-      pdf.line(pw - margin - 50, ph - margin * 0.85, pw - margin, ph - margin * 0.85);
-      pdf.setFontSize(7);
-      pdf.text('Kontrollmass 50 mm', pw - margin - 50, ph - margin * 0.85 - 1.5);
+      // Keine Schrift in der PDF: Grösse, Teil und Anzahl stehen im Dateinamen und in LIESMICH.txt.
       done++;
     }
     files[pdfName(size, qty)] =[new Uint8Array(pdf.output('arraybuffer')), { level: 6 }];
@@ -121,8 +114,7 @@ export async function exportOrder({ design, quantities, prompt = '', dpi = DPI, 
       'Schwarze Linie mit weissem Rand = Schnittlinie (Originalschnitt des Herstellers, inkl. Nahtzugabe).',
       'Grösse M = Originalschnitt; alle anderen Grössen aus M gemäss Grössentabelle abgestuft.',
       'Kragen und Knopfleiste in der Grundfarbe, ausser anders gewünscht (siehe auftrag.json).',
-      'Etikett (Grösse · Teil) steht in der Saum-/Nahtzugabe.',
-      'Kontrollmass auf jeder PDF-Seite: Linie 50 mm – nach dem Druck nachmessen.',
+      'Im Druckbild steht keine Schrift – Grösse und Teil stehen im Dateinamen.',
     ].join('\r\n'),
   );
   onProgress({ done: total, total, text: 'ZIP wird erstellt …' });
