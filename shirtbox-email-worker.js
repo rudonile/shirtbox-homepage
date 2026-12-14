@@ -459,6 +459,8 @@ function buildForwardMails(order, imageIds, printNames, originalNames, inline, p
   const parts = order.designs.map((d, i) => {
     const label = `Design ${String(i + 1).padStart(2, '0')}`, slug = label.replace(' ', '-');
     const sides = sideSets.filter(f => f.design === i).sort((a, b) => order3.indexOf(a.name) - order3.indexOf(b.name));
+    // Druckbogen-PDF vorhanden: nur dieses PDF schicken (kein Shirtbild/PNG dazu).
+    if (production.some(f => f.design === i && /\.pdf$/i.test(f.name))) return {label, rows: d.rows.map(r => `Grösse ${r.size}: ${r.count} Stück`), files: [], bytes: 0};
     let files = sides.map(f => ({filename: `${slug}_${f.name}`, file: f.file, bytes: f.file.size}));
     if (!files.length) {
       const print = prints.find(f => f.filename === printNames[i]);

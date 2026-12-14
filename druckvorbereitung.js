@@ -18,7 +18,24 @@
   const PT = 72 / 2.54;              // pt pro cm
   const MAX_PIXELS = 8e6;            // Obergrenze pro Druckbild (Speicher iPhone, Mailgrösse)
   const PDF_PX = 20, PDF_Q = 0.82;     // R16: Druckbogen-PDF der flachen Teile (klein, fürs Mail)
-  const PX_FLACH = 32;               // R16: flache KI-Druckteile haben 32 px/cm (ca. 81 dpi) -> nicht verkleinern
+  const PX_FLACH = 59;               // R19: flache KI-Druckteile auf 59 px/cm (150 dpi) hochgerechnet und nachgeschärft
+  const MAX_BOGEN = 14e6;            // R19: grösstes Druckbild im Druckbogen (Speichergrenze iPhone ca. 16.7 Mio. Pixel)
+  const BOGEN_MB = 10.5;             // R19: Druckbogen-PDF höchstens ca. 10.5 MB (Mailgrenze 12 MB je Datei)
+  // R19: Unscharf maskieren – macht Kanten nach dem Hochrechnen wieder knackig (Box-Weichzeichner x/y).
+  function schaerfen(c, radius, menge) {
+    try {
+      const x = c.getContext('2d', {willReadFrequently: true}), w = c.width, h = c.height, img = x.getImageData(0, 0, w, h), d = img.data, n = w * h;
+      const tmp = new Uint16Array(n), blur = new Uint8ClampedArray(n), r = Math.max(1, Math.round(radius)), k = 2 * r + 1;
+      for (let ch = 0; ch < 3; ch++) {
+        for (let y = 0; y < h; y++) { const row = y * w; let s = 0; for (let i = -r; i <= r; i++) s += d[(row + Math.min(w - 1, Math.max(0, i))) * 4 + ch];
+          for (let i = 0; i < w; i++) { tmp[row + i] = s; s += d[(row + Math.min(w - 1, i + r + 1)) * 4 + ch] - d[(row + Math.max(0, i - r)) * 4 + ch]; } }
+        for (let i = 0; i < w; i++) { let s = 0; for (let y = -r; y <= r; y++) s += tmp[Math.min(h - 1, Math.max(0, y)) * w + i];
+          for (let y = 0; y < h; y++) { blur[y * w + i] = s / (k * k); s += tmp[Math.min(h - 1, y + r + 1) * w + i] - tmp[Math.max(0, y - r) * w + i]; } }
+        for (let q = 0; q < n; q++) { const i = q * 4 + ch, v = d[i] + (d[i] - blur[q]) * menge; d[i] = v < 0 ? 0 : v > 255 ? 255 : v; }
+      }
+      x.putImageData(img, 0, 0);
+    } catch (e) { console.warn('Nachschärfen nicht möglich:', e); }
+  }
   const farbe = c => { const m = String(c || '').match(/\d+/g); if (!m || m.length < 3) return /#fff/i.test(c) ? 'Weiss (#FFFFFF)' : String(c || 'Weiss'); const h = '#' + m.slice(0, 3).map(v => (+v).toString(16).padStart(2, '0')).join('').toUpperCase(); return `${h} (RGB ${m.slice(0, 3).join(', ')})`; };
   const LABEL = 1.6;                 // Platz für die Beschriftung über jedem Teil (cm)
 
@@ -913,7 +930,7 @@
         t.bleed = versatz(t.pts, P.beschnitt);
         // Druckteil-Bild = Bildrahmen des Schnittteils (ohne Beschnitt): genau auf den Rahmen setzen; der Beschnitt
         // (3 mm rundum) wird mit dem leicht vergrösserten Bild darunter gefüllt.
-        const r = await (async()=>{const box=bbox(t.bleed), pb=bbox(t.pts), w=box[2]-box[0],h=box[3]-box[1],D=Math.min(PX_FLACH,Math.sqrt(MAX_PIXELS/(w*h))); const c=canvas(w*D,h*D),x=c.getContext('2d'),im=await createImageBitmap(design.sidePrints[t.art]); x.imageSmoothingQuality='high'; const scale=Math.max(c.width/im.width,c.height/im.height);
+        const r = await (async()=>{const box=bbox(t.bleed), pb=bbox(t.pts), w=box[2]-box[0],h=box[3]-box[1],D=Math.min(PX_FLACH,Math.sqrt(MAX_BOGEN/(w*h))); const c=canvas(w*D,h*D),x=c.getContext('2d'),im=await createImageBitmap(design.sidePrints[t.art]); x.imageSmoothingQuality='high'; const scale=Math.max(c.width/im.width,c.height/im.height);
           const cm = design.sidePrints.bgCm;
           if (t.artBox) {   // R17 Kängurutasche: Bild des Vorderteils an gleicher Stelle (Motiv läuft über die Tasche)
             const ab = t.artBox; x.drawImage(im,(ab[0]-box[0])*D,(ab[1]-box[1])*D,(ab[2]-ab[0])*D,(ab[3]-ab[1])*D);
@@ -922,61 +939,49 @@
           } else { x.drawImage(im,(c.width-im.width*scale)/2,(c.height-im.height*scale)/2,im.width*scale,im.height*scale); x.drawImage(im,(pb[0]-box[0])*D,(pb[1]-box[1])*D,(pb[2]-pb[0])*D,(pb[3]-pb[1])*D); }
           im.close();return {canvas:c,box,D};})();
         t.bildBox = r.box; t.bild = r; sichtbar.push(t);
-        const c = canvas(r.canvas.width,r.canvas.height), x = c.getContext('2d');
-        x.beginPath(); t.bleed.forEach(([a,b],i)=>i?x.lineTo((a-r.box[0])*c.width/(r.box[2]-r.box[0]),(b-r.box[1])*c.height/(r.box[3]-r.box[1])):x.moveTo((a-r.box[0])*c.width/(r.box[2]-r.box[0]),(b-r.box[1])*c.height/(r.box[3]-r.box[1]))); x.closePath(); x.clip(); x.drawImage(r.canvas,0,0);
-        const label = DATEI_MODELL[modell]?.[t.id] || (FLACH_MODELLE.includes(modell) && DATEI[t.id]) || {front:'Vorderteil',back:'Rueckenteil',sleeveL:'Aermel-links',sleeveR:'Aermel-rechts',bg:'Kragen'}[t.art];
-        files.push(new File([await toBlob(c,'image/png')], `${base}_${label}-${g}.png`, {type:'image/png'})); c.width=c.height=1;
       }
       const lage = lege(sichtbar), keys = [];
       for (const [i, t] of lage.teile.entries()) {
-        // R16: Druckbogen-PDF kleiner (ca. 4x kleiner): Bilder dort mit 20 px/cm (ca. 50 dpi) und JPG 82 %.
-        // Die Schnittteile im ZIP behalten die volle Auflösung – das PDF dient als Bogen/Lageplan mit Schnittlinie.
-        const k = `${n}x${i}`, src = t.bild.canvas, f = Math.min(1, PDF_PX / (t.bild.D || PDF_PX));
-        const c = f < 1 ? canvas(src.width * f, src.height * f) : src;
-        if (f < 1) { const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(src, 0, 0, c.width, c.height); }
-        bilder[k] = {jpg: new Uint8Array(await (await toBlob(c, 'image/jpeg', PDF_Q)).arrayBuffer()), w: c.width, h: c.height};
-        if (c !== src) c.width = c.height = 1;
+        // R19: Druckbogen in voller Auflösung (bis 150 dpi), nachgeschärft. Jedes Bild bekommt seinen Anteil am
+        // Mail-Budget (nach Fläche); ist es grösser, wird es einmal etwas kleiner gerechnet.
+        const k = `${n}x${i}`, src = t.bild.canvas, D = t.bild.D || PX_FLACH;
+        const flaeche = lage.teile.reduce((sum, u) => sum + u.bild.canvas.width * u.bild.canvas.height, 0);
+        const budget = BOGEN_MB / groessen.length * 1048576 * src.width * src.height / flaeche;   // ganze PDF <= ca. 10.5 MB
+        const weiss = canvas(src.width, src.height), wx = weiss.getContext('2d');
+        wx.fillStyle = '#fff'; wx.fillRect(0, 0, weiss.width, weiss.height); wx.drawImage(src, 0, 0);
+        schaerfen(weiss, D * 0.05, 0.6);
+        let jpg = new Uint8Array(await (await toBlob(weiss, 'image/jpeg', 0.9)).arrayBuffer()), c = weiss;
+        if (jpg.length > budget) {
+          const f = Math.max(0.5, Math.sqrt(budget / jpg.length) * 0.95);
+          c = canvas(weiss.width * f, weiss.height * f); const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(weiss, 0, 0, c.width, c.height);
+          jpg = new Uint8Array(await (await toBlob(c, 'image/jpeg', 0.86)).arrayBuffer());
+        }
+        bilder[k] = {jpg, w: c.width, h: c.height, dpi: Math.round(D * 2.54 * c.width / src.width)};
+        weiss.width = weiss.height = 1; if (c !== weiss) c.width = c.height = 1;
         keys.push(k);
       }
       const kunden = zeilen.filter(z => z.druck === g).map(z => `${z.kunde} x${z.anzahl}`).join(', ');
       // R15: Oversize-Schnitt ist noch nicht vom Hersteller -> auf jeder Seite und in der Vorschau deutlich kennzeichnen.
-      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${test ? VORLAEUFIG + ' · ' : ''}ShirtBOX Design ${nr} · ${m.label} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · Schnittlinie = CutContour`};
+      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${test ? VORLAEUFIG + ' · ' : ''}ShirtBOX Design ${nr} · ${m.label} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · ${Math.min(...keys.map(k => bilder[k].dpi))} dpi · Schnittlinie = CutContour`};
       seiten.push({lage, kopf, grad, inhalt: seitenInhalt(lage, kopf, keys)});
-      if (!erste) erste = await vorschau(lage, kopf, lage.teile.map(t => t.bild), flat);
       for (const t of lage.teile) { t.bild.canvas.width = t.bild.canvas.height = 1; }
     }
-    // R16: zusätzlich ein Druckbogen-PDF (alle Teile in Originalgrösse, Schnittlinie als Sonderfarbe CutContour)
-    let pdfDatei = null;
-    try { pdfDatei = new File([await pdf(seiten, bilder, {titel: `${base} ${m.label}`, thema: `Flache KI-Druckteile auf Schnitt ${m.quelle}`})], `${base}_Druckbogen.pdf`, {type: 'application/pdf'}); }
-    catch (e) { console.warn('PDF nicht möglich:', e); }
-    // R15.1: Alle Druckvorlagen in EINE ZIP fürs Mail "Zum Weiterleiten an die Druckerei" (statt PDF/Einzeldateien,
-    // die der Mail-Worker bisher teils nicht durchliess). Verlustfrei PNG; ist die ZIP zu gross fürs Mail,
-    // automatisch JPG in höchster Qualität (weisser Untergrund ausserhalb der Schnittform).
-    const liesmich = [
-      `ShirtBOX Design ${nr} – ${m.label}`, test ? VORLAEUFIG_TEXT : '',
-      'Bestellung: ' + zeilen.map(z => `Kunde ${z.kunde} -> Druckvorlage ${z.druck}: ${z.anzahl} Stueck`).join('; '),
-      `Inhalt: je Druckvorlagengroesse ein Ordner mit allen Schnittteilen (${INHALT[modell] || 'Vorderteil, Rueckenteil, Aermel links/rechts, Kragen'}),`,
-      `PNG mit transparentem Hintergrund ausserhalb der Schnittform, inkl. Nahtzugabe ${P.nahtzugabe} cm und Beschnitt ${P.beschnitt * 10} mm, Aufloesung ca. ${Math.round(PX_FLACH * 2.54)} dpi, Farbprofil ${P.farbprofil}.`,
-      ...(pdfDatei ? [`${pdfDatei.name} (falls enthalten): alle Teile je Groesse in Originalgroesse auf einem Bogen, Schnittlinie als Sonderfarbe "CutContour".`] : []),
+    // R19: Es geht nur noch EIN Druckbogen-PDF ans Mail (alle Teile in Originalgrösse, bis 150 dpi, nachgeschärft,
+    // Schnittlinie als Sonderfarbe CutContour) – keine PNG, keine ZIP mehr.
+    const pdfDatei = new File([await pdf(seiten, bilder, {titel: `${base} ${m.label}`, thema: `Flache KI-Druckteile auf Schnitt ${m.quelle}`})], `${base}_Druckbogen.pdf`, {type: 'application/pdf'});
+    const dpiMin = Math.min(...Object.values(bilder).map(b => b.dpi));
+    const hinweise = [
+      ...(test ? [VORLAEUFIG_TEXT] : []),
+      `Druckbogen-PDF: alle Teile je Groesse in Originalgroesse auf einem Bogen, ${dpiMin} dpi, Schnittlinie als Sonderfarbe "CutContour", Naht ${P.nahtzugabe} cm inkl., Beschnitt ${P.beschnitt * 10} mm.`,
       ...(modell === 'polo' ? [`Knopfleiste: NICHT bedruckt, einfarbig ${farbe(design.sidePrints.placket)}. Kragen: mit dem Stoffmuster des Shirts bedruckt.`, 'Saum: 2 cm Umschlag angenommen (wie am Aermel des Herstellerschnitts).'] : []),
       ...(modell === 'tshirt' ? ['Halsbuendchen: mit dem Stoffmuster des Shirts bedruckt (doppelt gelegt, 1.8 cm sichtbar).', 'Saum: 2 cm Umschlag (wie am Aermel des Herstellerschnitts).'] : []),
       ...(modell === 'zip' ? [`Reissverschluss: NICHT bedruckt, einfarbig ${farbe(design.sidePrints.placket)}, Laenge 14 cm, vorne mittig (Schlitz im Vorderteil wie bei der Polo-Knopfleiste).`, 'Schnitt: Polo-Masse (POLO.pdf). Stehkragen: 2 Lagen (aussen/innen) je 54.77 x 6 cm inkl. Naht = 4 cm sichtbar, mit dem Stoffmuster bedruckt (Angaben ShirtBOX, bitte mit der Druckerei bestaetigen).', 'Saum: 2 cm Umschlag angenommen.'] : []),
       ...(modell === 'hoodie' ? ['Kapuze (beide Haelften), Hueftbund und Aermelbuendchen: mit dem Stoffmuster des Shirts bedruckt.', 'Kaengurutasche: mit dem Bild des Vorderteils an genau derselben Stelle bedruckt (Motiv laeuft ueber die Tasche).'] : []),
-      'Uebersicht.jpg: Lage aller Teile (nur zur Kontrolle).'
-    ].filter(Boolean);
-    const teile = files.slice(1);   // R17: alle Schnittteile (Datei 0 = Vorschau)
-    // Reihenfolge (Mailgrenze ~18 MB): 1. PNG + PDF, 2. PNG ohne PDF (transparente PNG sind wichtiger),
-    // 3. JPG höchster Qualität (+ PDF, wenn es noch passt). Was weggelassen wurde, steht in LIESMICH.txt.
-    let zip = await druckZip(base, teile, erste, liesmich, pdfDatei ? [pdfDatei] : []);
-    if (pdfDatei && !zip.png) {
-      const ohne = await druckZip(base, teile, erste, [...liesmich, 'Druckbogen-PDF weggelassen (Mailgroesse) – die PNG-Teile enthalten alles fuer den Druck.']);
-      if (ohne.png || zip.file.size > ZIP_MAX * 1.02) zip = ohne;
-    }
-    const ausgabe = [files[0], zip.file];
+    ];
+    const ausgabe = [pdfDatei];
     return {files: ausgabe, info: {
-      zip: {format: zip.format, mb: +(zip.file.size / 1048576).toFixed(1), dateien: teile.length},
-      modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: test ? 'Flache KI-Originale; TEST, nicht produktionsfreigegeben' : 'Flache KI-Druckteile auf dem Herstellerschnitt', hinweise: test ? [VORLAEUFIG_TEXT] : [],
-      dpi: {bild: Math.round(PX_FLACH * 2.54)},
+      modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: test ? 'Flache KI-Originale; TEST, nicht produktionsfreigegeben' : 'Flache KI-Druckteile auf dem Herstellerschnitt', hinweise,
+      dpi: {bild: dpiMin},
       groessen: zeilen.map(z => ({...z, extrapoliert: gradiere(modell, z.druck).extrapoliert})),
       boegen: seiten.map(s => ({groesse: s.kopf.groesse, breite: s.lage.breite, hoehe: s.lage.hoehe, masse: s.grad.masse, extrapoliert: s.grad.extrapoliert})),
       parameter: {...P}
@@ -1055,9 +1060,8 @@
       for (const t of lage.teile) { t.bild.canvas.width = t.bild.canvas.height = 1; }
     }
     const pdfBlob = await pdf(seiten, bilder, {titel: `${base} ${m.label}`, thema: `Flach aus dem Shirt-Bild (Muster + Motive). Grundschnitt ${P.grundgroesse} (Annahme).`});
-    files.push(new File([pdfBlob], `${base}_Schnittmuster.pdf`, {type: 'application/pdf'}));
-    files.push(new File([erste], `${base}_Schnittmuster-Vorschau.jpg`, {type: 'image/jpeg'}));
-    return {files, info: {
+    // R19: nur noch der Druckbogen (keine PNG/Vorschau-Bilder im Mail)
+    return {files: [new File([pdfBlob], `${base}_Druckbogen.pdf`, {type: 'application/pdf'})], info: {
       modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: an ? 'flach: Stoffmuster aus dem Shirt-Bild (ohne Falten/Schatten) + Motive unverzerrt an gleicher Stelle' : '1:1 aus dem Shirt-Bild (Foto-Abbildung)', hinweise: [],
       dpi: {bild: Math.round(P.pxProCm * 2.54)},
       groessen: zeilen.map(z => ({...z, extrapoliert: gradiere(modell, z.druck).extrapoliert})),
