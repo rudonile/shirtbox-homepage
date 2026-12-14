@@ -10,10 +10,11 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=24';
-import { buildPattern } from './pd-pattern.js?v=24';
-import { parseIdea } from './pd-ai.js?v=24';
-import { MODEL, txt } from './pd-model.js?v=24';
+import { CONFIG } from './pd-config.js?v=27';
+import { buildPattern } from './pd-pattern.js?v=27';
+import { parseIdea } from './pd-ai.js?v=27';
+import { MODEL, txt } from './pd-model.js?v=27';
+import { KI_SCHUTZREGEL } from './pd-schutz.js?v=27';
 
 const W = 1536;
 const H = 1024;
@@ -28,7 +29,7 @@ Die beiden Teile werden an den Seiten zusammengenäht und stehen im Bild genau a
 Flache Druckgrafik: keine Schatten, Falten, Nähte, Knöpfe, Kragen, Stoffstruktur oder Fotoeffekte, keine Menschen.
 ${MODEL.id === 'tshirt' ? 'Das Halsbündchen wird separat genäht – nicht zeichnen.' : 'Kragen und Knopfleiste werden separat genäht – nicht zeichnen.'}
 Die ÄRMEL sind NICHT in diesem Bild, sie werden separat gestaltet: Alles, was der Kunde für die Ärmel wünscht (z. B. Flagge, Logo oder Text am Ärmel), hier NICHT zeichnen – auch nicht am Rand von Vorder- oder Rückenteil.
-Setze JEDES Detail des Kundenwunsches für Vorder- und Rückseite genau um (Farben, Motive, Texte mit exakter Schreibweise, Nummern, Position, Grösse, Stil). Füge nichts hinzu, was nicht gewünscht ist.`);
+Setze JEDES Detail des Kundenwunsches für Vorder- und Rückseite genau um (Farben, Motive, Texte mit exakter Schreibweise, Nummern, Position, Grösse, Stil). Füge nichts hinzu, was nicht gewünscht ist.`) + KI_SCHUTZREGEL;
 
 // Gilt für jeden Aufruf: das Grau ist nur der Bildhintergrund, nie Teil des Designs.
 const NO_GREY = `
@@ -42,7 +43,7 @@ Motive, Logos, Texte nur MITTIG ins Rechteck (waagrecht in der Mitte, senkrecht 
 Hintergrund der Ärmel: dieselbe Grundfarbe und – falls vorhanden – dasselbe flächige Muster (z. B. Streifen, Farbverlauf) wie die Referenz, damit das Polo zusammenpasst.
 Einzelne Motive, Figuren, Logos, Texte oder Nummern der Referenz (z. B. ein Tier vorne oder hinten) NICHT auf die Ärmel kopieren. Keine eigenen Verzierungen erfinden.
 Auf die Ärmel kommt NUR, was der Kunde ausdrücklich für die Ärmel wünscht – genau auf den gewünschten Ärmel (oberes Teil = ${rf ? 'RECHTER' : 'LINKER'} Ärmel, unteres Teil = ${rf ? 'LINKER' : 'RECHTER'} Ärmel), mittig auf der Aussenseite. Sagt der Kunde nichts zu den Ärmeln: nur Grundfarbe/Muster.
-Flache Druckgrafik: keine Schatten, Falten, Nähte oder Fotoeffekte.`);
+Flache Druckgrafik: keine Schatten, Falten, Nähte oder Fotoeffekte.`) + KI_SCHUTZREGEL;
 
 // ---------- Vorlagen ----------
 function pathMm(ctx, poly, place) {
@@ -162,7 +163,8 @@ export function photoNote(wish) {
   return `\nFOTO DES KUNDEN: Das eingesetzte Foto ${where} ist das HAUPTMOTIV. Das Design MUSS aus diesem Foto entstehen: ` +
     'Übernimm genau dieses Motiv (gleiches Tier, gleiche Person, gleicher Gegenstand, gleiche Form und Farben) gut erkennbar. ' +
     'Du darfst es freistellen (ohne rechteckigen Fotohintergrund), sauber als Druckgrafik umsetzen und das restliche Polo farblich passend zum Foto gestalten. ' +
-    'Erfinde KEIN anderes Hauptmotiv und ersetze das Foto nicht durch etwas anderes. Wünscht der Kunde einen Stil oder eine andere Stelle, setze das Foto-Motiv so bzw. dort um.';
+    'Erfinde KEIN anderes Hauptmotiv und ersetze das Foto nicht durch etwas anderes. Wünscht der Kunde einen Stil oder eine andere Stelle, setze das Foto-Motiv so bzw. dort um. ' +
+    'AUSNAHME: Zeigt das Foto eine bekannte Marke oder ein Firmenlogo einer bekannten Marke, ein Vereins- oder Ligawappen, eine Figur aus Film/Comic/Spiel oder eine berühmte Person, übernimm genau diese Teile NICHT (siehe RECHTE) und gestalte dort ein eigenes, neutrales Motiv.';
 }
 
 async function sleeveTemplate(pattern, bodyImg, prevSleeves, rf = false) {

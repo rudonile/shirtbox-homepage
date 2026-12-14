@@ -4,11 +4,12 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=24';
-import { renderPiece, layoutPieces } from './pd-render.js?v=24';
-import { generateDesign, changeDesign } from './pd-ai.js?v=24';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=24';
-import { MODEL, txt } from './pd-model.js?v=24';
+import { buildPattern } from './pd-pattern.js?v=27';
+import { renderPiece, layoutPieces } from './pd-render.js?v=27';
+import { generateDesign, changeDesign } from './pd-ai.js?v=27';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=27';
+import { MODEL, txt } from './pd-model.js?v=27';
+import { schutzFilter } from './pd-schutz.js?v=27';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
@@ -95,8 +96,17 @@ function magic(on, isChange) {
 
 async function onGenerate() {
   if (state.busy || !state.size) return;
-  const text = $('prompt').value.trim();
+  const roh = $('prompt').value.trim();
   const file = !state.design ? $('logo').files[0] || null : null;
+  // Geschützte Namen (Marken, Vereine, Figuren, Promis) raus, BEVOR die KI startet
+  const schutz = schutzFilter(roh);
+  const text = schutz.text;
+  const ohne = schutz.entfernt.length ? ` Hinweis: Geschützte Namen dürfen wir nicht drucken und wurden weggelassen (${schutz.entfernt.join(', ')}).` : '';
+  if (schutz.entfernt.length && !/[a-zäöü0-9]{2}/i.test(text) && !file) {
+    status(`Ihr Wunsch enthält nur geschützte Namen (${schutz.entfernt.join(', ')}). Marken, Vereinslogos, bekannte Figuren und berühmte Personen dürfen wir nicht drucken. Bitte beschreiben Sie ein eigenes Motiv.`, 'error');
+    $('prompt').focus();
+    return;
+  }
   if (!text && !file) {
     status(state.design ? 'Bitte schreiben oder sprechen Sie zuerst, was geändert werden soll.' : 'Bitte beschreiben Sie zuerst Ihr Wunsch-Polo.', 'error');
     $('prompt').focus();
@@ -110,7 +120,12 @@ async function onGenerate() {
   const isChange = !!state.design;
   addHistory(isChange ? 'Änderung' : 'Ihr Wunsch', text || '(Foto/Logo)');
   magic(true, isChange);
-  status(isChange ? 'Die KI ändert Ihr Polo … (ca. 1–2 Min.)' : 'Die KI gestaltet Ihr Polo … (ca. 2 Min.)', 'busy');
+  // Handy: das drehende Shirt mit den Sternchen mitten auf dem Bildschirm zeigen, solange die KI arbeitet
+  if (!wide()) {
+    if (!state.design && !state.viewer) showPreview().catch(() => {});
+    requestAnimationFrame(() => $('viewer').scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
+  status((isChange ? 'Die KI ändert Ihr Polo … (ca. 1–2 Min.)' : 'Die KI gestaltet Ihr Polo … (ca. 2 Min.)') + ohne, 'busy');
   try {
     if (!isChange) {
       state.design = await generateDesign({ prompt: text, imageFile: file, onStep: (t) => status(t, 'busy') });
@@ -127,13 +142,14 @@ async function onGenerate() {
         ? `Geändert!${demo} Noch etwas anders? Einfach wieder oben hinschreiben oder sprechen.`
         : `Fertig!${demo} Drehen Sie Ihr Polo unten mit Maus oder Finger. Etwas anders? Einfach oben hinschreiben oder sprechen.`,
     );
+    if (ohne) status(`${$('status').textContent}${ohne}`);
     showResult();
     setStep('stepOrder', 'active');
     $('restart2').hidden = false;
   } catch (e) {
     console.error(e);
     // Fehler: Text zurückgeben, damit nichts verloren geht
-    if (!$('prompt').value) $('prompt').value = text;
+    if (!$('prompt').value) $('prompt').value = roh;
     state.history.pop();
     $('history').lastElementChild?.remove();
     $('history').hidden = !state.history.length;
@@ -192,13 +208,13 @@ function setupInput() {
 // ---------- Ergebnis: 3D + Schnittmuster ----------
 // Am Computer (breiter Bildschirm) steht die 3D-Ansicht rechts daneben und ist von Anfang an sichtbar.
 const wide = () => window.matchMedia('(min-width: 1000px)').matches;
-const BLANK = { background: '#ffffff', layers: {} };
+const BLANK = { background: '#ffffff', layers: {}, outline: true };
 
 async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=24');
+  const { openViewer } = await import('./pd-viewer3d.js?v=27');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -207,7 +223,7 @@ async function showResult() {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=24');
+  const { openViewer } = await import('./pd-viewer3d.js?v=27');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');

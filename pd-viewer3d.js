@@ -4,8 +4,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { renderPiece } from './pd-render.js?v=24';
-import { buildGarment, createSim } from './pd-sim3d.js?v=24';
+import { renderPiece } from './pd-render.js?v=27';
+import { buildGarment, createSim } from './pd-sim3d.js?v=27';
 
 function pieceTexture(piece, design, extra = null, maxPx = 4096) {
   const b = piece.bounds;
@@ -114,14 +114,16 @@ export function buildPoloModel(pattern, design) {
 }
 
 export function openViewer(container, pattern, design) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  // Leere Vorschau: durchsichtiger Hintergrund, damit CSS einen feinen schwarzen Umriss ums weisse Shirt zeichnen kann
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: !!design.outline });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   container.appendChild(renderer.domElement);
+  if (design.outline) renderer.domElement.classList.add('outlineShirt');
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#eef0f3');
+  scene.background = design.outline ? null : new THREE.Color('#eef0f3');
   const camera = new THREE.PerspectiveCamera(32, 1, 0.01, 20);
   camera.position.set(0, 0.05, 2.3);
   // Weiches Licht von allen Seiten: Form sichtbar, aber keine dunklen Schatten

@@ -177,3 +177,7 @@ a.model:hover { border-color: var(--accent); }
 @keyframes magicPulse { 50% { box-shadow: 0 0 0 4px #ff8a3daa, 0 6px 24px #0008; } }
 .turnHint.busyHide { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .magic::before, .magic::after, .spark { animation: none; } }
+
+/* Leeres weisses Shirt vor dem Design: feiner schwarzer Umriss, damit man es auf dem hellen Grund erkennt */
+.viewer { background: #eef0f3; border-radius: 12px; }
+.viewer canvas.outlineShirt { filter: drop-shadow(0.7px 0 0 #000) drop-shadow(-0.7px 0 0 #000) drop-shadow(0 0.7px 0 #000) drop-shadow(0 -0.7px 0 #000); }
