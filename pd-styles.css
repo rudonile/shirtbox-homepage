@@ -188,8 +188,15 @@ a.model:hover { border-color: var(--accent); }
   background: linear-gradient(110deg, #ff7a1a 0%, #ff4f8b 18%, #9b5cff 36%, #2fb4ff 54%, #22d3a6 70%, #ff4f8b 86%, #ff7a1a 100%);
   animation: stageFlow 22s ease-in-out infinite alternate; will-change: transform; }
 .viewerWrap::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse 38% 34% at 50% 44%, #ffffff40, transparent 70%), radial-gradient(ellipse 34% 7% at 50% 90%, #1a0b3366, transparent 72%), radial-gradient(ellipse at 50% 50%, transparent 55%, #1a0b3355 100%); }
+  background: radial-gradient(ellipse 38% 34% at 50% 44%, #ffffff40, transparent 70%), radial-gradient(ellipse at 50% 50%, transparent 55%, #1a0b3355 100%); }
+/* Fliegende Grafik- und Sportsymbole wie im Hintergrund der Homepage (buehne.js) */
+.stageIcons { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.stageIcons span { position: absolute; opacity: 0; animation: stageFly 7.4s cubic-bezier(0.25, 0.1, 0.3, 1) forwards; }
+.stageIcons span.still { animation: none; opacity: 0.35; transform: rotate(var(--r)); }
+.stageIcons svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px #ffffff70); }
+.stageIcons svg * { vector-effect: non-scaling-stroke; }
+@keyframes stageFly { 0% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.15) rotate(calc(var(--r) - 90deg)); } 28% { opacity: 0.6; } 70% { opacity: 0.5; } 100% { opacity: 0; transform: translate(0, 0) scale(1.3) rotate(var(--r)); } }
 @keyframes stageFlow { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-66.66%, 0, 0); } }
 .viewer { position: relative; z-index: 0; }
-.viewer canvas { filter: drop-shadow(0 12px 18px #1a0b3359); }
+.viewer canvas { filter: drop-shadow(0 14px 20px #1a0b3366); }
 @media (prefers-reduced-motion: reduce) { .viewerWrap::before { animation: none; } }

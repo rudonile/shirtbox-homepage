@@ -4,8 +4,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { renderPiece } from './pd-render.js?v=29';
-import { buildGarment, createSim } from './pd-sim3d.js?v=29';
+import { renderPiece } from './pd-render.js?v=30';
+import { buildGarment, createSim } from './pd-sim3d.js?v=30';
 
 function pieceTexture(piece, design, extra = null, maxPx = 4096) {
   const b = piece.bounds;
@@ -113,6 +113,30 @@ export function buildPoloModel(pattern, design) {
   return { group, sim, update };
 }
 
+// Weicher Bodenschatten unter dem Shirt (dreht sich mit, wie ein Schatten auf dem Boden)
+function floorShadow(scene, group) {
+  const box = new THREE.Box3().setFromObject(group);
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, 'rgba(25,8,50,0.62)');
+  g.addColorStop(0.45, 'rgba(25,8,50,0.32)');
+  g.addColorStop(1, 'rgba(25,8,50,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.scale.set((box.max.x - box.min.x) * 1.15, (box.max.z - box.min.z) * 2.4 + 0.25, 1);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set((box.min.x + box.max.x) / 2, box.min.y - 0.045, (box.min.z + box.max.z) / 2);
+  m.renderOrder = -1;
+  m.name = 'bodenschatten';
+  scene.add(m);
+  return m;
+}
+
 export function openViewer(container, pattern, design) {
   // Durchsichtiger Hintergrund: dahinter liegt die farbige, bewegte Bühne aus dem CSS (.viewerWrap)
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
@@ -141,6 +165,7 @@ export function openViewer(container, pattern, design) {
   scene.add(model.group);
   model.group.visible = false; // erst zeigen, wenn fertig geglättet
   let sewing = true;
+  let shadow = null;
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -170,6 +195,7 @@ export function openViewer(container, pattern, design) {
       sewing = !model.sim.step(40);
       if (!sewing) {
         model.update();
+        shadow = floorShadow(scene, model.group);
         model.group.visible = true;
       }
     }
@@ -208,6 +234,7 @@ export function openViewer(container, pattern, design) {
       scene.background = new THREE.Color('#ffffff');
       renderer.setPixelRatio(1);
       renderer.setSize(size * 0.75, size, false);
+      if (shadow) shadow.visible = false; // Bestellbild: sauber auf Weiss
       for (const [i, z] of [1, -1].entries()) {
         cam.position.set(0, 0.07, 2.35 * z);
         cam.lookAt(0, 0.02, 0);
@@ -215,6 +242,7 @@ export function openViewer(container, pattern, design) {
         octx.drawImage(renderer.domElement, i * size * 0.75, 0);
       }
       scene.background = bg;
+      if (shadow) shadow.visible = true;
       renderer.setPixelRatio(oldRatio);
       renderer.setSize(old.x, old.y, false);
       renderer.render(scene, camera);
