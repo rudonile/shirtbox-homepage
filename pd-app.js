@@ -4,12 +4,12 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=27';
-import { renderPiece, layoutPieces } from './pd-render.js?v=27';
-import { generateDesign, changeDesign } from './pd-ai.js?v=27';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=27';
-import { MODEL, txt } from './pd-model.js?v=27';
-import { schutzFilter } from './pd-schutz.js?v=27';
+import { buildPattern } from './pd-pattern.js?v=29';
+import { renderPiece, layoutPieces } from './pd-render.js?v=29';
+import { generateDesign, changeDesign } from './pd-ai.js?v=29';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=29';
+import { MODEL, txt } from './pd-model.js?v=29';
+import { schutzFilter } from './pd-schutz.js?v=29';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
@@ -34,6 +34,7 @@ function refreshButtons() {
   $('generate').disabled = state.busy || !state.size;
   $('order').disabled = state.busy || !state.design;
   $('mic').disabled = state.busy;
+  $('mic2').disabled = state.busy;
 }
 
 // ---------- 1. Grösse ----------
@@ -168,14 +169,18 @@ function stopDictation() {
 }
 function setupInput() {
   const box = $('keywordBox');
-  box.querySelector('[data-act="type"]').addEventListener('click', () => $('prompt').focus());
+  // Knöpfe der Leiste: beim Antippen das Feld NICHT verlassen (sonst springt die Ansicht und der Tipp geht verloren)
+  for (const b of box.querySelectorAll('.barBtn')) b.addEventListener('pointerdown', (e) => e.preventDefault());
+  for (const b of box.querySelectorAll('[data-act="type"]')) b.addEventListener('click', () => { stopDictation(); $('prompt').focus(); });
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const btn = $('mic');
+  const btn2 = $('mic2');
   if (!SR) {
     btn.hidden = true;
+    btn2.hidden = true;
     return;
   }
-  btn.addEventListener('click', () => {
+  const onMic = () => {
     if (rec) {
       rec.stop();
       return;
@@ -194,6 +199,7 @@ function setupInput() {
       rec = null;
       box.classList.remove('listening');
       btn.querySelector('span').textContent = 'Antippen & sprechen';
+      btn2.textContent = '🎤 Sprechen';
     };
     rec.onerror = (e) => {
       if (e.error !== 'aborted' && e.error !== 'no-speech') status('Spracheingabe nicht möglich – bitte Mikrofon erlauben oder schreiben.', 'error');
@@ -201,7 +207,10 @@ function setupInput() {
     rec.start();
     box.classList.add('listening');
     btn.querySelector('span').textContent = 'Ich höre zu … zum Beenden antippen';
-  });
+    btn2.textContent = '⏹ Stopp – ich höre zu';
+  };
+  btn.addEventListener('click', onMic);
+  btn2.addEventListener('click', onMic);
   $('logo').addEventListener('change', () => ($('logoName').textContent = $('logo').files[0]?.name || ''));
 }
 
@@ -214,7 +223,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=27');
+  const { openViewer } = await import('./pd-viewer3d.js?v=29');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -223,7 +232,7 @@ async function showResult() {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=27');
+  const { openViewer } = await import('./pd-viewer3d.js?v=29');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');

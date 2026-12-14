@@ -68,15 +68,19 @@ textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset:
 .icon-mouth { animation-delay: -2s !important; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .iconBtn svg { animation: none; } }
-.keywordBox.listening .keywordIcons { inset: auto 8px 8px auto; opacity: 1; visibility: visible; }
-.keywordBox.listening .iconBtn[data-act="type"] { display: none; }
-.keywordBox.listening .iconBtn { flex-direction: row; padding: 4px 12px 4px 6px; border-radius: 999px; background: #ff3d2e26; }
-.keywordBox.listening .iconBtn svg { width: 30px; height: 30px; color: #ff3d2e; }
-.keywordBox.listening .iconBtn span { color: #ff6a5c; }
-.keywordBox.listening textarea { padding-bottom: 52px; }
+/* Leiste unter dem Feld: erscheint, sobald man schreibt, Text drin ist oder spricht – beide Knöpfe immer antippbar */
+.inputBar { display: none; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.keywordBox:has(textarea:not(:placeholder-shown)) .inputBar, .keywordBox:has(textarea:focus) .inputBar, .keywordBox.listening .inputBar { display: flex; }
+.keywordBox.listening .keywordIcons { opacity: 0; visibility: hidden; }
+.barBtn { flex: 1 1 140px; min-height: 46px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: #151821; color: var(--text); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.barBtn:hover:not(:disabled) { background: #1d2130; }
+.barBtn:disabled { opacity: 0.5; cursor: default; }
+.barBtn[data-act="type"] { color: #a9bdff; }
+.barBtn[data-act="speak"] { color: #ffb08a; }
+.keywordBox.listening .barBtn[data-act="speak"] { background: #ff3d2e2e; border-color: #ff3d2e; color: #ff8a7d; animation: magicPulse 1.8s ease-in-out infinite; }
 
 /* Ergebnis */
-.viewerWrap { position: relative; border-radius: 12px; overflow: hidden; background: #eef0f4; }
+.viewerWrap { position: relative; border-radius: 12px; overflow: hidden; background: #2a1d4a; isolation: isolate; }
 .viewer { width: 100%; height: min(70vh, 560px); touch-action: none; }
 .turnHint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(20, 22, 30, 0.82); color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 14px; white-space: nowrap; pointer-events: none; transition: opacity 0.6s; }
 .turnHint.gone { opacity: 0; }
@@ -178,6 +182,14 @@ a.model:hover { border-color: var(--accent); }
 .turnHint.busyHide { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .magic::before, .magic::after, .spark { animation: none; } }
 
-/* Leeres weisses Shirt vor dem Design: feiner schwarzer Umriss, damit man es auf dem hellen Grund erkennt */
-.viewer { background: #eef0f3; border-radius: 12px; }
-.viewer canvas.outlineShirt { filter: drop-shadow(0.7px 0 0 #000) drop-shadow(-0.7px 0 0 #000) drop-shadow(0 0.7px 0 #000) drop-shadow(0 -0.7px 0 #000); }
+/* Bühne hinter dem 3D-Shirt: shirtbox-Farben, die langsam fliessen, dazu ein Lichtkegel und ein weicher Schatten unter dem Shirt.
+   Nur „transform“ wird bewegt (läuft flüssig auf jedem Handy). */
+.viewerWrap::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 300%; z-index: -2;
+  background: linear-gradient(110deg, #ff7a1a 0%, #ff4f8b 18%, #9b5cff 36%, #2fb4ff 54%, #22d3a6 70%, #ff4f8b 86%, #ff7a1a 100%);
+  animation: stageFlow 22s ease-in-out infinite alternate; will-change: transform; }
+.viewerWrap::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 38% 34% at 50% 44%, #ffffff40, transparent 70%), radial-gradient(ellipse 34% 7% at 50% 90%, #1a0b3366, transparent 72%), radial-gradient(ellipse at 50% 50%, transparent 55%, #1a0b3355 100%); }
+@keyframes stageFlow { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-66.66%, 0, 0); } }
+.viewer { position: relative; z-index: 0; }
+.viewer canvas { filter: drop-shadow(0 12px 18px #1a0b3359); }
+@media (prefers-reduced-motion: reduce) { .viewerWrap::before { animation: none; } }

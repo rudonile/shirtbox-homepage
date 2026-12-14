@@ -10,11 +10,11 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=27';
-import { buildPattern } from './pd-pattern.js?v=27';
-import { parseIdea } from './pd-ai.js?v=27';
-import { MODEL, txt } from './pd-model.js?v=27';
-import { KI_SCHUTZREGEL } from './pd-schutz.js?v=27';
+import { CONFIG } from './pd-config.js?v=29';
+import { buildPattern } from './pd-pattern.js?v=29';
+import { parseIdea } from './pd-ai.js?v=29';
+import { MODEL, txt } from './pd-model.js?v=29';
+import { KI_SCHUTZREGEL } from './pd-schutz.js?v=29';
 
 const W = 1536;
 const H = 1024;

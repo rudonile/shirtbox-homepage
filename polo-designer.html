@@ -7,7 +7,7 @@
   <link href="shirtbox-icon.svg" rel="icon" type="image/svg+xml"/>
   <link href="shirtbox.css?v=20261025-raster" rel="stylesheet"/>
   <link href="marke.css?v=20261025-raster" rel="stylesheet"/>
-  <link rel="stylesheet" href="pd-styles.css?v=27" />
+  <link rel="stylesheet" href="pd-styles.css?v=29" />
   <script type="importmap">
     {
       "imports": {
@@ -72,6 +72,11 @@
             <span>Antippen &amp; sprechen</span>
           </button>
         </span>
+        <!-- Immer erreichbar, sobald man schreibt oder spricht -->
+        <div class="inputBar" id="inputBar">
+          <button class="barBtn" type="button" data-act="type">⌨️ Schreiben</button>
+          <button class="barBtn" type="button" data-act="speak" id="mic2">🎤 Sprechen</button>
+        </div>
       </div>
       <div class="row">
         <label class="ghost file" id="logoLabel">📷 Eigenes Foto oder Logo <small>(optional)</small><input id="logo" type="file" accept="image/*" hidden /></label>
@@ -115,6 +120,6 @@
   <script defer src="design-uebernahme.js?v=polo1"></script>
   <script defer src="navigation.js?v=20261114-hochformat-2"></script>
   <script defer src="language.js?v=g2-20261213"></script>
-  <script type="module" src="pd-app.js?v=27"></script>
+  <script type="module" src="pd-app.js?v=29"></script>
 </body>
 </html>
