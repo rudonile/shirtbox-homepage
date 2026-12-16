@@ -60,3 +60,12 @@ R20 (16.12.2026): SHIRTBOX CATCH, Ärmel, Shirti entfernt, Shirt-Bild im Weiterl
      Schnittkante Bildinhalt; die Mitte der KI-Fläche liegt auf der Mitte des Ärmels.
    Test mit Testbild (kleiner, verschobener, oben runder Ärmel mit Fransen):
    0,02 % Restpixel, Motiv waagrecht ±3 px mittig, keine Streifen. Weisses Shirt: Weiss bleibt.
+
+8. SPIELAUSWAHL MIT VORSCHAU, SCHWIERIGER
+   - In der Auswahl zeigt jedes Spiel ein kleines bewegtes Vorschaubild (CATCH: Shirts fallen
+     in den Korb; RALLY: zwei Schläger spielen ein Shirt hin und her) plus kurze Erklärung.
+   - CATCH: Korb kleiner (Handy 84–120 px statt 115–180 px, Computer 60–104 px).
+   - RALLY: eigener Schläger kleiner; Start schneller (0.82) und Tempo zieht pro Rückschlag
+     um 8 % an (Höchsttempo unverändert 1.9, passt zur Server-Prüfung). Der Computer wird mit
+     jedem Rückschlag deutlich schneller. Gerade zurückspielen reicht nicht mehr – nur wer
+     mit der Schlägerkante schräg spielt, bringt den Computer zum Verpassen.

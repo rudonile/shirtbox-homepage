@@ -58,7 +58,8 @@
     catch: { title: 'CATCH', third: 'Zeit', help: 'Fang die fallenden ShirtBOX-Shirts! <span class="sbc-gold">Goldene</span> = Bonus. Steuerung: Maus, Finger oder ← →', aria: 'Spielfeld: Shirts mit dem Korb auffangen' },
     rally: { title: 'RALLY', third: 'Leben', help: 'Spiel das Shirt mit deinem Schläger zurück! Rückschlag = 10 Punkte, Computer verpasst = 50 Punkte. Steuerung: Maus, Finger oder ← →', aria: 'Spielfeld: Shirt mit dem Schläger zurückspielen' },
   };
-  const RALLY = { lives: 3, return: 10, win: 50, speed0: 0.65, speedMax: 1.9, speedUp: 1.05 };
+  // speedMax muss zum Server passen (HS_RALLY.speedMax). Schneller Start, das Tempo zieht rasch an.
+  const RALLY = { lives: 3, return: 10, win: 50, speed0: 0.82, speedMax: 1.9, speedUp: 1.08 };
 
   // ---------- Server ----------
   async function api(path, body) {
@@ -240,6 +241,25 @@
       setTimeout(() => $('.sbc-yes', box).focus(), 30);
     });
   }
+  // Bewegte Vorschau je Spiel (SVG), damit man sieht, wie das Spiel geht – nicht nur den Namen liest.
+  const PSHIRT = 'M-9 -7 L-4 -9 Q0 -6 4 -9 L9 -7 L12 -2 L8 0 L7 -2 L7 9 L-7 9 L-7 -2 L-8 0 L-12 -2 Z';
+  const PREVIEW = {
+    catch: `<svg class="sbc-prev" viewBox="0 0 160 96" aria-hidden="true">
+      <rect width="160" height="96" rx="10" fill="#0b0f24"/>
+      <g fill="#ff6a2b"><path d="${PSHIRT}"><animateMotion dur="2.4s" repeatCount="indefinite" path="M40 -12 L40 112"/></path></g>
+      <g fill="#ffd23f"><path d="${PSHIRT}"><animateMotion dur="2.4s" begin="-1.2s" repeatCount="indefinite" path="M112 -12 L112 112"/></path></g>
+      <g fill="#ff6a2b"><path d="${PSHIRT}"><animateMotion dur="2.4s" begin="-0.6s" repeatCount="indefinite" path="M78 -12 L78 112"/></path></g>
+      <g><path d="M-18 0 L18 0 L13 12 L-13 12 Z" fill="#4da3ff" stroke="#cfe5ff" stroke-width="1.5"/>
+        <animateMotion dur="2.4s" repeatCount="indefinite" keyPoints="0;0.47;1;0.47;0" keyTimes="0;0.25;0.5;0.75;1" calcMode="linear" path="M40 78 L112 78"/></g>
+    </svg>`,
+    rally: `<svg class="sbc-prev" viewBox="0 0 160 96" aria-hidden="true">
+      <rect width="160" height="96" rx="10" fill="#0b0f24"/>
+      <line x1="6" y1="48" x2="154" y2="48" stroke="#cfe5ff" stroke-opacity=".25" stroke-dasharray="6 6"/>
+      <rect x="-16" y="-3" width="32" height="6" rx="3" fill="#ff2d55"><animateMotion dur="1.6s" repeatCount="indefinite" keyPoints="0.15;0.85;0.15" keyTimes="0;0.5;1" calcMode="linear" path="M0 10 L160 10"/></rect>
+      <rect x="-16" y="-3" width="32" height="6" rx="3" fill="#4da3ff"><animateMotion dur="1.6s" repeatCount="indefinite" keyPoints="0.5;0.15;0.5;0.85;0.5" keyTimes="0;0.25;0.5;0.75;1" calcMode="linear" path="M0 86 L160 86"/></rect>
+      <g fill="#ff6a2b"><path d="${PSHIRT}" transform="scale(.8)"/><animateMotion dur="1.6s" repeatCount="indefinite" path="M80 80 L24 20 L80 80 L136 20 L80 80" keyPoints="0;0.25;0.5;0.75;1" keyTimes="0;0.25;0.5;0.75;1" calcMode="linear"/></g>
+    </svg>`,
+  };
   // Auswahl: welches Spiel? Gibt 'catch', 'rally' oder null (Nein) zurück.
   function choose() {
     return new Promise((resolve) => {
@@ -249,8 +269,8 @@
           <h2 id="sbc-ask-t">Dein Design wird erstellt ...</h2>
           <p id="sbc-ask-d">Möchtest du in der Wartezeit ein kleines Spiel spielen?</p>
           <div class="sbc-games">
-            <button type="button" class="sbc-game-btn" data-game="catch"><b>CATCH</b><small>Fallende Shirts auffangen</small></button>
-            <button type="button" class="sbc-game-btn" data-game="rally"><b>RALLY</b><small>Shirt hin und her spielen</small></button>
+            <button type="button" class="sbc-game-btn" data-game="catch">${PREVIEW.catch}<b>CATCH</b><small>Fallende Shirts mit dem Korb auffangen. Goldene geben 50 Punkte.</small></button>
+            <button type="button" class="sbc-game-btn" data-game="rally">${PREVIEW.rally}<b>RALLY</b><small>Spiel das Shirt mit deinem Schläger gegen den Computer zurück.</small></button>
           </div>
           <div class="sbc-ask-btns"><button type="button" class="sbc-no">Nein, danke</button></div>
         </div>`);
@@ -287,7 +307,8 @@
   let touchUsed = matchMedia('(pointer: coarse)').matches;
   function basketGeo() {
     const small = G.w < 600;
-    const bw = small ? Math.min(180, Math.max(115, G.w * 0.36)) : Math.min(150, Math.max(78, G.w * 0.2));
+    // bewusst knapp: das Spiel soll eine kleine Herausforderung sein
+    const bw = small ? Math.min(120, Math.max(84, G.w * 0.25)) : Math.min(104, Math.max(60, G.w * 0.13));
     const bh = small ? 36 : 24;
     const by = G.hgt - (touchUsed ? Math.max(110, Math.min(170, G.hgt * 0.24)) : 44) - (touchUsed ? 0 : bh - 24);
     return { bw, bh, by, bx: bw / 2 + 4 + G.basket * (G.w - bw - 8) };
@@ -453,8 +474,9 @@
   // Der Server kennt RALLY.speedMax und prüft damit, ob die Anzahl Rückschläge in der Spielzeit überhaupt möglich war.
   function rallyGeo(size) {
     const { bw, by } = basketGeo();
-    const pw = bw * 0.95, ph = 14, cy = 26, r = size * 0.42;
-    return { pw, ph, py: by, cy, r, field: Math.max(80, by - cy - ph) };
+    // dein Schläger klein, der Computer etwas breiter
+    const pw = bw * 0.85, cw = Math.min(G.w * 0.3, bw * 1.05), ph = 12, cy = 26, r = size * 0.4;
+    return { pw, cw, ph, py: by, cy, r, field: Math.max(80, by - cy - ph) };
   }
   function serve(g) {
     const dir = Math.random() < 0.5 ? -1 : 1;
@@ -466,19 +488,20 @@
     const px = basketGeo().bx;
     // Computer-Schläger: folgt dem Shirt, aber nur mit begrenztem Tempo und kleinem Zielfehler
     const b = G.ball;
-    // Der Computer reagiert erst, wenn das Shirt ein Stück unterwegs ist, und ist nicht ganz so schnell – so ist er schlagbar.
-    const cpuMax = G.w * Math.min(0.85, 0.5 + G.normal * 0.01);
-    const react = b && b.vy < 0 && b.y < g.cy + g.ph + g.field * 0.75;
+    // Der Computer kommt rasch auf Touren (wird mit jedem Rückschlag schneller), bleibt aber schlagbar:
+    // Er reagiert erst ab der Mitte des Wegs und zielt nicht immer genau.
+    const cpuMax = G.w * Math.min(1.15, 0.7 + G.normal * 0.045);
+    const react = b && b.vy < 0 && b.y < g.cy + g.ph + g.field * 0.85;
     const target = react ? b.x + G.aim : b && b.vy < 0 ? G.cpu : G.w / 2;
     const d = target - G.cpu;
     G.cpu += Math.sign(d) * Math.min(Math.abs(d), cpuMax * dt);
-    G.cpu = Math.min(G.w - g.pw / 2 - 4, Math.max(g.pw / 2 + 4, G.cpu));
+    G.cpu = Math.min(G.w - g.cw / 2 - 4, Math.max(g.cw / 2 + 4, G.cpu));
     if (!b) { G.serve -= dt; if (G.serve <= 0) serve(g); return; }
     b.x += b.vx * dt; b.y += b.vy * dt; b.rot += (b.vx / G.w) * dt * 6;
     if (b.x < g.r) { b.x = g.r; b.vx = Math.abs(b.vx); sfx.wall(); }
     if (b.x > G.w - g.r) { b.x = G.w - g.r; b.vx = -Math.abs(b.vx); sfx.wall(); }
-    const hitPaddle = (cx) => {
-      const off = Math.max(-1, Math.min(1, (b.x - cx) / (g.pw / 2)));
+    const hitPaddle = (cx, w = g.pw) => {
+      const off = Math.max(-1, Math.min(1, (b.x - cx) / (w / 2)));
       return off;
     };
     // Dein Schläger
@@ -490,11 +513,11 @@
       G.normal++; G.score += RALLY.return; sfx.hit(); hud();
       G.fx.push({ x: b.x, y: g.py - 16, t: 0, txt: `+${RALLY.return}`, gold: false });
       // Zielfehler: meistens klein, manchmal so gross, dass der Computer daneben liegt
-      G.aim = (Math.random() - 0.5) * g.pw * (Math.random() < 0.3 ? 2.8 : 0.9);
+      G.aim = (Math.random() - 0.5) * g.cw * (Math.random() < 0.25 ? 2.6 : 0.8);
     }
     // Computer-Schläger
-    if (b.vy < 0 && b.y - g.r <= g.cy + g.ph && b.y - g.r >= g.cy + b.vy * dt - 2 && Math.abs(b.x - G.cpu) <= g.pw / 2 + g.r * 0.6) {
-      const off = hitPaddle(G.cpu);
+    if (b.vy < 0 && b.y - g.r <= g.cy + g.ph && b.y - g.r >= g.cy + b.vy * dt - 2 && Math.abs(b.x - G.cpu) <= g.cw / 2 + g.r * 0.6) {
+      const off = hitPaddle(G.cpu, g.cw);
       const v = G.speed * g.field;
       b.vy = v; b.vx = off * v * 1.1 + b.vx * 0.15; b.y = g.cy + g.ph + g.r;
       sfx.cpu();
@@ -523,7 +546,7 @@
     // Mittellinie
     x.save(); x.setLineDash([10, 10]); x.strokeStyle = 'rgba(207,229,255,.18)'; x.lineWidth = 2;
     x.beginPath(); x.moveTo(0, g.cy + g.ph + g.field / 2); x.lineTo(G.w, g.cy + g.ph + g.field / 2); x.stroke(); x.restore();
-    paddle(x, G.cpu, g.cy, g.pw, g.ph, '#ff2d55', 'rgba(255,45,85,.95)');
+    paddle(x, G.cpu, g.cy, g.cw, g.ph, '#ff2d55', 'rgba(255,45,85,.95)');
     paddle(x, basketGeo().bx, g.py, g.pw, g.ph, '#4da3ff', 'rgba(77,163,255,.95)');
     x.fillStyle = 'rgba(207,229,255,.5)'; x.font = '700 11px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText('COMPUTER', G.cpu, g.cy + g.ph + 11);
