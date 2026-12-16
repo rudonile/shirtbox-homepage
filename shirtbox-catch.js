@@ -242,9 +242,19 @@
     if (!G.sprites || G.sprites.px !== s) G.sprites = { px: s, n: sprite(s, false), g: sprite(s, true) };
     if (!G.running) draw();
   }
+  // Korb: auf dem Handy grösser und mit Touch ein Stück über dem Finger, damit der Finger ihn nicht verdeckt.
+  let touchUsed = matchMedia('(pointer: coarse)').matches;
+  function basketGeo() {
+    const small = G.w < 600;
+    const bw = small ? Math.min(180, Math.max(115, G.w * 0.36)) : Math.min(150, Math.max(78, G.w * 0.2));
+    const bh = small ? 36 : 24;
+    const by = G.hgt - (touchUsed ? Math.max(110, Math.min(170, G.hgt * 0.24)) : 44) - (touchUsed ? 0 : bh - 24);
+    return { bw, bh, by, bx: bw / 2 + 4 + G.basket * (G.w - bw - 8) };
+  }
   function setupInput() {
-    const toX = (e) => { const r = ui.canvas.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
-    ui.canvas.addEventListener('pointerdown', (e) => { G.target = G.basket = toX(e); ui.canvas.setPointerCapture?.(e.pointerId); });
+    // Korb-Mitte genau unter dem Finger bzw. der Maus
+    const toX = (e) => { const r = ui.canvas.getBoundingClientRect(), { bw } = basketGeo(); return Math.min(1, Math.max(0, (e.clientX - r.left - bw / 2 - 4) / Math.max(1, r.width - bw - 8))); };
+    ui.canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' || e.pointerType === 'pen') touchUsed = true; G.target = G.basket = toX(e); ui.canvas.setPointerCapture?.(e.pointerId); });
     ui.canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons || e.pressure) G.target = G.basket = toX(e); });
   }
   function onKey(e) {
@@ -318,13 +328,12 @@
       G.items.push({ x: s.x, y: -0.12, v: 0.3 + s.t * 0.0085, gold: s.gold, rot: (s.x - 0.5) * 0.6, spin: (s.x - 0.5) * 1.6 });
     }
     // Bewegen und fangen
-    const size = G.sprites.px / G.dpr, bw = Math.min(150, Math.max(78, G.w * 0.2)), by = G.hgt - 44;
-    const bx = 14 + G.basket * (G.w - 28);
+    const size = G.sprites.px / G.dpr, { bw, bh, by, bx } = basketGeo();
     for (let i = G.items.length - 1; i >= 0; i--) {
       const it = G.items[i];
       it.y += it.v * dt; it.rot += it.spin * dt;
       const px = size / 2 + it.x * (G.w - size), py = it.y * G.hgt;
-      if (py + size * 0.35 >= by && py - size * 0.35 <= by + 18 && Math.abs(px - bx) <= bw / 2 + size * 0.25) {
+      if (py + size * 0.35 >= by && py - size * 0.35 <= by + bh - 6 && Math.abs(px - bx) <= bw / 2 + size * 0.25) {
         G.items.splice(i, 1);
         if (it.gold) { G.gold++; G.score += RULES.gold; sfx.gold(); } else { G.normal++; G.score += RULES.normal; sfx.catch(); }
         G.fx.push({ x: px, y: by - 10, t: 0, txt: `+${it.gold ? RULES.gold : RULES.normal}`, gold: it.gold });
@@ -343,10 +352,18 @@
     x.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
     x.clearRect(0, 0, G.w, G.hgt);
     // Neon-Boden
-    const by = G.hgt - 44;
-    const grd = x.createLinearGradient(0, by + 26, G.w, by + 26);
+    const { bw, bh, by, bx } = basketGeo();
+    // Handy: Zone unter dem Korb zeigt, wo der Finger hingehört
+    if (touchUsed && G.hgt - by - bh > 40) {
+      const z = x.createLinearGradient(0, by + bh, 0, G.hgt);
+      z.addColorStop(0, 'rgba(77,163,255,0)'); z.addColorStop(1, 'rgba(77,163,255,.10)');
+      x.fillStyle = z; x.fillRect(0, by + bh + 4, G.w, G.hgt - by - bh);
+      x.fillStyle = 'rgba(207,229,255,.45)'; x.font = '600 13px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText('☝ Hier mit dem Finger ziehen', G.w / 2, G.hgt - Math.min(40, (G.hgt - by - bh) / 2));
+    }
+    const grd = x.createLinearGradient(0, by + bh + 2, G.w, by + bh + 2);
     grd.addColorStop(0, 'rgba(255,45,85,.0)'); grd.addColorStop(0.5, 'rgba(255,45,85,.55)'); grd.addColorStop(1, 'rgba(45,140,255,.0)');
-    x.fillStyle = grd; x.fillRect(0, by + 25, G.w, 2);
+    x.fillStyle = grd; x.fillRect(0, by + bh + 1, G.w, 2);
     if (!G.sprites) return;
     const size = G.sprites.px / G.dpr;
     for (const it of G.items) {
@@ -357,17 +374,16 @@
       x.restore();
     }
     // Fangkorb (ShirtBOX-Box)
-    const bw = Math.min(150, Math.max(78, G.w * 0.2)), bx = 14 + G.basket * (G.w - 28);
     x.save();
     x.translate(bx, by);
     x.shadowColor = 'rgba(45,140,255,.95)'; x.shadowBlur = 20;
     x.lineWidth = 3; x.strokeStyle = '#4da3ff';
     x.fillStyle = 'rgba(14,22,40,.92)';
-    x.beginPath(); x.moveTo(-bw / 2, 0); x.lineTo(bw / 2, 0); x.lineTo(bw / 2 - 10, 24); x.lineTo(-bw / 2 + 10, 24); x.closePath(); x.fill(); x.stroke();
+    x.beginPath(); x.moveTo(-bw / 2, 0); x.lineTo(bw / 2, 0); x.lineTo(bw / 2 - 10, bh); x.lineTo(-bw / 2 + 10, bh); x.closePath(); x.fill(); x.stroke();
     x.shadowColor = 'rgba(255,45,85,.95)'; x.strokeStyle = '#ff2d55'; x.lineWidth = 2.5;
     x.beginPath(); x.moveTo(-bw / 2 - 4, 0); x.lineTo(bw / 2 + 4, 0); x.stroke();
-    x.shadowBlur = 0; x.fillStyle = '#fff'; x.font = `800 ${Math.round(Math.min(15, bw / 7))}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText('shirtbox', 0, 13);
+    x.shadowBlur = 0; x.fillStyle = '#fff'; x.font = `800 ${Math.round(Math.min(bh > 30 ? 19 : 15, bw / 7))}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('shirtbox', 0, bh / 2 + 1);
     x.restore();
     // Punkte-Effekte
     for (const f of G.fx) {
