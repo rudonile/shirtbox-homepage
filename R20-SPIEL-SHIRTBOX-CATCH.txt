@@ -46,3 +46,17 @@ R20 (16.12.2026): SHIRTBOX CATCH, Ärmel, Shirti entfernt, Shirt-Bild im Weiterl
    Worker selbst an). Der Server prüft, ob die Anzahl Rückschläge in der Spielzeit überhaupt möglich war.
    ZUM AKTIVIEREN: shirtbox-email-worker.js nochmals im Cloudflare-Dashboard beim Worker "shirtbox-email"
    einfügen und "Deploy". Bis dahin zeigt RALLY nur den persönlichen Rekord im Browser.
+
+7. ÄRMEL IMMER LÜCKENLOS UND ZENTRIERT (Druckbogen)
+   Problem: Am Ärmelkopf graue/weisse Lücken, senkrechte Schlieren, Motiv nicht mittig.
+   Ursache: Die gemalte KI-Form wurde Zeile für Zeile und Spalte für Spalte auf den Schnitt
+   gestreckt (fitShape). Fransige Ränder ergaben Schlieren, unvollständige Zeilen Lücken
+   und eine Verschiebung des Motivs.
+   Neu (pd-ai-real.js, normalize):
+   - Graue/weisse Vorlagen-Reste, die vom Rand der gemalten Fläche her erreichbar sind,
+     werden weich aus der Umgebung aufgefüllt (fillFromEdge). Weisse Stellen im Motiv bleiben.
+   - Danach wird die ganze gemalte Fläche gleichmässig (ohne Verzerrung) und MITTIG auf das
+     ganze Ärmel-Rechteck inkl. Beschnitt gelegt (centerCrop). So ist bis über jede
+     Schnittkante Bildinhalt; die Mitte der KI-Fläche liegt auf der Mitte des Ärmels.
+   Test mit Testbild (kleiner, verschobener, oben runder Ärmel mit Fransen):
+   0,02 % Restpixel, Motiv waagrecht ±3 px mittig, keine Streifen. Weisses Shirt: Weiss bleibt.

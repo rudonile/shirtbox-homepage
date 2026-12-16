@@ -521,6 +521,51 @@ export function findBlob(d, w, h, area, cell = 6) {
   };
 }
 
+// Fransen und leere Ecken der KI-Ärmelform (Vorlagen-Grau/-Weiss), die vom Rand der gemalten Fläche her
+// erreichbar sind, weich aus der Umgebung auffüllen. Weisse/graue Stellen IM Motiv (z. B. weisse Schrift)
+// berühren den Rand nicht und bleiben unverändert. Es wird nichts gestreckt oder kopiert – keine Streifen.
+const unpainted = (d, i) => isGrey(d, i) || (d[i] > 249 && d[i + 1] > 249 && d[i + 2] > 249);
+export function fillFromEdge(ctx, f, test = unpainted) {
+  const x0 = Math.max(0, Math.floor(f.x)), y0 = Math.max(0, Math.floor(f.y));
+  const w = Math.min(W - x0, Math.ceil(f.w)), h = Math.min(H - y0, Math.ceil(f.h));
+  if (w < 4 || h < 4) return 0;
+  const id = ctx.getImageData(x0, y0, w, h);
+  const d = id.data;
+  const fill = new Uint8Array(w * h);
+  const st = [];
+  const push = (x, y) => { const q = y * w + x; if (!fill[q] && test(d, q * 4)) { fill[q] = 1; st.push(q); } };
+  for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+  for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+  let n = 0;
+  while (st.length) {
+    const q = st.pop(); n++;
+    const x = q % w, y = (q - x) / w;
+    if (x > 0) push(x - 1, y); if (x < w - 1) push(x + 1, y); if (y > 0) push(x, y - 1); if (y < h - 1) push(x, y + 1);
+  }
+  // einzelne graue Fransen-Punkte, die knapp nicht verbunden sind, ebenfalls mitnehmen (2 px Umgebung)
+  const grow = fill.slice();
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (fill[y * w + x]) continue;
+    if (!isGrey(d, (y * w + x) * 4)) continue;
+    for (let dy = -2; dy <= 2 && !grow[y * w + x]; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx >= 0 && yy >= 0 && xx < w && yy < h && fill[yy * w + xx]) { grow[y * w + x] = 1; n++; break; }
+    }
+  }
+  if (!n) return 0;
+  // Fläche fast ganz weiss (weisses Shirt): Weiss ist gewollt – dann nur die grauen Vorlagen-Reste auffüllen
+  if (n >= w * h * 0.9) return test === unpainted ? fillFromEdge(ctx, f, isGrey) : 0;
+  smoothFill(d, grow, w, h);
+  ctx.putImageData(id, x0, y0);
+  return n / (w * h);
+}
+// Ausschnitt auf das Seitenverhältnis des Ziels bringen, MITTIG (das Motiv bleibt in der Mitte, nichts wird verzerrt)
+export function centerCrop(r, aspect) {
+  if (r.w / r.h > aspect) { const nw = r.h * aspect; return { x: r.x + (r.w - nw) / 2, y: r.y, w: nw, h: r.h }; }
+  const nh = r.w / aspect;
+  return { x: r.x, y: r.y + (r.h - nh) / 2, w: r.w, h: nh };
+}
+
 function normalize(img, pls, pattern = null) {
   const c = imgCanvas(img);
   const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
@@ -535,27 +580,23 @@ function normalize(img, pls, pattern = null) {
       const area = { x: W / 2 - 40, y: top ? 0 : H / 2, w: W / 2 + 40, h: H / 2 };
       const f = findBlob(d, W, H, area);
       if (!f) continue;
+      // Leere Ecken/Fransen der KI-Form weich auffüllen, dann die GANZE gemalte Fläche mittig auf das
+      // Seitenverhältnis des Ärmel-Rechtecks (inkl. Beschnitt) bringen und das ganze Rechteck damit füllen:
+      // bis über alle Kanten, ohne Lücken, ohne Streifen, die Mitte der KI liegt genau auf der Mitte des Ärmels.
+      fillFromEdge(src.getContext('2d', { willReadFrequently: true }), f);
+      const crop = centerCrop(f, R.w / R.h);
       ctx.fillStyle = GREY;
       ctx.fillRect(R.x, R.y, R.w, R.h);
-      // gemaltes Stück auf die Fläche des Schnittteils (ohne Beschnittrand) strecken
-      ctx.drawImage(src, f.x, f.y, f.w, f.h, pl.ox, pl.oy, pl.w, pl.h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(src, crop.x, crop.y, crop.w, crop.h, R.x, R.y, R.w, R.h);
       continue;
     }
     const f = findRect(d, W, H, R);
     if (!f) continue;
     ctx.drawImage(src, f.x, f.y, f.w, f.h, R.x, R.y, R.w, R.h);
   }
-  // Ärmel: gemalte Form exakt auf den Schnitt ziehen
-  if (sleeves.length) {
-    const id = ctx.getImageData(0, 0, W, H);
-    for (const pl of sleeves) {
-      const md = pieceMask(pattern, [pl]);
-      const inPiece = new Uint8Array(W * H);
-      for (let p = 0; p < W * H; p++) inPiece[p] = md[p * 4] >= 128 ? 1 : 0;
-      fitShape(id.data, W, H, inPiece, { x: pl.ox - MARGIN, y: pl.oy - MARGIN, w: pl.w + 2 * MARGIN, h: pl.h + 2 * MARGIN });
-    }
-    ctx.putImageData(id, 0, 0);
-  }
+  // (Früher wurde hier jede Zeile/Spalte einzeln auf den Schnitt gestreckt – das gab Streifen und verschob das Motiv.)
   return c;
 }
 
