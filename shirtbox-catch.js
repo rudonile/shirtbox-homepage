@@ -77,6 +77,8 @@
   async function loadBoard() {
     try {
       const d = await api('top', {});
+      // Älterer Server ohne RALLY: RALLY nur mit persönlichem Rekord im Browser (nichts in die CATCH-Liste schreiben)
+      if (mode === 'rally' && d.game !== 'rally') throw Error('rally-offline');
       board.top = d.top || []; board.me = d.me || null; board.online = true; board.loaded = true;
       if (board.me?.best > best()) setBest(board.me.best);
       if (board.me?.name && !store.get(LS.name)) store.set(LS.name, board.me.name);
@@ -335,7 +337,7 @@
     G.seed = (crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0;
     // Runde beim Server anmelden (liefert die Zufallszahl der Runde). Ohne Server: lokal spielen.
     const name = store.get(LS.name) || '';
-    const reg = board.online ? api('start', { name }).then((d) => { G.session = d.session; G.seed = d.seed >>> 0; }).catch(() => { G.session = null; }) : Promise.resolve();
+    const reg = board.online ? api('start', { name }).then((d) => { if (mode === 'rally' && d.game !== 'rally') { G.session = null; return; } G.session = d.session; G.seed = d.seed >>> 0; }).catch(() => { G.session = null; }) : Promise.resolve();
     hud();
     // Countdown 3-2-1
     for (const n of ['3', '2', '1']) {

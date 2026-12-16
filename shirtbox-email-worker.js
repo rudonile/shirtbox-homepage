@@ -645,7 +645,7 @@ async function highscore(request, env, origin, path) {
   try {
     await hsSetup(env);
     const now = Date.now();
-    if (path === '/highscore/top') return hsJson(origin, env, await hsTop(env, player, game));
+    if (path === '/highscore/top') return hsJson(origin, env, {...(await hsTop(env, player, game)), game});
 
     if (path === '/highscore/name') {
       const c = hsCheckName(body.name);
@@ -666,7 +666,7 @@ async function highscore(request, env, origin, path) {
       const session = crypto.randomUUID();
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
       await env.DB.prepare('INSERT INTO spiel_runden (id, spieler, seed, start, schutz) VALUES (?, ?, ?, ?, ?)').bind(session, player, seed, now, guard).run();
-      return hsJson(origin, env, {session, seed, round: HS.round});
+      return hsJson(origin, env, {session, seed, round: HS.round, game});
     }
 
     if (path === '/highscore/finish') {
