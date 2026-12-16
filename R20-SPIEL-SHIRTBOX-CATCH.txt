@@ -69,3 +69,10 @@ R20 (16.12.2026): SHIRTBOX CATCH, Ärmel, Shirti entfernt, Shirt-Bild im Weiterl
      um 8 % an (Höchsttempo unverändert 1.9, passt zur Server-Prüfung). Der Computer wird mit
      jedem Rückschlag deutlich schneller. Gerade zurückspielen reicht nicht mehr – nur wer
      mit der Schlägerkante schräg spielt, bringt den Computer zum Verpassen.
+
+9. HAUPTMOTIV IMMER UNTER DER KNOPFLEISTE (Polo)
+   - Das Kundenfoto wird im Vorderteil erst unterhalb der Knopfleiste eingesetzt
+     (Grösse M: Oberkante neu 265 mm statt 179 mm; Knopfleiste endet bei 245 mm).
+   - Neue Regel an die KI (nur Polo): Hauptmotiv vorne beginnt frühestens bei 38 % der
+     Höhe des Vorderteils, oben in der Mitte (Halsausschnitt, Knopfleiste) nur Hintergrund.
+     Ein kleines Brustlogo seitlich neben der Knopfleiste bleibt erlaubt.

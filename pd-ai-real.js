@@ -20,6 +20,10 @@ const W = 1536;
 const H = 1024;
 const GREY = '#c8c8c8';
 
+// Polo: Die Knopfleiste liegt vorne in der Mitte unter dem Halsausschnitt (oberes Drittel). Dort darf kein Hauptmotiv sein,
+// sonst läuft z. B. ein Gesicht in die Knopfleiste und den Kragen hinein.
+const KNOPFLEISTE_REGEL = 'KNOPFLEISTE: Vorne in der Mitte, direkt unter dem Halsausschnitt, sitzt die Knopfleiste (ein senkrechter Streifen in der Mitte des Vorderteils, vom Halsausschnitt bis etwa 35 % der Höhe des Vorderteils). Das HAUPTMOTIV vorne (Foto, Gesicht, Person, Tier, grosses Logo, Schriftzug, Nummer) liegt IMMER VOLLSTÄNDIG UNTERHALB der Knopfleiste: es beginnt frühestens bei 38 % der Höhe des Vorderteils (von oben gemessen) und ragt nicht in den Halsausschnitt oder die Knopfleiste. Oben in der Mitte (Halsausschnitt und Knopfleiste) nur Hintergrund/Muster. Erlaubt ist dort nur ein kleines Brustlogo seitlich NEBEN der Knopfleiste, wenn der Kunde es wünscht.';
+
 const BODY_RULES = txt(`WICHTIG – dies sind KEINE fertigen Shirts, sondern zwei flache Schnittteile eines Polo-Shirts für Allover-Sublimationsdruck:
 Links das VORDERTEIL (von aussen gesehen, oben der Halsausschnitt; die linke Brust des Trägers ist im Bild rechts, die rechte Brust links).
 Rechts das RÜCKENTEIL (von aussen gesehen, oben der Nacken; links im Bild ist die linke Seite des Trägers).
@@ -28,6 +32,7 @@ Motive, Figuren, Texte und Nummern NUR auf die weisse Fläche und mit etwas Abst
 Die beiden Teile werden an den Seiten zusammengenäht und stehen im Bild genau auf gleicher Höhe (Saum unten auf derselben Linie). Alles, was um das Shirt herumläuft (Streifen, Bänder, Wellen, Farbverläufe, Flächen), muss auf Vorder- und Rückenteil auf EXAKT derselben Bildhöhe liegen, gleich breit sein und an den Aussenkanten nahtlos ineinander übergehen – also waagrecht von Kante zu Kante, keine schrägen oder versetzten Linien zwischen vorne und hinten.
 Flache Druckgrafik: keine Schatten, Falten, Nähte, Knöpfe, Kragen, Stoffstruktur oder Fotoeffekte, keine Menschen.
 ${MODEL.id === 'tshirt' ? 'Das Halsbündchen wird separat genäht – nicht zeichnen.' : 'Kragen und Knopfleiste werden separat genäht – nicht zeichnen.'}
+${MODEL.id === 'tshirt' ? '' : KNOPFLEISTE_REGEL}
 Die ÄRMEL sind NICHT in diesem Bild, sie werden separat gestaltet: Alles, was der Kunde für die Ärmel wünscht (z. B. Flagge, Logo oder Text am Ärmel), hier NICHT zeichnen – auch nicht am Rand von Vorder- oder Rückenteil.
 Setze JEDES Detail des Kundenwunsches für Vorder- und Rückseite genau um (Farben, Motive, Texte mit exakter Schreibweise, Nummern, Position, Grösse, Stil). Füge nichts hinzu, was nicht gewünscht ist.`) + KI_SCHUTZREGEL;
 
@@ -137,7 +142,14 @@ function drawPhoto(ctx, pattern, L, img, wish) {
   const cx = spot.small && spot.piece === 'front' ? b.minX + b.w * 0.7 : b.minX + b.w * 0.5;
   const cy = spot.small ? b.minY + b.h * 0.3 : b.minY + b.h * 0.45;
   const s = Math.min(size / img.width, size / img.height);
-  const [x, y] = pl.place(cx - (img.width * s) / 2, cy - (img.height * s) / 2);
+  let y0 = cy - (img.height * s) / 2;
+  const x0 = cx - (img.width * s) / 2;
+  // Polo vorne: ein Foto, das die Mitte überdeckt, beginnt erst unter der Knopfleiste (nie im Halsausschnitt/Knopfleiste)
+  if (spot.piece === 'front' && pattern.model !== 'tshirt' && x0 < 22 && x0 + img.width * s > -22) {
+    const below = (pattern.params.frontNeckDepth || 100) + 148 + 18; // Ende Knopfleiste + Abstand (mm)
+    y0 = Math.max(y0, below);
+  }
+  const [x, y] = pl.place(x0, y0);
   ctx.save();
   pathMm(ctx, piece.cut, pl.place);
   ctx.clip();
@@ -159,11 +171,13 @@ async function bodyTemplate(pattern, logoImg, wish = '') {
 }
 
 export function photoNote(wish) {
-  const where = photoSpot(wish).piece === 'back' ? 'im RECHTEN Teil (Rückenteil)' : 'im LINKEN Teil (Vorderteil)';
+  const spot = photoSpot(wish);
+  const where = spot.piece === 'back' ? 'im RECHTEN Teil (Rückenteil)' : 'im LINKEN Teil (Vorderteil)';
+  const under = spot.piece === 'front' && !spot.small && MODEL.id !== 'tshirt' ? 'Lass das Foto-Motiv genau dort, wo es eingesetzt ist: vollständig UNTERHALB der Knopfleiste, nicht nach oben in Knopfleiste oder Halsausschnitt verschieben oder vergrössern. ' : '';
   return `\nFOTO DES KUNDEN: Das eingesetzte Foto ${where} ist das HAUPTMOTIV. Das Design MUSS aus diesem Foto entstehen: ` +
     'Übernimm genau dieses Motiv (gleiches Tier, gleiche Person, gleicher Gegenstand, gleiche Form und Farben) gut erkennbar. ' +
     'Du darfst es freistellen (ohne rechteckigen Fotohintergrund), sauber als Druckgrafik umsetzen und das restliche Polo farblich passend zum Foto gestalten. ' +
-    'Erfinde KEIN anderes Hauptmotiv und ersetze das Foto nicht durch etwas anderes. Wünscht der Kunde einen Stil oder eine andere Stelle, setze das Foto-Motiv so bzw. dort um. ' +
+    under + 'Erfinde KEIN anderes Hauptmotiv und ersetze das Foto nicht durch etwas anderes. Wünscht der Kunde einen Stil oder eine andere Stelle, setze das Foto-Motiv so bzw. dort um. ' +
     'AUSNAHME: Zeigt das Foto eine bekannte Marke oder ein Firmenlogo einer bekannten Marke, ein Vereins- oder Ligawappen, eine Figur aus Film/Comic/Spiel oder eine berühmte Person, übernimm genau diese Teile NICHT (siehe RECHTE) und gestalte dort ein eigenes, neutrales Motiv.';
 }
 
