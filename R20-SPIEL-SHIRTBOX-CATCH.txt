@@ -1,0 +1,38 @@
+R20 (16.12.2026): SHIRTBOX CATCH, Ärmel, Shirti entfernt, Shirt-Bild im Weiterleiten-Mail
+
+1. SPIEL SHIRTBOX CATCH (Seite "Shirt erstellen", polo-designer.html)
+   Neue Dateien: shirtbox-catch.js, shirtbox-catch.css (eigenständig, der Designer selbst ist unverändert).
+   - Startet der Kunde eine KI-Gestaltung, kommt nach gut 1 Sekunde die Frage
+     "Möchtest du in der Wartezeit ein kleines Spiel spielen?"  Ja / Nein.
+     Nein = alles wie bisher.
+   - Ja = Spiel bildschirmfüllend, oben die Statuszeile "Dein Design wird erstellt ..." mit den echten
+     Arbeitsschritten der KI (keine erfundenen Prozente).
+   - Ist das Shirt fertig und vollständig geladen: Frage "Dein T-Shirt ist fertiggestellt! Wollen Sie das
+     Spiel beenden?"  Ja = das fertige Shirt erscheint gross ("Dein Shirt ist fertig!"), danach der Designer
+     mit dem fertigen Design.  Nein = weiterspielen; oben bleibt der Knopf "Zum fertigen Shirt".
+   - Fehler der KI: verständliche Meldung mit "Nochmals erstellen".
+   - Runde 60 Sekunden, Shirt = 10 Punkte, goldenes Shirt = 50 Punkte, wird mit der Zeit schneller.
+     Steuerung: Maus, Finger, Pfeiltasten. Ton-Aus-Schalter. Rekord- und Top-3-Animation.
+
+2. GLOBALE RANGLISTE (SHIRTBOX GLOBAL HIGHSCORE)
+   Läuft im bestehenden Mail-Worker "shirtbox-email" und nutzt dessen bestehende D1-Datenbank (Binding DB).
+   Keine neuen Dienste, keine Kosten. Die Tabellen spiel_spieler und spiel_runden legt der Worker selbst an.
+   ZUM AKTIVIEREN: Code aus shirtbox-email-worker.js im Cloudflare-Dashboard beim Worker "shirtbox-email"
+   einfügen und "Deploy" (wie bisher). Bis dahin zeigt das Spiel nur den persönlichen Rekord im Browser.
+   Schutz: Der Server rechnet jede Runde nach (maximal mögliche Punkte, echte Spielzeit, jede Runde nur
+   einmal), höchstens 40 Runden pro Stunde und Anschluss, Spielernamen-Filter (beleidigend/Marken/Promis).
+   Gespeichert: zufällige Spieler-ID, Spielername, Rekord, Datum. Keine IP-Adressen, keine E-Mail.
+   Optional: Variable HIGHSCORE_SALT (beliebiger geheimer Text) beim Worker setzen.
+
+3. ÄRMEL (pd-ai-real.js)
+   Ärmel bekommen nur Grundfarbe/Hintergrund des Shirts. Nur wenn der Kunde ausdrücklich etwas für die Ärmel
+   wünscht (Wort "Ärmel" im Wunsch), kommt genau das einmal und zentriert auf den gewünschten Ärmel.
+   Die Ärmel-KI bekommt dafür nur die Sätze, in denen die Ärmel vorkommen.
+
+4. SHIRTI ENTFERNT
+   Der "Frag mich"-Helfer unten rechts ist auf allen Seiten entfernt (shirti.js und shirti.css gelöscht).
+
+5. MAIL "ZUM WEITERLEITEN" (shirtbox-email-worker.js)
+   Pro Design wird zusätzlich dasselbe Shirt-Bild angehängt, das der Kunde in der Bestellbestätigung
+   bekommt (Design-01_Shirt-Bild.jpeg usw.), auch wenn ein Druckbogen-PDF dabei ist.
+   Wird ebenfalls erst aktiv, wenn der Worker-Code in Cloudflare eingefügt ist (siehe Punkt 2).

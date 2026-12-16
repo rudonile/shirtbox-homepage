@@ -2,6 +2,7 @@
 // Required secrets: RESEND_API_KEY, TURNSTILE_SECRET_KEY.
 // Required KV binding: ORDER_KV (for duplicate protection).
 // Required D1 binding: DB -> shirtbox-kunden.
+// Also serves the SHIRTBOX CATCH highscores (/highscore/*, section HIGHSCORE at the end, same D1 database).
 // Public site must configure Turnstile site key in bestellen.html.
 const ALLOWED_SITES = new Set(['https://shirtbox.ch','https://www.shirtbox.ch']);
 function headers(origin) {
@@ -56,6 +57,7 @@ async function verifyTurnstile(token,request,env){
 }
 export default {async fetch(request,env,ctx){
   const origin=request.headers.get('Origin')||'';const path=new URL(request.url).pathname;
+  if(path.startsWith('/highscore/'))return highscore(request,env,origin,path); // Spiel SHIRTBOX CATCH (Abschnitt HIGHSCORE unten)
   if(request.method==='OPTIONS' && ALLOWED_SITES.has(origin))return new Response(null,{status:204,headers:{...headers(origin),'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'600'}});
   if(!ALLOWED_SITES.has(origin))return reply(origin,403,'Nicht freigegeben.');
   if(path!=='/bestaetigung')return reply(origin,404,'Nicht gefunden.');
@@ -459,19 +461,25 @@ function buildForwardMails(order, imageIds, printNames, originalNames, inline, p
   const parts = order.designs.map((d, i) => {
     const label = `Design ${String(i + 1).padStart(2, '0')}`, slug = label.replace(' ', '-');
     const sides = sideSets.filter(f => f.design === i).sort((a, b) => order3.indexOf(a.name) - order3.indexOf(b.name));
-    // Druckbogen-PDF vorhanden: nur dieses PDF schicken (kein Shirtbild/PNG dazu).
-    if (production.some(f => f.design === i && /\.pdf$/i.test(f.name))) return {label, rows: d.rows.map(r => `Grösse ${r.size}: ${r.count} Stück`), files: [], bytes: 0};
+    // Dasselbe Shirt-Bild, das der Kunde in seiner Bestellbestätigung bekommt, immer mitschicken.
+    const shirt = inline.find(f => f.content_id === imageIds[i]);
+    const shirtFile = shirt ? [{filename: `${slug}_Shirt-Bild.${shirt.filename.split('.').pop()}`, content: shirt.content, bytes: shirt.content.length * 0.75}] : [];
+    const shirtRow = shirt ? ['Shirt-Bild: wie in der Bestellbestätigung des Kunden (Anhang)'] : [];
+    // Druckbogen-PDF vorhanden: dieses PDF (eigener Abschnitt Schnittmuster) plus das Shirt-Bild.
+    if (production.some(f => f.design === i && /\.pdf$/i.test(f.name))) return {label, rows: [...d.rows.map(r => `Grösse ${r.size}: ${r.count} Stück`), ...shirtRow], files: shirtFile, bytes: shirtFile.reduce((n, f) => n + f.bytes, 0)};
     let files = sides.map(f => ({filename: `${slug}_${f.name}`, file: f.file, bytes: f.file.size}));
+    let withShirt = false;
     if (!files.length) {
       const print = prints.find(f => f.filename === printNames[i]);
       const preview = inline.find(f => f.content_id === imageIds[i]);
       const selected = [...(print ? [print] : []), ...originals.filter(f => (originalNames[i] || []).includes(f.filename))];
-      if (!selected.length && preview) selected.push(preview);
+      if (!selected.length && preview) { selected.push(preview); withShirt = true; }
       if (!selected.length) throw Error(`Shirtbild für Design ${i + 1} fehlt`);
       files = selected.map((file, j) => ({filename: `${slug}${selected.length > 1 ? `-${j + 1}` : ''}.${file.filename.split('.').pop()}`, content: file.content, bytes: file.content.length * 0.75}));
     }
+    if (!withShirt) files.push(...shirtFile);
     const rows = [...d.rows.map(r => `Grösse ${r.size}: ${r.count} Stück`),
-      ...(sides.length ? ['Dateien: Vorderseite und Rückseite je als PNG, JPEG und PDF – weisser Hintergrund, Druckgrösse 50 cm hoch (passend in 40 x 50 cm)'] : [])];
+      ...(sides.length ? ['Dateien: Vorderseite und Rückseite je als PNG, JPEG und PDF – weisser Hintergrund, Druckgrösse 50 cm hoch (passend in 40 x 50 cm)'] : []), ...shirtRow];
     return {label, rows, files, bytes: files.reduce((n, f) => n + f.bytes, 0)};
   });
   // Schnittmuster je Design (Polo-Designer: exakt aus dem Herstellerschnitt, in der Druckgrösse)
@@ -520,5 +528,159 @@ async function forwardOrder(env, clientId, order, imageIds, printNames, original
   } catch {
     console.error('Zusätzliche Bestellmail nicht versendet. Originalbestellung bleibt erhalten.');
     try { await env.ORDER_KV.put(statusKey, JSON.stringify({status: 'failed'}), {expirationTtl: 86400 * 14}); } catch {}
+  }
+}
+
+// ---------------------------------------------------------------------------
+// HIGHSCORE – SHIRTBOX CATCH (Spiel im Designer während die KI arbeitet)
+// Nutzt die bestehende D1-Datenbank (Binding DB). Tabellen werden beim ersten Aufruf selbst angelegt.
+// Gespeichert wird nur: zufällige Spieler-ID (vom Browser), Spielername, Rekord, Datum. Keine IP-Adressen:
+// für den Missbrauchsschutz nur ein täglich wechselnder, nicht rückrechenbarer Hash (wird nach 1 Tag gelöscht).
+// Schutz vor falschen Punktzahlen: Der Server gibt jeder Runde eine Zufallszahl (seed). Daraus ergibt sich
+// genau, welche Shirts fallen. Der Server rechnet nach, was in der gespielten Zeit höchstens möglich war,
+// und prüft, ob die Runde wirklich so lange gedauert hat. Jede Runde zählt nur einmal.
+// Optional (nur zum Testen): Variable HIGHSCORE_DEV_ORIGIN = z. B. http://localhost:8787
+const HS = {round: 60, normal: 10, gold: 50, startsPerHour: 40, top: 10};
+// identisch mit plan() in shirtbox-catch.js
+function hsPlan(seed, duration) {
+  let a = seed >>> 0;
+  const rnd = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out = [];
+  let t = 0.8;
+  while (t < duration) {
+    const gold = rnd() < 0.12;
+    const x = rnd();
+    out.push({t, x, gold});
+    t += Math.max(0.28, 0.9 - t * 0.01) * (0.65 + rnd() * 0.7);
+  }
+  return out;
+}
+// Spielernamen: keine beleidigenden oder fremden Namen (Marken, Promis, Vereine, ShirtBOX selbst)
+// Immer verboten, auch als Teil eines Namens:
+const HS_ANYWHERE = ['fuck','fick','fotze','nigg','hitler','nazi','wichs','wixx','schlampe','arschloch','hurensohn','missgeburt','schwuchtel','shirtbox'];
+// Nur als ganzes Wort verboten (sonst wären z. B. Marsch oder Heiland betroffen):
+const HS_WORD = ['arsch','heil','sex','dick','cock','fag','yb','fcb','fcz'];
+const HS_BLOCK = ['fick','fuck','fotze','hure','nutte','wichs','schlampe','bitch','cunt','dick','pussy','penis','vagina','sex','porn','nazi','hitler','nigg','neger','kanake','schwuchtel','fag','spast','behindert','idiot','arschloch','missgeburt','vollpfosten','wixer','wixxer','cock','shit','scheiss','merde','putain','salope','connard','cazzo','stronzo','puttana','troia','vaffanculo','terror','isis','admin','moderator','support','shirtbox','shirt box','official','offiziell','nike','adidas','puma','gucci','apple','google','tesla','fcb','fcbasel','fcz','yb','ferrari','disney','pokemon','mickey','federer','messi','ronaldo','trump','putin','swift','elon','musk','jesus','allah'];
+function hsNorm(s) {
+  return String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/0/g, 'o').replace(/[1!|]/g, 'i').replace(/3/g, 'e').replace(/4|@/g, 'a').replace(/5|\$/g, 's').replace(/7/g, 't').replace(/8/g, 'b')
+    .replace(/(.)\1+/g, '$1');
+}
+function hsCheckName(raw) {
+  const name = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  if (name.length < 2 || name.length > 16) return {error: 'Der Spielername braucht 2 bis 16 Zeichen.'};
+  if (!/^[\p{L}\p{N} ._-]+$/u.test(name)) return {error: 'Nur Buchstaben, Zahlen, Leerzeichen, Punkt, - und _ erlaubt.'};
+  const n = hsNorm(name), compact = n.replace(/[^a-z]/g, '');
+  const words = n.split(/[^a-z]+/).filter(Boolean);
+  const bad = HS_ANYWHERE.some(w => compact.includes(hsNorm(w))) || HS_WORD.some(w => words.includes(hsNorm(w))) || HS_BLOCK.some(w => {
+    const b = hsNorm(w).replace(/[^a-z]/g, '');
+    // als ganzes Wort, oder (ab 4 Buchstaben) am Anfang/Ende zusammengeschrieben, z. B. "FuckYou", "SuperNike"
+    return words.includes(b) || (b.length >= 4 && (compact.startsWith(b) || compact.endsWith(b)));
+  });
+  if (bad) return {error: 'Dieser Spielername ist leider nicht erlaubt. Bitte einen anderen wählen.'};
+  return {name};
+}
+function hsHeaders(origin, env) {
+  const h = {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Vary': 'Origin', 'X-Content-Type-Options': 'nosniff'};
+  if (hsAllowed(origin, env)) h['Access-Control-Allow-Origin'] = origin;
+  return h;
+}
+const hsAllowed = (origin, env) => ALLOWED_SITES.has(origin) || (!!env.HIGHSCORE_DEV_ORIGIN && origin === String(env.HIGHSCORE_DEV_ORIGIN).trim());
+const hsJson = (origin, env, data, status = 200) => new Response(JSON.stringify(data), {status, headers: hsHeaders(origin, env)});
+let hsReady = null;
+function hsSetup(env) {
+  hsReady = hsReady || env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS spiel_spieler (id TEXT PRIMARY KEY, name TEXT NOT NULL, rekord INTEGER NOT NULL DEFAULT 0, rekord_am INTEGER, erstellt_am INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS spiel_spieler_rang ON spiel_spieler (rekord DESC, rekord_am ASC)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS spiel_runden (id TEXT PRIMARY KEY, spieler TEXT NOT NULL, seed INTEGER NOT NULL, start INTEGER NOT NULL, schutz TEXT NOT NULL, fertig INTEGER NOT NULL DEFAULT 0)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS spiel_runden_schutz ON spiel_runden (schutz, start)'),
+  ]).catch((e) => { hsReady = null; throw e; });
+  return hsReady;
+}
+async function hsGuard(request, env) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unbekannt';
+  const day = new Date().toISOString().slice(0, 10);
+  const data = new TextEncoder().encode(`${env.HIGHSCORE_SALT || 'shirtbox-catch'}|${day}|${ip}`);
+  const hash = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(hash)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function hsTop(env, player) {
+  const {results} = await env.DB.prepare('SELECT id, name, rekord, rekord_am FROM spiel_spieler WHERE rekord > 0 ORDER BY rekord DESC, rekord_am ASC LIMIT ?').bind(HS.top).all();
+  const top = results.map(r => ({name: r.name, score: r.rekord, at: r.rekord_am, you: r.id === player}));
+  const me = await env.DB.prepare('SELECT name, rekord, rekord_am FROM spiel_spieler WHERE id = ?').bind(player).first();
+  let rank = null;
+  if (me && me.rekord > 0) {
+    const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM spiel_spieler WHERE rekord > ? OR (rekord = ? AND rekord_am < ?)').bind(me.rekord, me.rekord, me.rekord_am).first();
+    rank = (r?.n || 0) + 1;
+  }
+  return {top, me: me ? {name: me.name, best: me.rekord, at: me.rekord_am, rank} : null};
+}
+async function highscore(request, env, origin, path) {
+  if (!hsAllowed(origin, env)) return hsJson(origin, env, {error: 'Nicht freigegeben.'}, 403);
+  if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers: {...hsHeaders(origin, env), 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600'}});
+  if (request.method !== 'POST') return hsJson(origin, env, {error: 'Nur POST erlaubt.'}, 405);
+  if (!env.DB) return hsJson(origin, env, {error: 'Rangliste noch nicht eingerichtet.'}, 503);
+  let body;
+  try { body = JSON.parse(new TextDecoder().decode(await readBody(request, 4096))); } catch { return hsJson(origin, env, {error: 'Ungültige Anfrage.'}, 400); }
+  const player = body?.player;
+  if (typeof player !== 'string' || !/^[a-f0-9-]{36}$/.test(player)) return hsJson(origin, env, {error: 'Spieler-ID fehlt.'}, 400);
+  try {
+    await hsSetup(env);
+    const now = Date.now();
+    if (path === '/highscore/top') return hsJson(origin, env, await hsTop(env, player));
+
+    if (path === '/highscore/name') {
+      const c = hsCheckName(body.name);
+      if (c.error) return hsJson(origin, env, {error: c.error}, 422);
+      await env.DB.prepare('INSERT INTO spiel_spieler (id, name, rekord, rekord_am, erstellt_am) VALUES (?, ?, 0, NULL, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name').bind(player, c.name, now).run();
+      return hsJson(origin, env, {ok: true, name: c.name});
+    }
+
+    if (path === '/highscore/start') {
+      const guard = await hsGuard(request, env);
+      await env.DB.prepare('DELETE FROM spiel_runden WHERE start < ?').bind(now - 86400000).run();
+      const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM spiel_runden WHERE schutz = ? AND start > ?').bind(guard, now - 3600000).first();
+      if ((recent?.n || 0) >= HS.startsPerHour) return hsJson(origin, env, {error: 'Zu viele Runden in kurzer Zeit. Bitte später wieder spielen.'}, 429);
+      let name = null;
+      if (body.name) { const c = hsCheckName(body.name); if (!c.error) name = c.name; }
+      const existing = await env.DB.prepare('SELECT name FROM spiel_spieler WHERE id = ?').bind(player).first();
+      if (!existing) await env.DB.prepare('INSERT INTO spiel_spieler (id, name, rekord, rekord_am, erstellt_am) VALUES (?, ?, 0, NULL, ?)').bind(player, name || `Spieler ${player.slice(0, 4).toUpperCase()}`, now).run();
+      const session = crypto.randomUUID();
+      const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      await env.DB.prepare('INSERT INTO spiel_runden (id, spieler, seed, start, schutz) VALUES (?, ?, ?, ?, ?)').bind(session, player, seed, now, guard).run();
+      return hsJson(origin, env, {session, seed, round: HS.round});
+    }
+
+    if (path === '/highscore/finish') {
+      const {session} = body;
+      const duration = Number(body.duration), normal = Number(body.normal), gold = Number(body.gold), score = Number(body.score);
+      if (typeof session !== 'string' || !/^[a-f0-9-]{36}$/.test(session)) return hsJson(origin, env, {error: 'Runde unbekannt.'}, 400);
+      if (![duration, normal, gold, score].every(Number.isFinite) || duration < 0 || duration > HS.round + 0.5 || !Number.isInteger(normal) || !Number.isInteger(gold) || normal < 0 || gold < 0) return hsJson(origin, env, {error: 'Ungültiges Ergebnis.'}, 400);
+      // Runde genau einmal verbrauchen (gleichzeitige Doppelmeldungen scheitern hier)
+      const claim = await env.DB.prepare('UPDATE spiel_runden SET fertig = 1 WHERE id = ? AND spieler = ? AND fertig = 0 RETURNING seed, start').bind(session, player).first();
+      if (!claim) return hsJson(origin, env, {error: 'Diese Runde wurde schon gewertet oder ist abgelaufen.'}, 409);
+      // Prüfungen: Punkte passen zu den Fängen, nicht mehr Shirts gefangen als gefallen sind, Zeit wirklich vergangen
+      const items = hsPlan(claim.seed, Math.min(HS.round, duration));
+      const maxGold = items.filter(i => i.gold).length, maxNormal = items.length - maxGold;
+      const realSeconds = (now - claim.start) / 1000;
+      const ok = score === normal * HS.normal + gold * HS.gold && normal <= maxNormal && gold <= maxGold && realSeconds + 1.5 >= duration && realSeconds <= 1800;
+      if (!ok) return hsJson(origin, env, {error: 'Ergebnis konnte nicht bestätigt werden.'}, 422);
+      const before = await env.DB.prepare('SELECT rekord FROM spiel_spieler WHERE id = ?').bind(player).first();
+      // Neuer Rekord nur, wenn höher. Gleichstand: der früher erreichte Rekord bleibt vorne (rekord_am bleibt).
+      const newRecord = score > (before?.rekord || 0);
+      if (newRecord) await env.DB.prepare('UPDATE spiel_spieler SET rekord = ?, rekord_am = ? WHERE id = ?').bind(score, now, player).run();
+      const board = await hsTop(env, player);
+      return hsJson(origin, env, {ok: true, newRecord, best: board.me?.best || score, rank: board.me?.rank || null, ...board});
+    }
+    return hsJson(origin, env, {error: 'Nicht gefunden.'}, 404);
+  } catch (error) {
+    console.error('Highscore Fehler:', String(error?.message || error));
+    return hsJson(origin, env, {error: 'Rangliste gerade nicht erreichbar.'}, 503);
   }
 }

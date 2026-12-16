@@ -39,10 +39,10 @@ Wenn der Kunde „Hintergrund“, „nur Hintergrund“, „leer“, „weglasse
 const sleeveRules = (rf) => txt(`WICHTIG – links im Bild sind Vorderteil und Rückenteil eines Polo-Shirts als fertig gestaltete, flache Schnittteile: nur REFERENZ, nicht verändern.
 Rechts sind die zwei ÄRMEL als flache Schnittteile (oben die Ärmelkugel/Schulter, unten der Ärmelsaum): das OBERE Teil ist der ${rf ? 'RECHTE' : 'LINKE'} Ärmel, das UNTERE Teil ist der ${rf ? 'LINKE' : 'RECHTE'} Ärmel des Trägers (steht auch als Beschriftung im grauen Feld darüber), beide von aussen gesehen. Links und rechts NIE verwechseln: „${rf ? 'rechter' : 'linker'} Ärmel“ = OBERES Teil, „${rf ? 'linker' : 'rechter'} Ärmel“ = UNTERES Teil. Die Beschriftungen unverändert stehen lassen.
 Jeder Ärmel ist ein weisses RECHTECK – der Ärmel wird später exakt daraus zugeschnitten (die Ecken oben links und oben rechts fallen weg). Fülle JEDES RECHTECK VOLLSTÄNDIG und randlos bis in alle vier Ecken und Kanten mit dem Hintergrund/Muster: keine weisse, graue oder leere Stelle, keine Ärmelform zeichnen, kein Rahmen, keine Kontur. Lage und Grösse exakt beibehalten. Alles ausserhalb der Rechtecke bleibt wie es ist.
-Motive, Logos, Texte nur MITTIG ins Rechteck (waagrecht in der Mitte, senkrecht in der Mitte bis leicht unten) und mit grossem Abstand zu allen Rändern, damit beim Zuschnitt nichts angeschnitten wird.
+Ärmel-Motive (nur wenn ausdrücklich gewünscht) GENAU ZENTRIERT ins Rechteck (waagrecht und senkrecht exakt in der Mitte) und mit grossem Abstand zu allen Rändern, damit beim Zuschnitt nichts angeschnitten wird.
 Hintergrund der Ärmel: dieselbe Grundfarbe und – falls vorhanden – dasselbe flächige Muster (z. B. Streifen, Farbverlauf) wie die Referenz, damit das Polo zusammenpasst.
 Einzelne Motive, Figuren, Logos, Texte oder Nummern der Referenz (z. B. ein Tier vorne oder hinten) NICHT auf die Ärmel kopieren. Keine eigenen Verzierungen erfinden.
-Auf die Ärmel kommt NUR, was der Kunde ausdrücklich für die Ärmel wünscht – genau auf den gewünschten Ärmel (oberes Teil = ${rf ? 'RECHTER' : 'LINKER'} Ärmel, unteres Teil = ${rf ? 'LINKER' : 'RECHTER'} Ärmel), mittig auf der Aussenseite. Sagt der Kunde nichts zu den Ärmeln: nur Grundfarbe/Muster.
+Auf die Ärmel kommt NUR, was der Kunde ausdrücklich für die Ärmel wünscht – genau EINMAL pro gewünschtem Ärmel (oberes Teil = ${rf ? 'RECHTER' : 'LINKER'} Ärmel, unteres Teil = ${rf ? 'LINKER' : 'RECHTER'} Ärmel), exakt zentriert auf der Aussenseite, nicht wiederholt, nicht gekachelt. Sagt der Kunde nichts zu den Ärmeln: KEIN Aufdruck, nur Grundfarbe/Hintergrund des Shirts.
 Flache Druckgrafik: keine Schatten, Falten, Nähte oder Fotoeffekte.`) + KI_SCHUTZREGEL;
 
 // ---------- Vorlagen ----------
@@ -690,6 +690,29 @@ export function markSides(text, rf) {
     .replace(/(link\w*)(\s+)((ä|ae)rmel\w*)/gi, (m) => `${m} (= das ${pos('l')} Ärmelteil im Bild)`);
 }
 
+// ---------- Ärmel: nur bedrucken, wenn der Kunde es ausdrücklich wünscht ----------
+// Nur die Sätze des Kundenwunsches, die die Ärmel betreffen, gehen an die Ärmel-KI. Ohne solchen Satz bekommt
+// die KI gar keinen Kundenwunsch, sondern die feste Anweisung "nur Grundfarbe/Hintergrund".
+const SLEEVE_WORD = /(ä|ae)rmel|sleeve/i;
+export function sleeveWish(text) {
+  return (text || '')
+    .split(/\n+|(?<=[.!?;])\s+/)
+    .map((s) => s.replace(/^Änderung:\s*/i, '').trim())
+    .filter((s) => SLEEVE_WORD.test(s))
+    .join('\n');
+}
+const PLAIN_SLEEVES = `ÄRMELWUNSCH DES KUNDEN: KEINER.
+Die Ärmel bekommen deshalb AUSSCHLIESSLICH die Grundfarbe bzw. den flächigen Hintergrund (z. B. Muster, Streifen, Farbverlauf) der Referenz – so als gäbe es auf dem Shirt gar keine Motive.
+KEINE Motive, Logos, Texte, Namen, Nummern, Flaggen, Wappen, Figuren, Verzierungen oder Akzentstreifen auf die Ärmel.`;
+const CENTER_SLEEVES = `Jedes gewünschte Ärmel-Motiv bzw. jeder gewünschte Ärmel-Text genau EINMAL pro gewünschtem Ärmel, exakt ZENTRIERT (waagrecht und senkrecht in der Mitte der Ärmel-Aussenseite). Was nicht ausdrücklich für die Ärmel gewünscht ist, kommt NICHT auf die Ärmel. Rest des Ärmels: Grundfarbe/Hintergrund der Referenz.`;
+export function sleevePrompt(rf, wish, change = null) {
+  const all = sleeveWish(wish);
+  if (!all) return `${sleeveRules(rf)}\n\n${PLAIN_SLEEVES}`;
+  const base = `${sleeveRules(rf)}\n\n${CENTER_SLEEVES}\n\nÄRMELWUNSCH DES KUNDEN:\n${markSides(all, rf)}`;
+  const now = change != null ? sleeveWish(change) : '';
+  return now ? `${base}\n\nNEUE ÄNDERUNG AN DEN ÄRMELN (hat Vorrang, sonst alles beibehalten):\n${markSides(now, rf)}` : base;
+}
+
 // Neues Design
 export async function aiNewDesign({ prompt, logoImg, onStep = () => {} }) {
   const pattern = buildPattern('M');
@@ -702,7 +725,7 @@ export async function aiNewDesign({ prompt, logoImg, onStep = () => {} }) {
   const bodyBlob = () => bodyTemplate(pattern, logoImg, prompt);
   const body = await callChecked(bodyPrompt, await bodyBlob(), pattern, bodyPls, { prompt: bodyPrompt, blob: bodyBlob }, prompt, !!logoImg);
   onStep('Die KI gestaltet die Ärmel passend dazu … (ca. 1 Min.)');
-  const slPrompt = `${sleeveRules(rf)}\n\nKUNDENWUNSCH:\n${markSides(prompt, rf)}`;
+  const slPrompt = sleevePrompt(rf, prompt);
   const slBlob = () => sleeveTemplate(pattern, body, null, rf);
   const sleeves = await callChecked(slPrompt, await slBlob(), pattern, slPls, { prompt: slPrompt, blob: slBlob }, prompt);
   return buildDesign({ body, sleeves, wish: prompt, rf, logo: logoImg || null }, pattern, prompt);
@@ -746,9 +769,9 @@ export async function aiChangeDesign({ design, change, onStep = () => {} }) {
     }, wish, !!prev.logo);
   }
   onStep('Die KI passt die Ärmel an … (ca. 1 Min.)');
-  const sp = `${sleeveRules(rf)}\n\nBISHERIGER WUNSCH:\n${markSides(prev.wish, rf)}\n\nÄNDERE an den Ärmeln NUR FOLGENDES, alles andere beibehalten (betrifft es die Ärmel nicht: Ärmel nur an die Referenz anpassen):\n${markSides(change, rf)}`;
+  const sp = sleevePrompt(rf, wish, change);
   const sleeves = await callChecked(sp, await sleeveTemplate(pattern, body, prev.sleeves, rf), pattern, slPls, {
-    prompt: `${sleeveRules(rf)}\n\nKUNDENWUNSCH (gilt vollständig, die Änderung am Schluss hat Vorrang):\n${markSides(wish, rf)}`,
+    prompt: sleevePrompt(rf, wish),
     blob: () => sleeveTemplate(pattern, body, null, rf),
   }, wish);
   return buildDesign({ body, sleeves, wish, rf, logo: prev.logo || null }, pattern, wish);
