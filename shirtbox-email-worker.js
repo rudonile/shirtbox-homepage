@@ -541,6 +541,9 @@ async function forwardOrder(env, clientId, order, imageIds, printNames, original
 // und prüft, ob die Runde wirklich so lange gedauert hat. Jede Runde zählt nur einmal.
 // Optional (nur zum Testen): Variable HIGHSCORE_DEV_ORIGIN = z. B. http://localhost:8787
 const HS = {round: 60, normal: 10, gold: 50, startsPerHour: 40, top: 10};
+// RALLY: Rückschlag 10, Computer verpasst 50. Das Shirt fliegt höchstens speedMax Feldhöhen pro Sekunde (wie in
+// shirtbox-catch.js), ein eigener Rückschlag braucht also mindestens 2 / speedMax Sekunden.
+const HS_RALLY = {return: 10, win: 50, speedMax: 1.9, maxSeconds: 1800};
 // identisch mit plan() in shirtbox-catch.js
 function hsPlan(seed, duration) {
   let a = seed >>> 0;
@@ -600,6 +603,8 @@ function hsSetup(env) {
     env.DB.prepare('CREATE INDEX IF NOT EXISTS spiel_spieler_rang ON spiel_spieler (rekord DESC, rekord_am ASC)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS spiel_runden (id TEXT PRIMARY KEY, spieler TEXT NOT NULL, seed INTEGER NOT NULL, start INTEGER NOT NULL, schutz TEXT NOT NULL, fertig INTEGER NOT NULL DEFAULT 0)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS spiel_runden_schutz ON spiel_runden (schutz, start)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS spiel_rally (spieler TEXT PRIMARY KEY, rekord INTEGER NOT NULL DEFAULT 0, rekord_am INTEGER)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS spiel_rally_rang ON spiel_rally (rekord DESC, rekord_am ASC)'),
   ]).catch((e) => { hsReady = null; throw e; });
   return hsReady;
 }
@@ -610,13 +615,19 @@ async function hsGuard(request, env) {
   const hash = await crypto.subtle.digest('SHA-256', data);
   return [...new Uint8Array(hash)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
 }
-async function hsTop(env, player) {
-  const {results} = await env.DB.prepare('SELECT id, name, rekord, rekord_am FROM spiel_spieler WHERE rekord > 0 ORDER BY rekord DESC, rekord_am ASC LIMIT ?').bind(HS.top).all();
+// CATCH-Rekorde stehen in spiel_spieler, RALLY-Rekorde in spiel_rally (Name immer aus spiel_spieler).
+async function hsTop(env, player, game = 'catch') {
+  const rally = game === 'rally';
+  const {results} = await env.DB.prepare(rally
+    ? 'SELECT r.spieler AS id, s.name, r.rekord, r.rekord_am FROM spiel_rally r JOIN spiel_spieler s ON s.id = r.spieler WHERE r.rekord > 0 ORDER BY r.rekord DESC, r.rekord_am ASC LIMIT ?'
+    : 'SELECT id, name, rekord, rekord_am FROM spiel_spieler WHERE rekord > 0 ORDER BY rekord DESC, rekord_am ASC LIMIT ?').bind(HS.top).all();
   const top = results.map(r => ({name: r.name, score: r.rekord, at: r.rekord_am, you: r.id === player}));
-  const me = await env.DB.prepare('SELECT name, rekord, rekord_am FROM spiel_spieler WHERE id = ?').bind(player).first();
+  const me = await env.DB.prepare(rally
+    ? 'SELECT s.name, COALESCE(r.rekord, 0) AS rekord, r.rekord_am FROM spiel_spieler s LEFT JOIN spiel_rally r ON r.spieler = s.id WHERE s.id = ?'
+    : 'SELECT name, rekord, rekord_am FROM spiel_spieler WHERE id = ?').bind(player).first();
   let rank = null;
   if (me && me.rekord > 0) {
-    const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM spiel_spieler WHERE rekord > ? OR (rekord = ? AND rekord_am < ?)').bind(me.rekord, me.rekord, me.rekord_am).first();
+    const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${rally ? 'spiel_rally' : 'spiel_spieler'} WHERE rekord > ? OR (rekord = ? AND rekord_am < ?)`).bind(me.rekord, me.rekord, me.rekord_am).first();
     rank = (r?.n || 0) + 1;
   }
   return {top, me: me ? {name: me.name, best: me.rekord, at: me.rekord_am, rank} : null};
@@ -629,11 +640,12 @@ async function highscore(request, env, origin, path) {
   let body;
   try { body = JSON.parse(new TextDecoder().decode(await readBody(request, 4096))); } catch { return hsJson(origin, env, {error: 'Ungültige Anfrage.'}, 400); }
   const player = body?.player;
+  const game = body?.game === 'rally' ? 'rally' : 'catch';
   if (typeof player !== 'string' || !/^[a-f0-9-]{36}$/.test(player)) return hsJson(origin, env, {error: 'Spieler-ID fehlt.'}, 400);
   try {
     await hsSetup(env);
     const now = Date.now();
-    if (path === '/highscore/top') return hsJson(origin, env, await hsTop(env, player));
+    if (path === '/highscore/top') return hsJson(origin, env, await hsTop(env, player, game));
 
     if (path === '/highscore/name') {
       const c = hsCheckName(body.name);
@@ -661,21 +673,34 @@ async function highscore(request, env, origin, path) {
       const {session} = body;
       const duration = Number(body.duration), normal = Number(body.normal), gold = Number(body.gold), score = Number(body.score);
       if (typeof session !== 'string' || !/^[a-f0-9-]{36}$/.test(session)) return hsJson(origin, env, {error: 'Runde unbekannt.'}, 400);
-      if (![duration, normal, gold, score].every(Number.isFinite) || duration < 0 || duration > HS.round + 0.5 || !Number.isInteger(normal) || !Number.isInteger(gold) || normal < 0 || gold < 0) return hsJson(origin, env, {error: 'Ungültiges Ergebnis.'}, 400);
+      if (![duration, normal, gold, score].every(Number.isFinite) || duration < 0 || duration > (game === 'rally' ? HS_RALLY.maxSeconds : HS.round + 0.5) || !Number.isInteger(normal) || !Number.isInteger(gold) || normal < 0 || gold < 0) return hsJson(origin, env, {error: 'Ungültiges Ergebnis.'}, 400);
       // Runde genau einmal verbrauchen (gleichzeitige Doppelmeldungen scheitern hier)
       const claim = await env.DB.prepare('UPDATE spiel_runden SET fertig = 1 WHERE id = ? AND spieler = ? AND fertig = 0 RETURNING seed, start').bind(session, player).first();
       if (!claim) return hsJson(origin, env, {error: 'Diese Runde wurde schon gewertet oder ist abgelaufen.'}, 409);
-      // Prüfungen: Punkte passen zu den Fängen, nicht mehr Shirts gefangen als gefallen sind, Zeit wirklich vergangen
-      const items = hsPlan(claim.seed, Math.min(HS.round, duration));
-      const maxGold = items.filter(i => i.gold).length, maxNormal = items.length - maxGold;
       const realSeconds = (now - claim.start) / 1000;
-      const ok = score === normal * HS.normal + gold * HS.gold && normal <= maxNormal && gold <= maxGold && realSeconds + 1.5 >= duration && realSeconds <= 1800;
+      let ok = realSeconds + 1.5 >= duration && realSeconds <= HS_RALLY.maxSeconds;
+      if (game === 'rally') {
+        // RALLY: normal = eigene Rückschläge, gold = Computer hat verpasst.
+        // Höchstens so viele Rückschläge, wie bei Höchsttempo in der Zeit möglich; der Computer kann nur nach
+        // einem eigenen Rückschlag verpassen; jeder Punkt braucht mindestens 1,3 Sekunden.
+        // (Weg zwischen den Schlägern ist wegen der Shirt-Grösse etwas kürzer als die Feldhöhe: 25 % Reserve)
+        const maxReturns = Math.floor(duration * HS_RALLY.speedMax / 2 / 0.75) + 3;
+        ok = ok && score === normal * HS_RALLY.return + gold * HS_RALLY.win && normal <= maxReturns && gold <= normal && gold <= Math.floor(duration / 1.3) + 1;
+      } else {
+        // CATCH: Punkte passen zu den Fängen, nicht mehr Shirts gefangen als gefallen sind
+        const items = hsPlan(claim.seed, Math.min(HS.round, duration));
+        const maxGold = items.filter(i => i.gold).length, maxNormal = items.length - maxGold;
+        ok = ok && score === normal * HS.normal + gold * HS.gold && normal <= maxNormal && gold <= maxGold;
+      }
       if (!ok) return hsJson(origin, env, {error: 'Ergebnis konnte nicht bestätigt werden.'}, 422);
-      const before = await env.DB.prepare('SELECT rekord FROM spiel_spieler WHERE id = ?').bind(player).first();
+      const before = await env.DB.prepare(game === 'rally' ? 'SELECT rekord FROM spiel_rally WHERE spieler = ?' : 'SELECT rekord FROM spiel_spieler WHERE id = ?').bind(player).first();
       // Neuer Rekord nur, wenn höher. Gleichstand: der früher erreichte Rekord bleibt vorne (rekord_am bleibt).
       const newRecord = score > (before?.rekord || 0);
-      if (newRecord) await env.DB.prepare('UPDATE spiel_spieler SET rekord = ?, rekord_am = ? WHERE id = ?').bind(score, now, player).run();
-      const board = await hsTop(env, player);
+      if (newRecord) {
+        if (game === 'rally') await env.DB.prepare('INSERT INTO spiel_rally (spieler, rekord, rekord_am) VALUES (?, ?, ?) ON CONFLICT(spieler) DO UPDATE SET rekord = excluded.rekord, rekord_am = excluded.rekord_am').bind(player, score, now).run();
+        else await env.DB.prepare('UPDATE spiel_spieler SET rekord = ?, rekord_am = ? WHERE id = ?').bind(score, now, player).run();
+      }
+      const board = await hsTop(env, player, game);
       return hsJson(origin, env, {ok: true, newRecord, best: board.me?.best || score, rank: board.me?.rank || null, ...board});
     }
     return hsJson(origin, env, {error: 'Nicht gefunden.'}, 404);

@@ -36,3 +36,13 @@ R20 (16.12.2026): SHIRTBOX CATCH, Ärmel, Shirti entfernt, Shirt-Bild im Weiterl
    Pro Design wird zusätzlich dasselbe Shirt-Bild angehängt, das der Kunde in der Bestellbestätigung
    bekommt (Design-01_Shirt-Bild.jpeg usw.), auch wenn ein Druckbogen-PDF dabei ist.
    Wird ebenfalls erst aktiv, wenn der Worker-Code in Cloudflare eingefügt ist (siehe Punkt 2).
+
+6. ZWEITES SPIEL: SHIRTBOX RALLY (Nachtrag)
+   Bei der Frage "Möchtest du spielen?" wählt der Kunde CATCH oder RALLY (oder "Nein, danke").
+   RALLY: unten dein Schläger, oben der Computer, dazwischen fliegt ein ShirtBOX-Shirt hin und her.
+   Rückschlag = 10 Punkte, Computer verpasst = 50 Punkte, 3 Leben, wird mit jedem Rückschlag schneller.
+   Nach einer Runde kann man direkt zum anderen Spiel wechseln.
+   Eigene Rangliste "GLOBAL HIGHSCORE – RALLY" (Tabelle spiel_rally in derselben D1-Datenbank, legt der
+   Worker selbst an). Der Server prüft, ob die Anzahl Rückschläge in der Spielzeit überhaupt möglich war.
+   ZUM AKTIVIEREN: shirtbox-email-worker.js nochmals im Cloudflare-Dashboard beim Worker "shirtbox-email"
+   einfügen und "Deploy". Bis dahin zeigt RALLY nur den persönlichen Rekord im Browser.
