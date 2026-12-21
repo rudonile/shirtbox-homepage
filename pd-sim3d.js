@@ -7,7 +7,7 @@
 // Koordinaten: mm, Y nach oben (Saum Rückenteil ≈ 0), Z nach vorne, X = links des Trägers.
 
 import Delaunator from 'delaunator';
-import { pointInPolygon } from './pd-geometry.js?v=32';
+import { pointInPolygon } from './pd-geometry.js?v=33';
 
 const SPACING = 16; // Netzabstand Rumpf/Ärmel in mm
 const COLLAR_SPACING = 8; // feiner beim Kragen (Umbruch)
@@ -677,7 +677,7 @@ export function smooth(g, iters = 60) {
   }
   // Stehkragen (Zip-Shirt): steht gerade – zum Schluss genau nach seiner Form an den fertigen
   // Halsausschnitt legen (ohne Knitter vorne am Reissverschluss)
-  if (g.collarId === 'stand_out') placeCollar(g);
+  if (g.collarId === 'stand_out' || g.collarId === 'band') placeCollar(g);
   return g;
 }
 
@@ -685,8 +685,8 @@ export function smooth(g, iters = 60) {
 // Länge aus der Schnittlänge, Umfang aus der Schnittbreite (kein Stauchen, keine Falten).
 // Zur Schulter hin weich ins Simulierte übergeblendet.
 // Ab wo (mm entlang des Arms ab Schulter) der Ärmel als glatte Röhre geformt wird, und über welche Länge übergeblendet
-const SLEEVE_BLEND = [25, 60];
-const SLEEVE_SLIM = 0.86;
+const SLEEVE_BLEND = [10, 50];
+const SLEEVE_SLIM = 0.8;
 const SLEEVE_FLAT = 0.88;
 function roundSleeves(g) {
   const { P, m, meshes } = g;
@@ -744,6 +744,9 @@ function roundSleeves(g) {
       const depthA = off - ((ax - jx) * ux + (ay - jy) * uy);
       flare = { tA, rA: depthA / 2 };
     }
+    // Saum-Lage entlang der Achse (für die gerade, kegelförmige Unterseite Achsel → Saum)
+    let tEnd = 0;
+    for (let k = 0; k < n; k++) tEnd = Math.max(tEnd, c0 + (ms.uv2d[k][1] - vTop));
     for (let k = 0; k < n; k++) {
       const [u, v] = ms.uv2d[k];
       const t = c0 + (v - vTop);
@@ -756,10 +759,12 @@ function roundSleeves(g) {
       const r = Math.max((h / Math.PI) * SLEEVE_SLIM, m.armR + 4);
       // Querschnitt: vorne/hinten Radius r (kein Aufblähen), nach unten zur Achsel hin länglich (a),
       // damit die Unterseite ohne Zipfel in die Seitennaht läuft.
+      // Unterseite läuft als gerade Linie von der Achsel bis zum Saum (wie ein echter Ärmel, Kegel)
+      // statt erst durchzuhängen und dann wieder hochzugehen (Bauch/Ausbuchtung).
       let a = r;
       if (flare && flare.rA > r) {
-        const s = Math.max(0, Math.min(1, (t - flare.tA) / 90));
-        a += (flare.rA - r) * (1 - s * s * (3 - 2 * s));
+        const s = Math.max(0, Math.min(1, (t - flare.tA) / Math.max(60, tEnd - flare.tA)));
+        a += (flare.rA - r) * (1 - s);
       }
       const ph = Math.max(-1, Math.min(1, ((u - uTop) * frontSign) / h)) * Math.PI;
       const cx = jx + dx * t + ux * (off - a);
