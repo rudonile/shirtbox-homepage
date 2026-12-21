@@ -1,0 +1,36 @@
+ShirtBOX R21 – Zip-Shirt wieder offen, Polo-Achseln, Saum (21.12.2026)
+=====================================================================
+
+1. ZIP-SHIRT WIEDER BESTELLBAR (nicht mehr SOLD OUT)
+   - Im Designer (polo-designer.html) ist das Zip-Shirt jetzt das dritte Modell neben Polo und T-Shirt:
+     polo-designer.html?modell=zip – mit dem Originalbild anleitung/zip-auswahl.jpg.
+   - Auch auf der alten Seite designhilfe.html ist "SOLD OUT" weg; ein Klick führt in den neuen Designer.
+   - Ablauf genau wie beim Polo: Grösse wählen, Design erstellen/ändern, 3D drehen, bestellen,
+     Druckbogen-PDF für die Druckerei.
+
+   Schnitt (pd-pattern.js):
+   - Vorderteil, Rückenteil, Ärmel links/rechts = Polo-Schnitt POLO.pdf (gleiche Grössen-Abstufung).
+   - Statt Polokragen: Stehkragen aussen + innen, je 6 cm hoch inkl. 1 cm Naht oben und unten
+     (4 cm sichtbar), Länge = Halsnaht des Polokragens (passt genau an den Halsausschnitt), vorne offen.
+   - Statt Knopfleiste: Reissverschluss vorne in der Mitte, 14 cm ab Halsnaht plus durch den Stehkragen.
+     In der Stofffarbe (oder Kundenwunsch, z. B. "roter Stehkragen"), nicht bedruckt.
+   - Die KI lässt vorne oben in der Mitte Platz (Hauptmotiv immer unterhalb des Reissverschlusses).
+   - Hinweise im Bestellmail nennen Stehkragen-Mass und Reissverschluss-Farbe.
+
+2. POLO 3D: Zipfel unter den Achseln weg
+   - Unter den Ärmeln stand an der Seitennaht ein spitzer Stoffzipfel ab (Bild vom 21.12.).
+   - Die Ärmelröhre weitet sich jetzt zur Achsel hin auf und die Achsel wird geglättet (pd-sim3d.js).
+     Gilt für Polo, T-Shirt und Zip-Shirt. Nur die 3D-Ansicht, die Druckdateien sind unverändert.
+
+3. DRUCKTEILE: Design bis ganz unten an den Saum
+   - Die KI hatte unten im Vorder-/Rückenteil einen einfarbig grauen Boden gemalt (Druckbogen "Treff Nix Rudi").
+   - Neu: Die KI wird angewiesen, bis zur Unterkante zu malen. Malt sie trotzdem einen grauen Streifen,
+     wird er erkannt und das Design darüber bis zum Saum gezogen (vorne und hinten gleich viel).
+   - Gewollte graue Shirts bleiben, weil die Farbe dann auch im übrigen Teil vorkommt.
+
+GETESTET (lokal, Demo-KI, ohne echte KI-Kosten)
+- Zip-Shirt: Grösse L, Design mit "roter Stehkragen", 3D (Stehkragen, Reissverschluss bis oben),
+  Bestellen -> Bestellseite mit fester Grösse, "Weiteres Zip-Shirt gestalten", Druckbogen-PDF erstellt.
+- Polo und T-Shirt: Design erstellt, 3D ohne Fehler; Achseln in Nahansicht geprüft (weiss und dunkel).
+- Grauer Streifen: Erkennung am eingeschickten Druckbogen-Bild getestet -> Streifen weg, Skyline bis unten.
+- NICHT getestet: echte KI auf shirtbox.ch (geht erst nach dem Hochladen) und ein echter Bestellversand.

@@ -59,7 +59,7 @@
   // Polo-Designer: Die Grösse wurde im Designer gewählt und ist fest (das Schnittmuster ist dafür erstellt).
   // Nur die Stückzahl bleibt wählbar. „Weiterbearbeiten“ führt zurück in den Polo-Designer (neues Polo).
   function fixSize(input,size,designer,model){
-    const N=model==='tshirt'?'T-Shirt':'Polo';
+    const N=model==='tshirt'?'T-Shirt':model==='zip'?'Zip-Shirt':'Polo';
     const card=input.closest('.order-design');if(!card)return;
     const rows=[...card.querySelectorAll('.design-size-row')];
     rows.slice(1).forEach(r=>r.remove());
@@ -76,7 +76,7 @@
     sel.dispatchEvent(new Event('change',{bubbles:true}));
     try{sessionStorage.setItem('shirtbox-polo-bestellung','1');}catch{}
     const more=document.querySelector('a.order-more');
-    if(more&&N==='T-Shirt'){more.href=designer||'polo-designer.html?modell=tshirt';}
+    if(more&&N!=='Polo'){more.href=designer||'polo-designer.html?modell='+model;if(N==='Zip-Shirt')more.textContent='+ Weiteres Zip-Shirt gestalten';}
     else if(more&&!document.querySelector('a.order-more-polo')){const p=more.cloneNode(false);p.className='order-more order-more-polo';p.href=designer||'polo-designer.html';p.textContent='+ Weiteres '+N+' gestalten';p.style.marginLeft='10px';more.after(p);}
   }
   function note(text,error=false){const el=document.getElementById('design-transfer-status');if(!el)return;el.textContent=text;el.hidden=!text;el.style.color=error?'#b91c1c':'#166534';el.style.fontWeight='700';}

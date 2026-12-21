@@ -5,13 +5,13 @@
 
 import { jsPDF } from 'jspdf';
 import { zipSync, strToU8 } from 'fflate';
-import { buildPattern, BLEED } from './pd-pattern.js?v=30';
-import { druckbogenPdf, schaerfen } from './pd-druckbogen.js?v=30';
-import { MODEL } from './pd-model.js?v=30';
-import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=30';
-import { setPngDpi } from './pd-png-dpi.js?v=30';
+import { buildPattern, BLEED } from './pd-pattern.js?v=31';
+import { druckbogenPdf, schaerfen } from './pd-druckbogen.js?v=31';
+import { MODEL } from './pd-model.js?v=31';
+import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=31';
+import { setPngDpi } from './pd-png-dpi.js?v=31';
 
-import { pngName, pdfName, safe } from './pd-names.js?v=30';
+import { pngName, pdfName, safe } from './pd-names.js?v=31';
 
 function makeCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -122,6 +122,12 @@ export async function exportForOrder({ design, printSize, customerSize, number =
       hinweise: [
         `Grösse ${printSize} (Schnittmuster in der bestellten Grösse).`,
         `${MODEL.trimLabel}: ${design.trim ? `Farbe ${design.trim} (Kundenwunsch)` : `Grundfarbe ${design.background}`}.`,
+        ...(MODEL.id === 'zip'
+          ? [
+              `Zip-Shirt: Vorderteil, Rückenteil und Ärmel = Polo-Schnitt POLO.pdf. Statt Polokragen Stehkragen aussen + innen (je ${Math.round((pattern.pieces.find((p) => p.id === 'stand_out')?.measures.neckEdge || 0) / 10)} x 6 cm inkl. 1 cm Naht oben und unten = 4 cm sichtbar, vorne offen), Länge = Halsausschnitt.`,
+              `Reissverschluss vorne in der Mitte: ${(pattern.params.zipLength || 140) / 10} cm ab Halsnaht im Vorderteil (Schlitz wie die Polo-Knopfleiste) plus durch den Stehkragen bis oben; Farbe ${design.trim || design.background} (${design.trim ? 'Kundenwunsch' : 'Grundfarbe'}), nicht bedruckt.`,
+            ]
+          : []),
         `Druckbogen-PDF: alle Teile 1:1 auf einem Bogen (${Math.round(bogen.breite / 10)} x ${Math.round(bogen.hoehe / 10)} cm), ${echteDpi} dpi, Schnittlinie als Sonderfarbe CutContour, Beschnitt ${BLEED} mm.`,
         `Kundenwunsch: ${String(prompt).slice(0, 600)}`,
       ],

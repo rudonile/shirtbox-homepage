@@ -11,14 +11,18 @@
 // Verhältnis Armkugel / Armloch (Mehrweite) wie beim Original bleibt, und der
 // Kragen so, dass er genau so viel länger wird wie der Halsausschnitt.
 
-import { BASE as POLO_BASE, BASE_SIZE } from './pd-base-m.js?v=30';
-import { BASE as TSHIRT_BASE } from './pd-base-tshirt-m.js?v=30';
-import { MODEL_ID } from './pd-model.js?v=30';
-import { ALL_SIZES } from './pd-sizes.js?v=30';
-import { bbox, offsetPolygon } from './pd-geometry.js?v=30';
+import { BASE as POLO_BASE, BASE_SIZE } from './pd-base-m.js?v=31';
+import { BASE as TSHIRT_BASE } from './pd-base-tshirt-m.js?v=31';
+import { MODEL_ID } from './pd-model.js?v=31';
+import { ALL_SIZES } from './pd-sizes.js?v=31';
+import { bbox, offsetPolygon } from './pd-geometry.js?v=31';
 
 export const BLEED = 5; // Druck-Überstand über die Schnittlinie hinaus (mm)
 export const SEAM = 10; // Nahtzugabe im Herstellerschnitt (mm)
+// Zip-Shirt: Stehkragen aussen + innen, je 60 mm hoch inkl. 10 mm Naht oben und unten (40 mm sichtbar).
+// Länge = Halsnaht des Polokragens (POLO.pdf) → passt genau an den Halsausschnitt; vorne offen für den Reissverschluss.
+export const STAND_HEIGHT = 60;
+export const ZIP_LENGTH = 140; // Reissverschluss im Vorderteil ab Halsnaht (mm), dazu durch den Stehkragen
 
 export const GRADING = {
   armholeDepthShare: 0.22, // Armlochtiefe ändert sich um 0.22 × ΔB
@@ -246,6 +250,30 @@ export function buildPattern(sizeKey, model = MODEL_ID) {
     piece('collar_out', 'Kragen aussen', 'collar', collarA, { lm: cA.lm, measures: { neckEdge: collarNeckEdge(collarA, cA.lm) }, labelAt: [0, 6] }),
     piece('collar_in', 'Kragen innen', 'collar', collarB, { lm: BASE.collarB.lm, measures: { neckEdge: collarNeckEdge(collarB, BASE.collarB.lm) }, labelAt: [0, 6] }),
   ];
+
+  if (model === 'zip') {
+    // Stehkragen statt Polokragen: Rechteck, so lang wie die Halsnaht des (abgestuften) Polokragens
+    const w = collarNeckEdge(collarA, cA.lm) / 2;
+    const h = STAND_HEIGHT;
+    const stand = [[w, h], [-w, h], [-w, 0], [w, 0]];
+    const lm = { botR: 0, botL: 1, topL: 2, topR: 3 };
+    const zipPieces = [
+      ...bodyPieces,
+      piece('stand_out', 'Stehkragen aussen', 'collar', stand, { lm, measures: { neckEdge: 2 * w, height: h }, labelAt: [0, 6] }),
+      piece('stand_in', 'Stehkragen innen', 'collar', stand.map(([x, y]) => [x, y]), { lm, measures: { neckEdge: 2 * w, height: h }, labelAt: [0, 6] }),
+    ];
+    const result = {
+      model,
+      size: sizeKey,
+      table: s,
+      base: BASE_SIZE,
+      deltas: { dB, dA, dC, dD, dShoulder, dCap, db, collar: cs },
+      params: { ...params, zipLength: ZIP_LENGTH },
+      pieces: zipPieces,
+    };
+    cache.set(key, result);
+    return result;
+  }
 
   const result = {
     model,

@@ -4,8 +4,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { renderPiece } from './pd-render.js?v=30';
-import { buildGarment, createSim } from './pd-sim3d.js?v=30';
+import { renderPiece } from './pd-render.js?v=31';
+import { buildGarment, createSim } from './pd-sim3d.js?v=31';
 
 function pieceTexture(piece, design, extra = null, maxPx = 4096) {
   const b = piece.bounds;
@@ -62,6 +62,74 @@ function placketPainter(pattern, design) {
   };
 }
 
+// Zip-Shirt: Reissverschluss nur für die Ansicht malen (nicht in die Produktionsdatei).
+// Vorderteil: vorne in der Mitte ab Halsnaht nach unten. Stehkragen: an beiden Enden (vordere Mitte) bis oben.
+function zipTeeth(ctx, x, y0, y1, color, half = 7) {
+  const dark = luminanceOf(color) > 0.5;
+  ctx.fillStyle = color;
+  ctx.fillRect(x - half, y0, 2 * half, y1 - y0);
+  ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(x - half, y0);
+  ctx.lineTo(x - half, y1);
+  ctx.moveTo(x + half, y0);
+  ctx.lineTo(x + half, y1);
+  ctx.stroke();
+  ctx.fillStyle = dark ? 'rgba(0,0,0,0.38)' : 'rgba(255,255,255,0.55)';
+  for (let y = y0 + 1; y < y1 - 1; y += 2.2) ctx.fillRect(x - 2.2 + ((Math.round((y - y0) / 2.2) % 2) * 1.4), y, 3, 1.2);
+}
+// Hälfte des Reissverschlusses an einem Ende des Stehkragens: nur die Zähnchen an der Kante
+function zipEdge(ctx, x, dir, y0, y1, color) {
+  const dark = luminanceOf(color) > 0.5;
+  ctx.fillStyle = dark ? 'rgba(0,0,0,0.38)' : 'rgba(255,255,255,0.55)';
+  for (let y = y0 + 1, k = 0; y < y1 - 1; y += 2.2, k++) ctx.fillRect(k % 2 ? x - dir * 3 : x - dir * 1.6, y, 1.6 * dir > 0 ? 1.6 : -1.6, 1.2);
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(x - dir * 4, y0);
+  ctx.lineTo(x - dir * 4, y1);
+  ctx.stroke();
+}
+function luminanceOf(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return 1;
+  const n = parseInt(m[1], 16);
+  return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+}
+function zipFrontPainter(pattern, design) {
+  const top = pattern.params.frontNeckDepth - 2;
+  const len = pattern.params.zipLength || 140;
+  const color = design.trim || design.background;
+  return (ctx) => {
+    zipTeeth(ctx, 0, top, top + len, color);
+    // unteres Ende (Riegel)
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(-8, top + len - 2, 16, 2);
+    // Schieber mit Zuglasche oben
+    ctx.fillStyle = '#d9d9d9';
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.roundRect(-5, top + 2, 10, 12, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(-3.2, top + 12, 6.4, 20, 3);
+    ctx.fill();
+    ctx.stroke();
+  };
+}
+function zipStandPainter(piece, design) {
+  const w = Math.abs(piece.cut[0][0]);
+  const h = piece.cut[0][1];
+  const color = design.trim || design.background;
+  return (ctx) => {
+    zipEdge(ctx, w, 1, 8, h + 2, color);
+    zipEdge(ctx, -w, -1, 8, h + 2, color);
+  };
+}
+
 export function buildPoloModel(pattern, design) {
   const g = buildGarment(pattern);
   const sim = createSim(g);
@@ -84,7 +152,19 @@ export function buildPoloModel(pattern, design) {
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(Array.from(ms.tris));
     const mat = new THREE.MeshStandardMaterial({
-      map: pieceTexture(piece, design, id === 'front' && pattern.model !== 'tshirt' ? placketPainter(pattern, design) : null),
+      map: pieceTexture(
+        piece,
+        design,
+        pattern.model === 'zip'
+          ? id === 'front'
+            ? zipFrontPainter(pattern, design)
+            : id === 'stand_out'
+              ? zipStandPainter(piece, design)
+              : null
+          : id === 'front' && pattern.model !== 'tshirt'
+            ? placketPainter(pattern, design)
+            : null,
+      ),
       side: THREE.DoubleSide,
       roughness: 1,
       metalness: 0,

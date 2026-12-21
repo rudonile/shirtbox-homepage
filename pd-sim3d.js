@@ -7,7 +7,7 @@
 // Koordinaten: mm, Y nach oben (Saum Rückenteil ≈ 0), Z nach vorne, X = links des Trägers.
 
 import Delaunator from 'delaunator';
-import { pointInPolygon } from './pd-geometry.js?v=30';
+import { pointInPolygon } from './pd-geometry.js?v=31';
 
 const SPACING = 16; // Netzabstand Rumpf/Ärmel in mm
 const COLLAR_SPACING = 8; // feiner beim Kragen (Umbruch)
@@ -228,6 +228,11 @@ function visiblePiece(pc) {
     const [w, h] = [Math.abs(pc.cut[0][0]), pc.cut[0][1]];
     return { ...pc, cut: [[w, h], [-w, h], [-w, h / 2], [w, h / 2]] };
   }
+  if (pc.id === 'stand_out') {
+    // Stehkragen (Zip-Shirt): oben 10 mm Naht zum Innenteil – sichtbar ist der Rest bis zur Halsnaht
+    const [w, h] = [Math.abs(pc.cut[0][0]), pc.cut[0][1]];
+    return { ...pc, cut: [[w, h], [-w, h], [-w, 10], [w, 10]] };
+  }
   if (pc.zone === 'front' || pc.zone === 'back') {
     const yCut = pc.cut[pc.lm.hemR][1] - 30;
     return { ...pc, cut: pc.cut.map(([x, y]) => [x, Math.min(y, yCut)]) };
@@ -255,6 +260,13 @@ const BAND_PROFILE = [
   [8, 7, -1.5],
   [28, 25, -5],
 ];
+// Stehkragen (Zip-Shirt): steht gerade hoch, oben leicht an den Hals geneigt (ca. 40 mm sichtbar)
+const STAND_PROFILE = [
+  [0, 0, 0],
+  [10, 9, -0.5],
+  [30, 28, -2.5],
+  [50, 46, -6],
+];
 function profile(d, P = COLLAR_PROFILE) {
   if (d <= P[0][0]) return [P[0][1], P[0][2]];
   for (let i = 1; i < P.length; i++) {
@@ -271,7 +283,7 @@ export function buildGarment(pattern) {
   const vis = new Map(pattern.pieces.map((p) => [p.id, visiblePiece(p)]));
   const get = (id) => vis.get(id);
   const bodyIds = ['front', 'back', 'sleeve_l', 'sleeve_r'];
-  const collarId = vis.has('band') ? 'band' : 'collar_out';
+  const collarId = vis.has('band') ? 'band' : vis.has('stand_out') ? 'stand_out' : 'collar_out';
   const ids = [...bodyIds, collarId];
   const defs = {
     front: bodyEdges(get('front').lm),
@@ -425,6 +437,7 @@ function placeCollar(g) {
   const { P, loop, meshes } = g;
   const ms = meshes[g.collarId];
   const isBand = g.collarId === 'band';
+  const isStand = g.collarId === 'stand_out';
   const neck2d = ms.edgeIdx.neck.map((k) => ms.uv2d[k]);
   let cx = 0;
   let cz = 0;
@@ -434,6 +447,19 @@ function placeCollar(g) {
   }
   cx /= loop.length;
   cz /= loop.length;
+  // Stehkragen: Oberkante läuft ringsum fast waagrecht (vorne nicht in den tiefen Ausschnitt hinein),
+  // damit sich der Stoff vorne am Reissverschluss nicht staucht.
+  let standTop = 0;
+  let standW = 0;
+  let standSide = 1;
+  if (isStand) {
+    standW = Math.max(...ms.uv2d.map(([u]) => Math.abs(u)));
+    // Welche Seite des Kragens (u > 0) liegt links/rechts? Aus dem ersten Punkt der Halsnaht.
+    const j0 = ms.edgeIdx.neck[0];
+    standSide = Math.sign(ms.uv2d[j0][0]) * Math.sign(P[loop[1] * 3] - cx) || 1;
+    const ys = loop.map((k) => P[k * 3 + 1]);
+    standTop = Math.max(...ys) + STAND_PROFILE[STAND_PROFILE.length - 1][1] - 12;
+  }
   ms.uv2d.forEach(([u, v], k) => {
     // nächster Punkt auf der Halsnaht des Kragens
     let best = 0;
@@ -452,10 +478,15 @@ function placeCollar(g) {
     const l = Math.hypot(nx, nz) || 1;
     nx /= l;
     nz /= l;
-    let [h, out] = profile(d, isBand ? BAND_PROFILE : COLLAR_PROFILE);
+    let [h, out] = profile(d, isBand ? BAND_PROFILE : isStand ? STAND_PROFILE : COLLAR_PROFILE);
+    if (isStand) {
+      const top = STAND_PROFILE[STAND_PROFILE.length - 1][1];
+      const need = Math.max(top, standTop - P[loop[best] * 3 + 1]);
+      h *= need / top;
+    }
     // Kragenspitzen vorne: der Fall spreizt sich zur Knopfleiste hin ab
     const n = neck2d.length - 1;
-    const endF = isBand ? 0 : Math.max(0, 1 - Math.min(best, n - best) / (n * 0.14)) ** 1.5;
+    const endF = isBand || isStand ? 0 : Math.max(0, 1 - Math.min(best, n - best) / (n * 0.14)) ** 1.5;
     const f = endF * Math.max(0, d - 38);
     out += f * 0.55;
     h -= f * 0.35;
@@ -464,6 +495,15 @@ function placeCollar(g) {
     P[i] = P[L] + nx * out + side;
     P[i + 1] = P[L + 1] + h;
     P[i + 2] = P[L + 2] + nz * out;
+    if (isStand) {
+      // Enden des Stehkragens treffen sich vorne in der Mitte als gerade, senkrechte Kante (Reissverschluss)
+      const eu = standW - Math.abs(u);
+      if (eu < 30) {
+        const t = (1 - eu / 30) ** 2;
+        const s = Math.sign(u) * standSide;
+        P[i] += (cx + s * eu * 0.45 - P[i]) * t;
+      }
+    }
   });
 }
 
@@ -610,6 +650,7 @@ export function smooth(g, iters = 60) {
     for (let i = 0; i < collarOffset * 3; i += 3) collide(P, i, m);
   }
   roundSleeves(g);
+  relaxUnderarms(g, nb);
   // Kragen folgt dem geglätteten Halsausschnitt
   const shift = new Map();
   for (const [c, n] of collarSeams) shift.set(c, [P[n * 3] - P[c * 3], P[n * 3 + 1] - P[c * 3 + 1], P[n * 3 + 2] - P[c * 3 + 2]]);
@@ -626,6 +667,9 @@ export function smooth(g, iters = 60) {
     P[i * 3 + 1] += d[1];
     P[i * 3 + 2] += d[2];
   }
+  // Stehkragen (Zip-Shirt): steht gerade – zum Schluss genau nach seiner Form an den fertigen
+  // Halsausschnitt legen (ohne Knitter vorne am Reissverschluss)
+  if (g.collarId === 'stand_out') placeCollar(g);
   return g;
 }
 
@@ -672,6 +716,22 @@ function roundSleeves(g) {
     const c0 = offs.length ? offs[Math.floor(offs.length / 2)] : 0;
     // Oberkante des Ärmels = gerade Linie ab dem Schulterpunkt (keine Delle an der Schulter)
     const off = (side * m.spx - jx) * ux + (m.H_sp - jy) * uy;
+    // Achselpunkt (Ärmel-Unterkante an der Seitennaht): Die Röhre weitet sich zur Achsel hin so weit auf,
+    // dass ihre Unterseite genau dort ankommt – sonst bleibt unter dem Arm ein spitzer Stoffzipfel stehen.
+    const ai = [ms.edgeIdx.capL?.[0], ms.edgeIdx.underR?.[0]].filter((x) => x != null).map((x) => (ms.offset + x) * 3);
+    let flare = null;
+    if (ai.length) {
+      let ax = 0, ay = 0;
+      for (const i of ai) {
+        ax += P[i];
+        ay += P[i + 1];
+      }
+      ax /= ai.length;
+      ay /= ai.length;
+      const tA = (ax - jx) * dx + (ay - jy) * dy;
+      const depthA = off - ((ax - jx) * ux + (ay - jy) * uy);
+      flare = { tA, rA: depthA / 2 };
+    }
     for (let k = 0; k < n; k++) {
       const [u, v] = ms.uv2d[k];
       const t = c0 + (v - vTop);
@@ -679,7 +739,11 @@ function roundSleeves(g) {
       if (w === 0) continue;
       const w2 = w * w * (3 - 2 * w);
       const h = hw(v);
-      const r = Math.max(h / Math.PI, m.armR + 4);
+      let r = Math.max(h / Math.PI, m.armR + 4);
+      if (flare && flare.rA > r) {
+        const s = Math.max(0, Math.min(1, (t - flare.tA) / 90));
+        r += (flare.rA - r) * (1 - s * s * (3 - 2 * s));
+      }
       const ph = Math.max(-1, Math.min(1, ((u - uTop) * frontSign) / h)) * Math.PI;
       const cx = jx + dx * t + ux * (off - r);
       const cy = jy + dy * t + uy * (off - r);
@@ -699,6 +763,59 @@ function roundSleeves(g) {
       P[b * 3 + k] = v;
     }
 }
+// Achseln glätten: Nach dem Runden der Ärmel blieb unter dem Arm zwischen Ärmelröhre und Seitennaht
+// ein spitzer Stoffzipfel stehen (Rückmeldung 21.12.2026). Rund um die Achsel (Ärmel und Rumpf)
+// werden die Punkte deshalb auf den Durchschnitt ihrer Nachbarn gezogen – die Spitze verschwindet,
+// Nähte bleiben geschlossen. Nur die 3D-Ansicht, nicht die Druckdateien.
+function relaxUnderarms(g, nb, radius = 55, iters = 40) {
+  const { P, meshes, seams, m } = g;
+  const near = [];
+  const add = (id, lmKeys) => {
+    const ms = meshes[id];
+    if (!ms) return;
+    const pc = ms.piece;
+    const pts = lmKeys.map((k) => pc.cut[pc.lm[k]]).filter(Boolean);
+    ms.uv2d.forEach(([u, v], k) => {
+      let d = Infinity;
+      for (const [x, y] of pts) d = Math.min(d, Math.hypot(u - x, v - y));
+      if (d < radius) near.push([ms.offset + k, 1 - d / radius]);
+    });
+  };
+  add('sleeve_l', ['underL', 'underR']);
+  add('sleeve_r', ['underL', 'underR']);
+  add('front', ['underL', 'underR']);
+  add('back', ['underL', 'underR']);
+  const tmp = new Float32Array(near.length * 3);
+  for (let it = 0; it < iters; it++) {
+    near.forEach(([i, w], k) => {
+      const L = nb[i];
+      if (!L || !L.length) {
+        tmp.set(P.subarray(i * 3, i * 3 + 3), k * 3);
+        return;
+      }
+      let sx = 0, sy = 0, sz = 0;
+      for (const j of L) {
+        sx += P[j * 3];
+        sy += P[j * 3 + 1];
+        sz += P[j * 3 + 2];
+      }
+      const n = L.length;
+      const lam = 0.6 * Math.min(1, w * 1.6);
+      tmp[k * 3] = P[i * 3] + lam * (sx / n - P[i * 3]);
+      tmp[k * 3 + 1] = P[i * 3 + 1] + lam * (sy / n - P[i * 3 + 1]);
+      tmp[k * 3 + 2] = P[i * 3 + 2] + lam * (sz / n - P[i * 3 + 2]);
+    });
+    near.forEach(([i], k) => P.set(tmp.subarray(k * 3, k * 3 + 3), i * 3));
+    for (const [a, b] of seams)
+      for (let c = 0; c < 3; c++) {
+        const v = (P[a * 3 + c] + P[b * 3 + c]) / 2;
+        P[a * 3 + c] = v;
+        P[b * 3 + c] = v;
+      }
+    for (const [i] of near) collide(P, i * 3, m);
+  }
+}
+
 export function seamGap(g) {
   let max = 0;
   for (const [a, b] of [...g.seams, ...g.collarSeams]) {

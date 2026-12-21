@@ -10,11 +10,11 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=30';
-import { buildPattern } from './pd-pattern.js?v=30';
-import { parseIdea } from './pd-ai.js?v=30';
-import { MODEL, txt } from './pd-model.js?v=30';
-import { KI_SCHUTZREGEL } from './pd-schutz.js?v=30';
+import { CONFIG } from './pd-config.js?v=31';
+import { buildPattern } from './pd-pattern.js?v=31';
+import { parseIdea } from './pd-ai.js?v=31';
+import { MODEL, txt } from './pd-model.js?v=31';
+import { KI_SCHUTZREGEL } from './pd-schutz.js?v=31';
 
 const W = 1536;
 const H = 1024;
@@ -24,6 +24,9 @@ const GREY = '#c8c8c8';
 // sonst läuft z. B. ein Gesicht in die Knopfleiste und den Kragen hinein.
 const KNOPFLEISTE_REGEL = 'KNOPFLEISTE: Vorne in der Mitte, direkt unter dem Halsausschnitt, sitzt die Knopfleiste (ein senkrechter Streifen in der Mitte des Vorderteils, vom Halsausschnitt bis etwa 35 % der Höhe des Vorderteils). Das HAUPTMOTIV vorne (Foto, Gesicht, Person, Tier, grosses Logo, Schriftzug, Nummer) liegt IMMER VOLLSTÄNDIG UNTERHALB der Knopfleiste: es beginnt frühestens bei 38 % der Höhe des Vorderteils (von oben gemessen) und ragt nicht in den Halsausschnitt oder die Knopfleiste. Oben in der Mitte (Halsausschnitt und Knopfleiste) nur Hintergrund/Muster. Erlaubt ist dort nur ein kleines Brustlogo seitlich NEBEN der Knopfleiste, wenn der Kunde es wünscht.';
 
+// Zip-Shirt: gleiche Regel wie die Knopfleiste, nur mit dem Reissverschluss vorne in der Mitte.
+const REISSVERSCHLUSS_REGEL = 'REISSVERSCHLUSS: Vorne in der Mitte, direkt unter dem Halsausschnitt, sitzt ein Reissverschluss (ein schmaler senkrechter Streifen in der Mitte des Vorderteils, vom Halsausschnitt bis etwa 35 % der Höhe des Vorderteils). Den Reissverschluss NICHT zeichnen. Das HAUPTMOTIV vorne (Foto, Gesicht, Person, Tier, grosses Logo, Schriftzug, Nummer) liegt IMMER VOLLSTÄNDIG UNTERHALB des Reissverschlusses: es beginnt frühestens bei 38 % der Höhe des Vorderteils (von oben gemessen) und ragt nicht in den Halsausschnitt oder den Reissverschluss. Oben in der Mitte (Halsausschnitt und Reissverschluss) nur Hintergrund/Muster. Erlaubt ist dort nur ein kleines Brustlogo seitlich NEBEN dem Reissverschluss, wenn der Kunde es wünscht.';
+
 const BODY_RULES = txt(`WICHTIG – dies sind KEINE fertigen Shirts, sondern zwei flache Schnittteile eines Polo-Shirts für Allover-Sublimationsdruck:
 Links das VORDERTEIL (von aussen gesehen, oben der Halsausschnitt; die linke Brust des Trägers ist im Bild rechts, die rechte Brust links).
 Rechts das RÜCKENTEIL (von aussen gesehen, oben der Nacken; links im Bild ist die linke Seite des Trägers).
@@ -32,7 +35,8 @@ Motive, Figuren, Texte und Nummern NUR auf die weisse Fläche und mit etwas Abst
 Die beiden Teile werden an den Seiten zusammengenäht und stehen im Bild genau auf gleicher Höhe (Saum unten auf derselben Linie). Alles, was um das Shirt herumläuft (Streifen, Bänder, Wellen, Farbverläufe, Flächen), muss auf Vorder- und Rückenteil auf EXAKT derselben Bildhöhe liegen, gleich breit sein und an den Aussenkanten nahtlos ineinander übergehen – also waagrecht von Kante zu Kante, keine schrägen oder versetzten Linien zwischen vorne und hinten.
 Flache Druckgrafik: keine Schatten, Falten, Nähte, Knöpfe, Kragen, Stoffstruktur oder Fotoeffekte, keine Menschen.
 ${MODEL.id === 'tshirt' ? 'Das Halsbündchen wird separat genäht – nicht zeichnen.' : 'Kragen und Knopfleiste werden separat genäht – nicht zeichnen.'}
-${MODEL.id === 'tshirt' ? '' : KNOPFLEISTE_REGEL}
+${MODEL.id === 'tshirt' ? '' : MODEL.id === 'zip' ? REISSVERSCHLUSS_REGEL : KNOPFLEISTE_REGEL}
+SAUM: Das Design läuft bis ganz unten an die Unterkante jedes Rechtecks. Unten KEIN einfarbig grauer Boden, keine graue Strasse, kein grauer Streifen und kein leerer Rand – Skylines, Landschaften und Muster gehen bis zur Unterkante.
 Die ÄRMEL sind NICHT in diesem Bild, sie werden separat gestaltet: Alles, was der Kunde für die Ärmel wünscht (z. B. Flagge, Logo oder Text am Ärmel), hier NICHT zeichnen – auch nicht am Rand von Vorder- oder Rückenteil.
 Setze JEDES Detail des Kundenwunsches für Vorder- und Rückseite genau um (Farben, Motive, Texte mit exakter Schreibweise, Nummern, Position, Grösse, Stil). Füge nichts hinzu, was nicht gewünscht ist.`) + KI_SCHUTZREGEL;
 
@@ -173,7 +177,7 @@ async function bodyTemplate(pattern, logoImg, wish = '') {
 export function photoNote(wish) {
   const spot = photoSpot(wish);
   const where = spot.piece === 'back' ? 'im RECHTEN Teil (Rückenteil)' : 'im LINKEN Teil (Vorderteil)';
-  const under = spot.piece === 'front' && !spot.small && MODEL.id !== 'tshirt' ? 'Lass das Foto-Motiv genau dort, wo es eingesetzt ist: vollständig UNTERHALB der Knopfleiste, nicht nach oben in Knopfleiste oder Halsausschnitt verschieben oder vergrössern. ' : '';
+  const under = spot.piece === 'front' && !spot.small && MODEL.id !== 'tshirt' ? txt('Lass das Foto-Motiv genau dort, wo es eingesetzt ist: vollständig UNTERHALB der Knopfleiste, nicht nach oben in Knopfleiste oder Halsausschnitt verschieben oder vergrössern. ') : '';
   return `\nFOTO DES KUNDEN: Das eingesetzte Foto ${where} ist das HAUPTMOTIV. Das Design MUSS aus diesem Foto entstehen: ` +
     'Übernimm genau dieses Motiv (gleiches Tier, gleiche Person, gleicher Gegenstand, gleiche Form und Farben) gut erkennbar. ' +
     'Du darfst es freistellen (ohne rechteckigen Fotohintergrund), sauber als Druckgrafik umsetzen und das restliche Polo farblich passend zum Foto gestalten. ' +
@@ -611,7 +615,64 @@ function normalize(img, pls, pattern = null) {
     ctx.drawImage(src, f.x, f.y, f.w, f.h, R.x, R.y, R.w, R.h);
   }
   // (Früher wurde hier jede Zeile/Spalte einzeln auf den Schnitt gestreckt – das gab Streifen und verschob das Motiv.)
+  fixBottomBand(c, pls.filter((pl) => pl.id === 'front' || pl.id === 'back'));
   return c;
+}
+
+// Grauer Streifen unten (Rückmeldung 21.12.2026, Druckbogen „Treff Nix Rudi“): Die KI malt manchmal
+// unten im Rechteck einen einfarbig grauen Boden, das Design reicht dann nicht bis zum Saum.
+// Erkennen: unterste Zeilen fast ganz in EINER grauen Farbe, die im übrigen Teil kaum vorkommt.
+// Dann wird das Design darüber auf die ganze Höhe gezogen (Vorder- und Rückenteil gleich, damit alles
+// Waagrechte vorne und hinten auf derselben Höhe bleibt).
+export function bottomBand(d, w, h) {
+  const at = (x, y) => (y * w + x) * 4;
+  const xs = [];
+  for (let x = Math.floor(w * 0.08); x < w * 0.92; x += 2) xs.push(x);
+  const rows = [];
+  for (let y = h - 3; y > h - 3 - Math.max(6, h * 0.012); y -= 2) rows.push(y);
+  const ch = [0, 1, 2].map((c) => rows.flatMap((y) => xs.map((x) => d[at(x, y) + c])).sort((a, b) => a - b)[(rows.length * xs.length) >> 1]);
+  const sat = Math.max(...ch) - Math.min(...ch);
+  const lum = (ch[0] + ch[1] + ch[2]) / 3;
+  if (sat > 22 || lum < 35 || lum > 235) return 0;
+  const near = (i) => Math.abs(d[i] - ch[0]) + Math.abs(d[i + 1] - ch[1]) + Math.abs(d[i + 2] - ch[2]) < 42;
+  let band = 0;
+  for (let y = h - 1; y > h * 0.75; y--) {
+    let n = 0;
+    for (const x of xs) if (near(at(x, y))) n++;
+    if (n / xs.length < 0.7) break;
+    band = h - y;
+  }
+  if (band < h * 0.015 || band > h * 0.2) return 0;
+  // Kommt die Farbe auch sonst im Teil vor (z. B. graues Shirt)? Dann ist sie gewollt.
+  let n = 0;
+  let all = 0;
+  for (let y = Math.floor(h * 0.05); y < h * 0.7; y += 3)
+    for (const x of xs) {
+      all++;
+      if (near(at(x, y))) n++;
+    }
+  if (n / all > 0.12) return 0;
+  return band + Math.ceil(h * 0.004); // etwas Reserve für den weichen Übergang
+}
+
+function fixBottomBand(c, pls) {
+  if (!pls.length) return;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const rects = pls.map((pl) => ({ x: Math.round(pl.ox - MARGIN), y: Math.round(pl.oy - MARGIN), w: Math.round(pl.w + 2 * MARGIN), h: Math.round(pl.h + 2 * MARGIN) }));
+  const bands = rects.map((R) => bottomBand(ctx.getImageData(R.x, R.y, R.w, R.h).data, R.w, R.h));
+  const band = Math.max(...bands);
+  if (!band) return;
+  const src = document.createElement('canvas');
+  src.width = c.width;
+  src.height = c.height;
+  src.getContext('2d').drawImage(c, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  rects.forEach((R, i) => {
+    const b = bands[i] ? band : 0;
+    if (!b) return;
+    ctx.drawImage(src, R.x, R.y, R.w, R.h - b, R.x, R.y, R.w, R.h);
+  });
 }
 
 // KI-Aufruf mit Prüfung: bleibt Grau in einem Teil, einmal neu auf frischer Vorlage, dann Rest füllen.
@@ -791,9 +852,9 @@ const STOP = /^(und|oder|mit|ohne|der|die|das|den|dem|des|ein|eine|einen|einem|b
 export function changeTargets(change) {
   const t = (change || '').toLowerCase();
   const words = t.split(/[^a-zäöüß]+/).filter(Boolean);
-  const collar = /kragen|knopfleiste|bündchen|buendchen/.test(t);
+  const collar = /kragen|knopfleiste|reissverschluss|reißverschluss|bündchen|buendchen/.test(t);
   // Nur Kragen/Knopfleiste + Farbe → ohne KI sofort umsetzen
-  const rest = words.filter((w) => !/^(kragen|knopfleiste|halsbündchen|bündchen|buendchen)/.test(w) && !STOP.test(w) && !parseIdea(w).colors.length && !/^grundfarbe/.test(w));
+  const rest = words.filter((w) => !/^(kragen|stehkragen|knopfleiste|reissverschluss|reißverschluss|halsbündchen|bündchen|buendchen)/.test(w) && !STOP.test(w) && !parseIdea(w).colors.length && !/^grundfarbe/.test(w));
   const collarOnly = collar && rest.length === 0;
   const sleeve = /ärmel|aermel/.test(t);
   const bodyWord = /vorder|vorne|hinten|rück|rueck|brust|bauch|rumpf|ganze|gesamt|überall|ueberall|shirt|polo|seite/.test(t);
