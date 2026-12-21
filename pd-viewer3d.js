@@ -4,8 +4,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { renderPiece } from './pd-render.js?v=33';
-import { buildGarment, createSim } from './pd-sim3d.js?v=33';
+import { renderPiece } from './pd-render.js?v=34';
+import { buildGarment, createSim } from './pd-sim3d.js?v=34';
 
 function pieceTexture(piece, design, extra = null, maxPx = 4096) {
   const b = piece.bounds;
@@ -165,24 +165,70 @@ export function buildPoloModel(pattern, design) {
             ? placketPainter(pattern, design)
             : null,
       ),
-      side: THREE.DoubleSide,
+      // Kragen/Bündchen sind doppelt gelegter Stoff → beidseitig in der Stofffarbe
+      side: piece.zone === 'collar' ? THREE.DoubleSide : THREE.FrontSide,
       roughness: 1,
       metalness: 0,
     });
+    // Innenseite: nur weisser Stoff (das Design scheint innen nicht durch) – nur Ansicht
+    const inner = new THREE.MeshStandardMaterial({ color: '#f2f2f0', side: THREE.BackSide, roughness: 1, metalness: 0 });
+    // Innenseite 2 mm nach innen versetzt: an Falten und Nahtkanten deckt die Aussenseite sie zu
+    // (sonst blitzt dort Weiss auf)
+    inner.userData.inset = { value: -2 };
+    inner.onBeforeCompile = (sh) => {
+      sh.uniforms.uInset = inner.userData.inset;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uInset;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(objectNormal) * uInset;');
+    };
     const mesh = new THREE.Mesh(geo, mat);
+    if (piece.zone !== 'collar') mesh.add(new THREE.Mesh(geo, inner));
     if (id === g.collarId) collarMesh = mesh;
     group.add(mesh);
-    meshes.push({ ms, geo });
+    meshes.push({ ms, geo, mat, inner: piece.zone === 'collar' ? null : inner, id });
   }
 
   const P = g.P;
+  // Welche Dreiecksseite zeigt nach aussen? Mehrheitsentscheid: Normale gegen die Richtung von der
+  // Körper- bzw. Armachse weg (Ärmel um die Armachse, alles andere um die senkrechte Körperachse).
+  const M = g.m;
+  const outward = (id, x, y, z) => {
+    const side = id === 'sleeve_l' ? 1 : id === 'sleeve_r' ? -1 : 0;
+    if (!side) return [x, 0, z];
+    const jx = side * (M.spx - 45);
+    const jy = M.H_sp - 50;
+    const dx = side * Math.sin(M.alpha);
+    const dy = -Math.cos(M.alpha);
+    const t = Math.max(0, (x - jx) * dx + (y - jy) * dy);
+    return [x - (jx + dx * t), y - (jy + dy * t), z];
+  };
+  const orient = ({ geo, mat, inner, id }) => {
+    if (!inner) return;
+    const p = geo.attributes.position.array;
+    const nn = geo.attributes.normal.array;
+    let s = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      const [ox, oy, oz] = outward(id, p[i], p[i + 1], p[i + 2]);
+      s += Math.sign(nn[i] * ox + nn[i + 1] * oy + nn[i + 2] * oz);
+    }
+    const out = s >= 0 ? THREE.FrontSide : THREE.BackSide;
+    if (mat.side !== out) {
+      mat.side = out;
+      inner.side = out === THREE.FrontSide ? THREE.BackSide : THREE.FrontSide;
+      // nach innen = gegen die Aussen-Normale
+      inner.userData.inset.value = out === THREE.FrontSide ? -2 : 2;
+      mat.needsUpdate = inner.needsUpdate = true;
+    }
+  };
   const update = () => {
-    for (const { ms, geo } of meshes) {
+    for (const e of meshes) {
+      const { ms, geo } = e;
       const pos = geo.attributes.position.array;
       pos.set(P.subarray(ms.offset * 3, (ms.offset + ms.uv2d.length) * 3));
       geo.attributes.position.needsUpdate = true;
       geo.computeVertexNormals();
       geo.computeBoundingSphere();
+      orient(e);
     }
     collarMesh.visible = sim.collarOn;
   };

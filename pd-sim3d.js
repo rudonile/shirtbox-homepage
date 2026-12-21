@@ -7,7 +7,7 @@
 // Koordinaten: mm, Y nach oben (Saum Rückenteil ≈ 0), Z nach vorne, X = links des Trägers.
 
 import Delaunator from 'delaunator';
-import { pointInPolygon } from './pd-geometry.js?v=33';
+import { pointInPolygon } from './pd-geometry.js?v=34';
 
 const SPACING = 16; // Netzabstand Rumpf/Ärmel in mm
 const COLLAR_SPACING = 8; // feiner beim Kragen (Umbruch)
@@ -659,6 +659,10 @@ export function smooth(g, iters = 60) {
   }
   roundSleeves(g);
   relaxUnderarms(g, nb);
+  if (g.collarId === 'band') tightenNeck(g);
+  // zweiter, enger Durchgang direkt an der Achsel: keine umgeklappten Mini-Dreiecke (innen weiss sichtbar)
+  closeArmpits(g);
+  unflip(g, nb);
   // Kragen folgt dem geglätteten Halsausschnitt
   const shift = new Map();
   for (const [c, n] of collarSeams) shift.set(c, [P[n * 3] - P[c * 3], P[n * 3 + 1] - P[c * 3 + 1], P[n * 3 + 2] - P[c * 3 + 2]]);
@@ -681,11 +685,182 @@ export function smooth(g, iters = 60) {
   return g;
 }
 
+// Achsel-Ecken zusammenziehen: Ärmel-, Vorder- und Rückenteil-Ecke unter dem Arm lagen ein paar mm
+// auseinander – das kleine Loch dazwischen zeigte die Innenseite. Nur Ansicht.
+function closeArmpits(g) {
+  const { P, meshes } = g;
+  const ends = [];
+  for (const id of g.ids) {
+    const ms = meshes[id];
+    if (!['front', 'back', 'sleeve_l', 'sleeve_r'].includes(id)) continue;
+    for (const [key, idx] of Object.entries(ms.edgeIdx)) {
+      if (!/^(armhole|side|cap|under)/.test(key) || !idx.length) continue;
+      ends.push(ms.offset + idx[0], ms.offset + idx[idx.length - 1]);
+    }
+  }
+  for (const id of ['sleeve_l', 'sleeve_r']) {
+    const ms = meshes[id];
+    if (!ms?.edgeIdx.capL) continue;
+    const c = ms.offset + ms.edgeIdx.capL[0];
+    const A = [P[c * 3], P[c * 3 + 1], P[c * 3 + 2]];
+    const grp = [...new Set(ends)].filter((i) => Math.hypot(P[i * 3] - A[0], P[i * 3 + 1] - A[1], P[i * 3 + 2] - A[2]) < 12);
+    if (grp.length < 2) continue;
+    const m = [0, 1, 2].map((k) => grp.reduce((s, i) => s + P[i * 3 + k], 0) / grp.length);
+    for (const i of grp) for (let k = 0; k < 3; k++) P[i * 3 + k] = m[k];
+  }
+}
+
+// Umgeklappte Mini-Dreiecke (zeigen sonst die weisse Innenseite) finden und ihre Punkte auf den
+// Durchschnitt der Nachbarn ziehen, bis keines mehr umgeklappt ist. Nur Ansicht.
+function unflip(g, nb, rounds = 30) {
+  const { P, meshes, seams, collarOffset, m } = g;
+  // Ärmel: Ausrichtung gegen die Armachse (nahe der Achsel zuverlässiger als die Nachbarn)
+  const armOut = (side, x, y, z) => {
+    const jx = side * (m.spx - 45);
+    const jy = m.H_sp - 50;
+    const dx = side * Math.sin(m.alpha);
+    const dy = -Math.cos(m.alpha);
+    const t = Math.max(0, (x - jx) * dx + (y - jy) * dy);
+    return [x - (jx + dx * t), y - (jy + dy * t), z];
+  };
+  for (let r = 0; r < rounds; r++) {
+    const bad = new Set();
+    for (const id of g.ids) {
+      const ms = meshes[id];
+      if (ms.offset >= collarOffset) continue;
+      const side = id === 'sleeve_l' ? 1 : id === 'sleeve_r' ? -1 : 0;
+      if (side) {
+        const T = ms.tris;
+        let maj = 0;
+        const sg = [];
+        for (let t = 0; t < T.length; t += 3) {
+          const a = (ms.offset + T[t]) * 3, b = (ms.offset + T[t + 1]) * 3, c = (ms.offset + T[t + 2]) * 3;
+          const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
+          const vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+          const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+          const o = armOut(side, (P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3);
+          const s = Math.sign(nx * o[0] + ny * o[1] + nz * o[2]);
+          sg.push(s);
+          maj += s;
+        }
+        const mj = Math.sign(maj) || 1;
+        const corner = ms.offset + ms.edgeIdx.capL[0];
+        const A = [P[corner * 3], P[corner * 3 + 1], P[corner * 3 + 2]];
+        for (let t = 0, q = 0; t < T.length; t += 3, q++) {
+          if (sg[q] === mj) continue;
+          const a = (ms.offset + T[t]) * 3;
+          if (Math.hypot(P[a] - A[0], P[a + 1] - A[1], P[a + 2] - A[2]) > 90) continue;
+          for (const k of [T[t], T[t + 1], T[t + 2]]) bad.add(ms.offset + k);
+        }
+      }
+      const T = ms.tris;
+      const nV = ms.uv2d.length;
+      const VN = new Float32Array(nV * 3);
+      const TN = new Float32Array(T.length);
+      for (let t = 0; t < T.length; t += 3) {
+        const a = (ms.offset + T[t]) * 3, b = (ms.offset + T[t + 1]) * 3, c = (ms.offset + T[t + 2]) * 3;
+        const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
+        const vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        TN[t] = nx; TN[t + 1] = ny; TN[t + 2] = nz;
+        for (const k of [T[t], T[t + 1], T[t + 2]]) {
+          VN[k * 3] += nx; VN[k * 3 + 1] += ny; VN[k * 3 + 2] += nz;
+        }
+      }
+      for (let t = 0; t < T.length; t += 3) {
+        // Vergleich mit der weiteren Umgebung (Nachbarn der Eckpunkte)
+        let sx = 0, sy = 0, sz = 0;
+        for (const k of [T[t], T[t + 1], T[t + 2]]) {
+          sx += VN[k * 3]; sy += VN[k * 3 + 1]; sz += VN[k * 3 + 2];
+          for (const j of nb[ms.offset + k] || []) {
+            const q = j - ms.offset;
+            if (q < 0 || q >= nV) continue;
+            sx += VN[q * 3]; sy += VN[q * 3 + 1]; sz += VN[q * 3 + 2];
+          }
+        }
+        if (TN[t] * sx + TN[t + 1] * sy + TN[t + 2] * sz < 0)
+          for (const k of [T[t], T[t + 1], T[t + 2]]) bad.add(ms.offset + k);
+      }
+    }
+    if (!bad.size) return;
+    // betroffene Punkte samt direkten Nachbarn glätten
+    const zone = new Set(bad);
+    for (const i of bad) for (const j of nb[i]) zone.add(j);
+    for (let it = 0; it < 4; it++)
+      for (const i of zone) {
+        const L = nb[i];
+        if (!L.length) continue;
+        let sx = 0, sy = 0, sz = 0;
+        for (const j of L) {
+          sx += P[j * 3]; sy += P[j * 3 + 1]; sz += P[j * 3 + 2];
+        }
+        P[i * 3] += 0.6 * (sx / L.length - P[i * 3]);
+        P[i * 3 + 1] += 0.6 * (sy / L.length - P[i * 3 + 1]);
+        P[i * 3 + 2] += 0.6 * (sz / L.length - P[i * 3 + 2]);
+      }
+    for (const [a, b] of seams)
+      if (zone.has(a) || zone.has(b))
+        for (let k = 0; k < 3; k++) {
+          const v = (P[a * 3 + k] + P[b * 3 + k]) / 2;
+          P[a * 3 + k] = v;
+          P[b * 3 + k] = v;
+        }
+  }
+}
+
+// T-Shirt-Rundausschnitt (nur Ansicht): Die Simulation zieht den Ausschnitt über die Puppe zu einem
+// breiten Ring auf. Wie bei einem echten T-Shirt (Rippbündchen zieht zusammen) wird der Ausschnitt
+// rund um die Mitte enger gelegt; der Stoff daneben folgt weich. Schnitt bleibt unverändert.
+const NECK_SCALE_X = 0.8;
+const NECK_SCALE_Z = 0.86;
+const NECK_FALLOFF = 110;
+function tightenNeck(g) {
+  const { P, loop, collarOffset } = g;
+  const ring = loop.slice(0, -1);
+  let cx = 0, cz = 0;
+  for (const k of ring) {
+    cx += P[k * 3];
+    cz += P[k * 3 + 2];
+  }
+  cx /= ring.length;
+  cz /= ring.length;
+  // Ziel-Ring: enger, dann entlang des Rings geglättet (kein Knick an der Schulternaht)
+  let T = ring.map((k) => [cx + (P[k * 3] - cx) * NECK_SCALE_X, P[k * 3 + 1], cz + (P[k * 3 + 2] - cz) * NECK_SCALE_Z]);
+  const L = T.length;
+  for (let it = 0; it < 12; it++)
+    T = T.map((_, j) => {
+      const a = T[(j - 1 + L) % L];
+      const b = T[(j + 1) % L];
+      return [0, 1, 2].map((c) => 0.5 * T[j][c] + 0.25 * (a[c] + b[c]));
+    });
+  const D = ring.map((k, j) => [T[j][0] - P[k * 3], T[j][1] - P[k * 3 + 1], T[j][2] - P[k * 3 + 2]]);
+  const R = ring.map((k) => [P[k * 3], P[k * 3 + 1], P[k * 3 + 2]]);
+  const move = new Float32Array(collarOffset * 3);
+  for (let i = 0; i < collarOffset; i++) {
+    let wx = 0, wy = 0, wz = 0, ws = 0, dmin = Infinity;
+    for (let j = 0; j < R.length; j++) {
+      const d = Math.hypot(P[i * 3] - R[j][0], P[i * 3 + 1] - R[j][1], P[i * 3 + 2] - R[j][2]);
+      dmin = Math.min(dmin, d);
+      const w = 1 / (d * d + 25);
+      wx += D[j][0] * w;
+      wy += D[j][1] * w;
+      wz += D[j][2] * w;
+      ws += w;
+    }
+    const f = Math.max(0, 1 - dmin / NECK_FALLOFF);
+    const s = f * f * (3 - 2 * f);
+    move[i * 3] = (wx / ws) * s;
+    move[i * 3 + 1] = (wy / ws) * s;
+    move[i * 3 + 2] = (wz / ws) * s;
+  }
+  for (let i = 0; i < collarOffset * 3; i++) P[i] += move[i];
+}
+
 // Ärmel: ab der Schulter direkt aus dem Schnittteil als glatte Röhre geformt –
 // Länge aus der Schnittlänge, Umfang aus der Schnittbreite (kein Stauchen, keine Falten).
 // Zur Schulter hin weich ins Simulierte übergeblendet.
 // Ab wo (mm entlang des Arms ab Schulter) der Ärmel als glatte Röhre geformt wird, und über welche Länge übergeblendet
-const SLEEVE_BLEND = [10, 50];
+const SLEEVE_BLEND = [25, 60];
 const SLEEVE_SLIM = 0.8;
 const SLEEVE_FLAT = 0.88;
 function roundSleeves(g) {

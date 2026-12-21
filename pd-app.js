@@ -4,13 +4,13 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=33';
-import { renderPiece, layoutPieces } from './pd-render.js?v=33';
-import { generateDesign, changeDesign } from './pd-ai.js?v=33';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=33';
-import { MODEL, txt } from './pd-model.js?v=33';
-import { schutzFilter } from './pd-schutz.js?v=33';
-import { startStage } from './pd-buehne.js?v=33';
+import { buildPattern } from './pd-pattern.js?v=34';
+import { renderPiece, layoutPieces } from './pd-render.js?v=34';
+import { generateDesign, changeDesign } from './pd-ai.js?v=34';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=34';
+import { MODEL, txt } from './pd-model.js?v=34';
+import { schutzFilter } from './pd-schutz.js?v=34';
+import { startStage } from './pd-buehne.js?v=34';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
@@ -224,7 +224,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=33');
+  const { openViewer } = await import('./pd-viewer3d.js?v=34');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -233,7 +233,7 @@ async function showResult() {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=33');
+  const { openViewer } = await import('./pd-viewer3d.js?v=34');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');

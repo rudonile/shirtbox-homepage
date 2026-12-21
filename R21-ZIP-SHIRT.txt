@@ -45,3 +45,9 @@ R21c (21.12.2026) – nur 3D-Ansicht, Schnitt und Druckdateien unverändert
 - Ärmel (Polo, T-Shirt, Zip-Shirt): keine Ausbuchtung/Bauch mehr. Die Unterseite läuft als gerade
   Linie von der Achsel bis zum Saum (Kegelform wie ein echter Ärmel), Röhre schon ab der Schulter glatt.
 - T-Shirt: Spalt hinten am Halsbündchen geschlossen (Bündchen wird nach dem Glätten neu angelegt).
+
+R21d (21.12.2026) – nur 3D-Ansicht, Schnitt und Druckdateien unverändert
+- T-Shirt-Rundausschnitt in 3D enger und runder (wie ein echtes Rippbündchen), ohne Knick an der Schulter.
+- Innenseite aller Shirts in 3D weiss (Design scheint innen nicht mehr durch). Kragen/Bündchen bleiben
+  beidseitig in der Stofffarbe (doppelt gelegter Stoff).
+- Achsel: Ecken zusammengezogen und umgeklappte Mini-Dreiecke geglättet (sonst blitzte innen Weiss auf).
