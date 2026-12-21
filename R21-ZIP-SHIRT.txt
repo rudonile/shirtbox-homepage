@@ -34,3 +34,9 @@ GETESTET (lokal, Demo-KI, ohne echte KI-Kosten)
 - Polo und T-Shirt: Design erstellt, 3D ohne Fehler; Achseln in Nahansicht geprüft (weiss und dunkel).
 - Grauer Streifen: Erkennung am eingeschickten Druckbogen-Bild getestet -> Streifen weg, Skyline bis unten.
 - NICHT getestet: echte KI auf shirtbox.ch (geht erst nach dem Hochladen) und ein echter Bestellversand.
+
+R21b (21.12.2026 Nachmittag) – nur 3D-Ansicht, Schnitt und Druckdateien unverändert
+- Stehkragen in 3D niedriger und eng am Hals (leicht nach innen geneigt), Oberkante folgt dem
+  Halsausschnitt und ist vorne etwas tiefer – wie das Vorbild vom Kunden, nicht mehr so hoch.
+- Ärmel in 3D schlanker und glatt (vorher aufgebläht/buckelig): Röhre ab Schulter weich übergeblendet,
+  vorne/hinten leicht flacher, zur Achsel hin nur nach unten ausgeformt (kein Zipfel).

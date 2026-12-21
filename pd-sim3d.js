@@ -7,7 +7,7 @@
 // Koordinaten: mm, Y nach oben (Saum Rückenteil ≈ 0), Z nach vorne, X = links des Trägers.
 
 import Delaunator from 'delaunator';
-import { pointInPolygon } from './pd-geometry.js?v=31';
+import { pointInPolygon } from './pd-geometry.js?v=32';
 
 const SPACING = 16; // Netzabstand Rumpf/Ärmel in mm
 const COLLAR_SPACING = 8; // feiner beim Kragen (Umbruch)
@@ -261,11 +261,12 @@ const BAND_PROFILE = [
   [28, 25, -5],
 ];
 // Stehkragen (Zip-Shirt): steht gerade hoch, oben leicht an den Hals geneigt (ca. 40 mm sichtbar)
+// Nur Ansicht: unten 1 cm Naht nach innen, darüber steht der Kragen leicht zum Hals geneigt (eng anliegend).
 const STAND_PROFILE = [
   [0, 0, 0],
-  [10, 9, -0.5],
-  [30, 28, -2.5],
-  [50, 46, -6],
+  [10, 3, -1],
+  [30, 19, -4.5],
+  [50, 33, -10],
 ];
 function profile(d, P = COLLAR_PROFILE) {
   if (d <= P[0][0]) return [P[0][1], P[0][2]];
@@ -447,9 +448,9 @@ function placeCollar(g) {
   }
   cx /= loop.length;
   cz /= loop.length;
-  // Stehkragen: Oberkante läuft ringsum fast waagrecht (vorne nicht in den tiefen Ausschnitt hinein),
-  // damit sich der Stoff vorne am Reissverschluss nicht staucht.
-  let standTop = 0;
+  // Stehkragen: Oberkante folgt dem Halsausschnitt geglättet (vorne etwas tiefer, wie ein echter
+  // Stehkragen), springt aber nicht in den tiefen Polo-Ausschnitt – sonst staucht sich der Stoff vorne.
+  let standTopY = null;
   let standW = 0;
   let standSide = 1;
   if (isStand) {
@@ -458,7 +459,13 @@ function placeCollar(g) {
     const j0 = ms.edgeIdx.neck[0];
     standSide = Math.sign(ms.uv2d[j0][0]) * Math.sign(P[loop[1] * 3] - cx) || 1;
     const ys = loop.map((k) => P[k * 3 + 1]);
-    standTop = Math.max(...ys) + STAND_PROFILE[STAND_PROFILE.length - 1][1] - 12;
+    const L = ys.length - 1; // letzter Punkt = erster (Schlaufe)
+    const win = Math.max(2, Math.round(L * 0.1));
+    standTopY = ys.map((_, j) => {
+      let s = 0;
+      for (let o = -win; o <= win; o++) s += ys[(((j + o) % L) + L) % L];
+      return s / (2 * win + 1);
+    });
   }
   ms.uv2d.forEach(([u, v], k) => {
     // nächster Punkt auf der Halsnaht des Kragens
@@ -481,7 +488,8 @@ function placeCollar(g) {
     let [h, out] = profile(d, isBand ? BAND_PROFILE : isStand ? STAND_PROFILE : COLLAR_PROFILE);
     if (isStand) {
       const top = STAND_PROFILE[STAND_PROFILE.length - 1][1];
-      const need = Math.max(top, standTop - P[loop[best] * 3 + 1]);
+      const yN = P[loop[best] * 3 + 1];
+      const need = Math.min(top + 30, Math.max(top, standTopY[best] + top - yN));
       h *= need / top;
     }
     // Kragenspitzen vorne: der Fall spreizt sich zur Knopfleiste hin ab
@@ -676,6 +684,10 @@ export function smooth(g, iters = 60) {
 // Ärmel: ab der Schulter direkt aus dem Schnittteil als glatte Röhre geformt –
 // Länge aus der Schnittlänge, Umfang aus der Schnittbreite (kein Stauchen, keine Falten).
 // Zur Schulter hin weich ins Simulierte übergeblendet.
+// Ab wo (mm entlang des Arms ab Schulter) der Ärmel als glatte Röhre geformt wird, und über welche Länge übergeblendet
+const SLEEVE_BLEND = [25, 60];
+const SLEEVE_SLIM = 0.86;
+const SLEEVE_FLAT = 0.88;
 function roundSleeves(g) {
   const { P, m, meshes } = g;
   for (const [id, side] of [['sleeve_l', 1], ['sleeve_r', -1]]) {
@@ -735,21 +747,26 @@ function roundSleeves(g) {
     for (let k = 0; k < n; k++) {
       const [u, v] = ms.uv2d[k];
       const t = c0 + (v - vTop);
-      const w = Math.max(0, Math.min(1, (t - 55) / 55));
+      const w = Math.max(0, Math.min(1, (t - SLEEVE_BLEND[0]) / SLEEVE_BLEND[1]));
       if (w === 0) continue;
       const w2 = w * w * (3 - 2 * w);
       const h = hw(v);
-      let r = Math.max(h / Math.PI, m.armR + 4);
+      // Nur Ansicht: Röhre etwas schlanker als der volle Stoffumfang (echter Stoff legt sich an den Arm
+      // und fällt in weiche Falten) und vorne/hinten leicht flacher – sonst wirkt der Ärmel aufgebläht.
+      const r = Math.max((h / Math.PI) * SLEEVE_SLIM, m.armR + 4);
+      // Querschnitt: vorne/hinten Radius r (kein Aufblähen), nach unten zur Achsel hin länglich (a),
+      // damit die Unterseite ohne Zipfel in die Seitennaht läuft.
+      let a = r;
       if (flare && flare.rA > r) {
         const s = Math.max(0, Math.min(1, (t - flare.tA) / 90));
-        r += (flare.rA - r) * (1 - s * s * (3 - 2 * s));
+        a += (flare.rA - r) * (1 - s * s * (3 - 2 * s));
       }
       const ph = Math.max(-1, Math.min(1, ((u - uTop) * frontSign) / h)) * Math.PI;
-      const cx = jx + dx * t + ux * (off - r);
-      const cy = jy + dy * t + uy * (off - r);
-      const tx = cx + r * Math.cos(ph) * ux;
-      const ty = cy + r * Math.cos(ph) * uy;
-      const tz = r * Math.sin(ph);
+      const cx = jx + dx * t + ux * (off - a);
+      const cy = jy + dy * t + uy * (off - a);
+      const tx = cx + a * Math.cos(ph) * ux;
+      const ty = cy + a * Math.cos(ph) * uy;
+      const tz = r * SLEEVE_FLAT * Math.sin(ph);
       const i = (ms.offset + k) * 3;
       P[i] += (tx - P[i]) * w2;
       P[i + 1] += (ty - P[i + 1]) * w2;
