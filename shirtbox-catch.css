@@ -173,3 +173,35 @@ html.sbc-lock, html.sbc-lock body { overflow: hidden; }
 .sbc-hud .sbc-time { letter-spacing: .05em; }
 .sbc-card button.sbc-switch { margin-top: 8px; }
 .sbc-hud .sbc-time.sbc-hearts { color: #ff2d55; text-shadow: 0 0 10px rgba(255, 45, 85, .8); letter-spacing: .12em; }
+
+/* Drittes Spiel KNOPF HOCH */
+.sbc-ask { overflow-y: auto; }
+.sbc-ask-card.sbc-choose { width: min(680px, 100%); }
+.sbc-games { grid-template-columns: repeat(3, 1fr); }
+.sbc-games .sbc-game-btn:nth-child(3) { border-color: rgba(45, 212, 191, .75); background: linear-gradient(160deg, rgba(45, 212, 191, .26), rgba(255, 210, 63, .12)); box-shadow: 0 0 16px rgba(45, 212, 191, .35); }
+.sbc-games .sbc-game-btn b { letter-spacing: .08em; }
+.sbc-switches { display: flex; gap: 8px; }
+.sbc-switches button { flex: 1; min-width: 0; padding: 0 6px; font-size: 14px; }
+@media (max-width: 600px) {
+  .sbc-ask-card.sbc-choose { padding: 16px; }
+  .sbc-choose > img { width: 40px; height: 40px; }
+  .sbc-games { grid-template-columns: 1fr; gap: 8px; }
+  .sbc-games .sbc-game-btn { display: grid; grid-template-columns: 116px 1fr; column-gap: 12px; text-align: left; align-items: center; padding: 8px; min-height: 0; }
+  .sbc-games .sbc-prev { grid-row: 1 / span 2; margin: 0; }
+  .sbc-games .sbc-game-btn b { align-self: end; font-size: 17px; }
+  .sbc-games .sbc-game-btn small { align-self: start; }
+}
+.sbc-ask-card.sbc-choose h2 { text-align: center; max-width: none; }
+.sbc-brand em { white-space: nowrap; }
+@media (max-width: 520px) {
+  .sbc-brand { gap: 6px; }
+  .sbc-brand em { font-size: 10px; letter-spacing: .08em; padding: 3px 7px; }
+  .sbc-tools { gap: 5px; }
+  .sbc-layer { padding: 8px; }
+  .sbc-card { padding: 10px 16px; max-height: 100%; overflow-y: auto; }
+  .sbc-card p { margin: 4px 0; }
+  .sbc-card button { min-height: 44px; margin-top: 6px; }
+  .sbc-badge { margin-bottom: 4px; padding: 4px 12px; }
+  .sbc-new { font-size: 17px; }
+  .sbc-final { font-size: 40px; margin: 2px 0; }
+}
