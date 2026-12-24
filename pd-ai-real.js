@@ -10,12 +10,12 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=35';
-import { buildPattern } from './pd-pattern.js?v=35';
-import { parseIdea } from './pd-ai.js?v=35';
-import { MODEL, txt } from './pd-model.js?v=35';
-import { KI_SCHUTZREGEL } from './pd-schutz.js?v=35';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, willWeiss, willGrauesShirt, aenderung } from './pd-wunsch.js?v=35';
+import { CONFIG } from './pd-config.js?v=36';
+import { buildPattern } from './pd-pattern.js?v=36';
+import { parseIdea } from './pd-ai.js?v=36';
+import { MODEL, txt } from './pd-model.js?v=36';
+import { KI_SCHUTZREGEL } from './pd-schutz.js?v=36';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, willWeiss, willGrauesShirt, aenderung } from './pd-wunsch.js?v=36';
 
 const W = 1536;
 const H = 1024;
@@ -263,7 +263,10 @@ function pieceMask(pattern, pls) {
 }
 
 // schlechtestes Teil zählt (nicht der Durchschnitt)
+// Weiss gewünscht: gebrochenes Weiss der KI (z. B. 240) ist Shirt, nur das dunklere Vorlagen-Grau ist "leer"
+const restTest = (weissOk) => (weissOk ? isBg : isGrey);
 function greyShare(img, pattern, pls, weissOk = false) {
+  const leer = restTest(weissOk);
   const c = imgCanvas(img);
   const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
   let worst = 0;
@@ -274,7 +277,7 @@ function greyShare(img, pattern, pls, weissOk = false) {
     for (let i = 0; i < d.length; i += 4) {
       if (md[i] < 128) continue;
       n++;
-      if (isGrey(d, i) || (!weissOk && d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245)) grey++;
+      if (leer(d, i) || (!weissOk && d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245)) grey++;
     }
     if (n) worst = Math.max(worst, grey / n);
   }
@@ -367,7 +370,8 @@ export function smoothFill(d, fill, w, h) {
   }
 }
 
-function fillGrey(img, pattern, pls) {
+function fillGrey(img, pattern, pls, weissOk = false) {
+  const leer = restTest(weissOk);
   const c = imgCanvas(img);
   const ctx = c.getContext('2d', { willReadFrequently: true });
   const id = ctx.getImageData(0, 0, W, H);
@@ -379,7 +383,7 @@ function fillGrey(img, pattern, pls) {
   // Nur Vorlagen-Reste auffüllen, die vom Rand des Teils her erreichbar sind. Graue Stellen IM Motiv
   // (grauer Elefant, Schatten in weissem Fell, silberne Schrift) bleiben unverändert.
   const st = [];
-  const push = (p) => { if (md[p * 4] >= 128 && !fill[p] && isGrey(d, p * 4)) { fill[p] = 1; todo++; st.push(p); } };
+  const push = (p) => { if (md[p * 4] >= 128 && !fill[p] && leer(d, p * 4)) { fill[p] = 1; todo++; st.push(p); } };
   for (let y = 1; y < H - 1; y++)
     for (let x = 1; x < W - 1; x++) {
       const p = y * W + x;
@@ -505,7 +509,7 @@ export function fitShape(d, w, h, inPiece, R) {
 
 // Wo hat die KI den Ärmel wirklich gemalt? Grösste zusammenhängende bemalte Fläche im Bereich
 // (Raster 6 px; kleine Stücke wie Beschriftungen fallen weg). Liefert das umschliessende Rechteck.
-export function findBlob(d, w, h, area, cell = 6) {
+export function findBlob(d, w, h, area, cell = 6, leer = isGrey) {
   const gx0 = Math.floor(area.x / cell);
   const gy0 = Math.floor(area.y / cell);
   const gw = Math.floor(area.w / cell);
@@ -518,7 +522,7 @@ export function findBlob(d, w, h, area, cell = 6) {
       for (let y = (gy0 + j) * cell; y < (gy0 + j + 1) * cell && y < h; y += 2)
         for (let x = (gx0 + i) * cell; x < (gx0 + i + 1) * cell && x < w; x += 2) {
           k++;
-          if (!isGrey(d, (y * w + x) * 4)) n++;
+          if (!leer(d, (y * w + x) * 4)) n++;
         }
       on[j * gw + i] = k && n / k > 0.6 ? 1 : 0;
     }
@@ -590,7 +594,7 @@ export function fillFromEdge(ctx, f, test = unpainted) {
   const grow = fill.slice();
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (fill[y * w + x]) continue;
-    if (!isGrey(d, (y * w + x) * 4)) continue;
+    if (!(test === unpainted ? isGrey : test)(d, (y * w + x) * 4)) continue;
     for (let dy = -2; dy <= 2 && !grow[y * w + x]; dy++) for (let dx = -2; dx <= 2; dx++) {
       const xx = x + dx, yy = y + dy;
       if (xx >= 0 && yy >= 0 && xx < w && yy < h && fill[yy * w + xx]) { grow[y * w + x] = 1; n++; break; }
@@ -622,12 +626,13 @@ function normalize(img, pls, pattern = null, weissOk = false) {
       // Die KI malt Ärmel oft deutlich kleiner/verschoben: in seiner Bildhälfte (rechts, oben bzw. unten) suchen
       const top = pl.oy + pl.h / 2 < H / 2;
       const area = { x: W / 2 - 40, y: top ? 0 : H / 2, w: W / 2 + 40, h: H / 2 };
-      const f = findBlob(d, W, H, area);
-      if (!f) continue;
+      const f = findBlob(d, W, H, area, 6, restTest(weissOk));
+      // Viel kleiner als der Ärmel? Dann ist es nur das Motiv, nicht der Ärmel: NIE auf den ganzen Ärmel vergrössern.
+      if (!f || f.w < R.w * 0.55 || f.h < R.h * 0.55) continue;
       // Leere Ecken/Fransen der KI-Form weich auffüllen, dann die GANZE gemalte Fläche mittig auf das
       // Seitenverhältnis des Ärmel-Rechtecks (inkl. Beschnitt) bringen und das ganze Rechteck damit füllen:
       // bis über alle Kanten, ohne Lücken, ohne Streifen, die Mitte der KI liegt genau auf der Mitte des Ärmels.
-      fillFromEdge(src.getContext('2d', { willReadFrequently: true }), f, weissOk ? isGrey : unpainted);
+      fillFromEdge(src.getContext('2d', { willReadFrequently: true }), f, weissOk ? isBg : unpainted);
       const crop = centerCrop(f, R.w / R.h);
       ctx.fillStyle = GREY;
       ctx.fillRect(R.x, R.y, R.w, R.h);
@@ -723,7 +728,7 @@ async function callChecked(prompt, blob, pattern, pls, retry, wish = '', photo =
       share = s2;
     }
   }
-  return photo ? img : fillGrey(img, pattern, pls);
+  return photo ? img : fillGrey(img, pattern, pls, weissOk);
 }
 
 // ---------- KI-Aufruf ----------
