@@ -14,13 +14,18 @@ const ORT_VORNE_IM_SATZ = /^(?:(?:auf|an|am|beim|bei|im|in|der|den|dem|die|das|b
 const GANZES_SHIRT = /shirt|polo|hintergrund|grundfarbe|(ü|ue)berall|alles|komplett/i;
 const BEZUG = /^(darunter|dar(ü|ue)ber|daneben|dort|dazu|davor|dahinter|darauf|drauf|drunter|dr(ü|ue)ber)/i;
 
+// 'l' / 'r', wenn genau eine Seite genannt ist
+const seite = (t) => { const l = /\blink/i.test(t); const r = /\brecht/i.test(t); return l && !r ? 'l' : r && !l ? 'r' : ''; };
+
 // → [{ text, orte: ['front'|'back'|'sleeve'|'trim', …] }]
 export function auftraege(wunsch) {
   const zitate = [];
   const text = String(wunsch || '').replace(/["„“”«»][^"„“”«»\n]{1,120}["„“”«»]/g, (m) => `\u0001${zitate.push(m) - 1}\u0002`);
   const zurueck = (s) => s.replace(/\u0001(\d+)\u0002/g, (_, i) => zitate[i]);
   const out = [];
-  for (const satz of text.split(/\n+|(?<=[!?;])\s+|(?<=[^\d\s]\.)\s+/)) {
+  // Nach "Nummer 10." beginnt ein neuer Satz, bei "1. FC" oder "1. August" nicht
+  const neuerSatz = /(?<=\d\.)\s+(?=(?:Auf|Am|An|Im|In|Vorne?|Hinten|Der|Die|Das|Den|Dem|Ein|Eine|Einen|Kein|Keine|Ohne|Mit|Und|Link|Recht|Beide|Kragen|Ärmel|Aermel|Shirt|Hintergrund|Darunter|Darüber|Daneben|Dazu|Alles|Alle|Bitte|Nur|Oben|Unten|Vorder|Rück)[\wäöü]*(?![\wäöü]))/;
+  for (const satz of text.split(new RegExp(`\\n+|(?<=[!?;])\\s+|(?<=[^\\d\\s]\\.)\\s+|${neuerSatz.source}`))) {
     const s = satz.replace(/^\s*(?:Änderung:\s*|[-•*]\s+)/i, '').replace(/[.;]\s*$/, '').trim();
     if (!s) continue;
     // Atome mit ihrem Trennwort davor
@@ -39,7 +44,7 @@ export function auftraege(wunsch) {
       if (akt.nurOrt) dazu(); // "vorne und hinten ein Löwe"
       else if (!o.length && (akt.fuehrt || !akt.orte.length)) dazu(); // "vorne ein Löwe und ein Berg"
       else if (o.length && neu.nurOrt) dazu(); // "ein Löwe vorne und hinten"
-      else if (o.length && akt.orte.length && o.every((x) => akt.orte.includes(x))) dazu();
+      else if (o.length && akt.orte.length && o.every((x) => akt.orte.includes(x)) && !(seite(t) && seite(akt.text) && seite(t) !== seite(akt.text))) dazu();
       else if (o.length && !akt.orte.length && und && !neu.fuehrt && !GANZES_SHIRT.test(akt.text)) dazu(); // "Flagge und Kreuz auf dem Ärmel"
       else satzListe.push((akt = neu));
     }
@@ -87,6 +92,16 @@ export function kontrollliste(wunsch) {
 
 // Aufträge für die Ärmel (nur diese gehen an die Ärmel-KI)
 export const aermelWunsch = (wunsch) => auftraege(wunsch).filter((a) => a.orte.includes('sleeve')).map((a) => a.text).join('\n');
+
+// Welche Ärmel sollen überhaupt etwas bekommen? ("der rechte Ärmel bleibt leer" zählt nicht)
+export function aermelSeiten(wunsch) {
+  const s = { l: false, r: false };
+  for (const a of auftraege(wunsch).filter((x) => x.orte.includes('sleeve'))) {
+    const nichts = /\b(leer|nichts|unbedruckt|frei|neutral|kein(?:e|en|em|er)?|ohne|weglassen|entfernen)\b/i.test(a.text);
+    for (const k of seite(a.text) ? [seite(a.text)] : ['l', 'r']) s[k] = !nichts;
+  }
+  return s;
+}
 
 // ---------- Farben, die mit der leeren Vorlage verwechselt werden könnten ----------
 export const willWeiss = (w) => /wei(ss|ß)|white|schnee|wolke|creme|cr(è|e)me|elfenbein/i.test(w || '');

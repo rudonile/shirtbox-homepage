@@ -10,12 +10,12 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=37';
-import { buildPattern } from './pd-pattern.js?v=37';
-import { parseIdea } from './pd-ai.js?v=37';
-import { MODEL, txt } from './pd-model.js?v=37';
-import { KI_SCHUTZREGEL } from './pd-schutz.js?v=37';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, willWeiss, willGrauesShirt, aenderung } from './pd-wunsch.js?v=37';
+import { CONFIG } from './pd-config.js?v=38';
+import { buildPattern } from './pd-pattern.js?v=38';
+import { parseIdea } from './pd-ai.js?v=38';
+import { MODEL, txt } from './pd-model.js?v=38';
+import { KI_SCHUTZREGEL } from './pd-schutz.js?v=38';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, aermelSeiten, willWeiss, willGrauesShirt, aenderung } from './pd-wunsch.js?v=38';
 
 const W = 1536;
 const H = 1024;
@@ -207,33 +207,51 @@ export function photoNote(wish) {
     'AUSNAHME: Zeigt das Foto eine bekannte Marke oder ein Firmenlogo einer bekannten Marke, ein Vereins- oder Ligawappen, eine Figur aus Film/Comic/Spiel oder eine berühmte Person, übernimm genau diese Teile NICHT (siehe RECHTE) und gestalte dort ein eigenes, neutrales Motiv.';
 }
 
-// Referenz für die Ärmel: Bei einem einfarbigen Shirt nur die Farbe zeigen, ohne Motive – sonst schreibt die KI z. B. die
-// Rückennummer auch auf den Ärmel. Soll der Ärmel etwas von vorne/hinten übernehmen, bleibt die ganze Referenz.
+// Einfarbiges Shirt? Dann die genaue Farbe (rgb), sonst null. Entscheidend sind die Ränder der Teile:
+// Dort liegt der Hintergrund. Streifen, Verläufe und Muster fallen damit durch.
+export function einfarbig(pattern, bodyImg) {
+  const c = imgCanvas(bodyImg);
+  const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  const pls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
+  const pts = [];
+  for (const pl of pls)
+    for (let y = Math.ceil(pl.oy + pl.h * 0.4); y < pl.oy + pl.h - 4; y += 3)
+      for (let x = Math.ceil(pl.ox + 4); x < pl.ox + pl.w - 4; x += 3)
+        if (x < pl.ox + pl.w * 0.09 || x > pl.ox + pl.w * 0.91 || y > pl.oy + pl.h * 0.94) pts.push((Math.round(y) * W + x) * 4);
+  const med = [0, 1, 2].map((k) => pts.map((i) => d[i + k]).sort((m, n) => m - n)[pts.length >> 1]);
+  const nah = pts.filter((i) => Math.abs(d[i] - med[0]) + Math.abs(d[i + 1] - med[1]) + Math.abs(d[i + 2] - med[2]) <= 42).length;
+  return nah / pts.length >= 0.97 ? med : null;
+}
+
+// Referenz für die Ärmel: beim einfarbigen Shirt nur die Farbe zeigen, ohne Motive. Soll der Ärmel etwas von
+// vorne/hinten übernehmen ("gleicher Löwe wie vorne"), bleibt die ganze Referenz.
 function sleeveReference(pattern, bodyImg, wish) {
   const w = aermelWunsch(wish);
   if (/\b(wie|gleiche?[mnrs]?|(?:der|die|das|den|dem)?selben?|auch|ebenfalls|passend)\b/i.test(w) || auftraege(wish).some((a) => a.orte.includes('sleeve') && a.orte.some((o) => o === 'front' || o === 'back'))) return bodyImg;
+  const farbe = einfarbig(pattern, bodyImg);
+  if (!farbe) return bodyImg;
   const c = imgCanvas(bodyImg);
-  const ctx = c.getContext('2d', { willReadFrequently: true });
-  const pls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
-  const hex = dominantColor(bodyImg, pls, pattern);
-  const dom = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const d = ctx.getImageData(0, 0, W, H).data;
-  const md = pieceMask(pattern, pls);
-  let all = 0;
-  let n = 0;
-  const sum = [0, 0, 0];
-  for (let i = 0; i < d.length; i += 4) {
-    if (md[i] < 128) continue;
-    all++;
-    if (Math.abs(d[i] - dom[0]) + Math.abs(d[i + 1] - dom[1]) + Math.abs(d[i + 2] - dom[2]) > 60) continue;
-    n++;
-    for (let k = 0; k < 3; k++) sum[k] += d[i + k];
-  }
-  if (!n || n / all < 0.6) return bodyImg; // Muster, Verlauf, Bild: Referenz wird gebraucht
-  ctx.fillStyle = `rgb(${sum.map((v) => Math.round(v / n)).join(',')})`;
-  for (const pl of pls) ctx.fillRect(pl.ox - MARGIN, pl.oy - MARGIN, pl.w + 2 * MARGIN, pl.h + 2 * MARGIN);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = `rgb(${farbe.join(',')})`;
+  for (const pl of Object.values(bodyLayout(pattern)).filter((p) => p.id)) ctx.fillRect(pl.ox - MARGIN, pl.oy - MARGIN, pl.w + 2 * MARGIN, pl.h + 2 * MARGIN);
   return c;
 }
+
+// Einfarbiges Shirt: Ärmel ohne Wunsch exakt in der Shirtfarbe füllen (ohne KI – da kann nichts dazuerfunden werden)
+function leereAermel(img, pattern, rf, farbe, seiten) {
+  const c = img ? imgCanvas(img) : canvas();
+  const ctx = c.getContext('2d');
+  if (!img) { ctx.fillStyle = GREY; ctx.fillRect(0, 0, W, H); }
+  const L = sleeveLayout(pattern, rf);
+  ctx.fillStyle = `rgb(${farbe.join(',')})`;
+  for (const k of ['l', 'r']) {
+    if (seiten[k]) continue;
+    const pl = L[`sleeve_${k}`];
+    ctx.fillRect(pl.ox - MARGIN, pl.oy - MARGIN, pl.w + 2 * MARGIN, pl.h + 2 * MARGIN);
+  }
+  return c;
+}
+const glatterGrund = (farbe) => (farbe ? `\n\nDER HINTERGRUND IST EINFARBIG: Fülle beide Ärmel-Rechtecke glatt und gleichmässig nur mit rgb(${farbe.join(', ')}). KEINE Pinselstriche, Farbspritzer, Streifen, Muster, Verläufe oder Schmuckränder. Darauf ausschliesslich das ausdrücklich gewünschte Ärmel-Motiv.` : '');
 
 async function sleeveTemplate(pattern, bodyImg, prevSleeves, rf = false, wish = '') {
   const L = sleeveLayout(pattern, rf);
@@ -891,10 +909,14 @@ export async function aiNewDesign({ prompt, logoImg, onStep = () => {} }) {
   const bodyPrompt = bodyAuftrag(prompt, logoNote);
   const bodyBlob = () => bodyTemplate(pattern, logoImg, prompt);
   const body = await callChecked(bodyPrompt, await bodyBlob(), pattern, bodyPls, { prompt: bodyPrompt, blob: bodyBlob }, prompt, !!logoImg);
+  const farbe = einfarbig(pattern, body);
+  const seiten = aermelSeiten(prompt);
+  if (farbe && !seiten.l && !seiten.r) return buildDesign({ body, sleeves: leereAermel(null, pattern, rf, farbe, seiten), wish: prompt, rf, logo: logoImg || null }, pattern, prompt);
   onStep('Die KI gestaltet die Ärmel passend dazu … (ca. 1 Min.)');
-  const slPrompt = sleevePrompt(rf, prompt);
+  const slPrompt = sleevePrompt(rf, prompt) + glatterGrund(farbe);
   const slBlob = () => sleeveTemplate(pattern, body, null, rf, prompt);
-  const sleeves = await callChecked(slPrompt, await slBlob(), pattern, slPls, { prompt: slPrompt, blob: slBlob }, prompt);
+  let sleeves = await callChecked(slPrompt, await slBlob(), pattern, slPls, { prompt: slPrompt, blob: slBlob }, prompt);
+  if (farbe) sleeves = leereAermel(sleeves, pattern, rf, farbe, seiten);
   return buildDesign({ body, sleeves, wish: prompt, rf, logo: logoImg || null }, pattern, prompt);
 }
 
@@ -945,12 +967,16 @@ export async function aiChangeDesign({ design, change, onStep = () => {} }) {
   }
   // Betrifft die Änderung die Ärmel nicht, bleiben sie exakt wie sie sind (spart auch einen KI-Aufruf)
   if (nur.aermelFest) return buildDesign({ body, sleeves: prev.sleeves, wish, rf, logo: prev.logo || null }, pattern, wish);
+  const farbe = einfarbig(pattern, body);
+  const seiten = aermelSeiten(wish);
+  if (farbe && !seiten.l && !seiten.r) return buildDesign({ body, sleeves: leereAermel(null, pattern, rf, farbe, seiten), wish, rf, logo: prev.logo || null }, pattern, wish);
   onStep('Die KI passt die Ärmel an … (ca. 1 Min.)');
-  const sp = sleevePrompt(rf, wish, change);
-  const sleeves = await callChecked(sp, await sleeveTemplate(pattern, body, prev.sleeves, rf, wish), pattern, slPls, {
-    prompt: sleevePrompt(rf, wish),
+  const sp = sleevePrompt(rf, wish, change) + glatterGrund(farbe);
+  let sleeves = await callChecked(sp, await sleeveTemplate(pattern, body, prev.sleeves, rf, wish), pattern, slPls, {
+    prompt: sleevePrompt(rf, wish) + glatterGrund(farbe),
     blob: () => sleeveTemplate(pattern, body, null, rf, wish),
   }, wish);
+  if (farbe) sleeves = leereAermel(sleeves, pattern, rf, farbe, seiten);
   return buildDesign({ body, sleeves, wish, rf, logo: prev.logo || null }, pattern, wish);
 }
 
