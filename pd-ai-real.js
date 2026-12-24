@@ -10,11 +10,12 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=34';
-import { buildPattern } from './pd-pattern.js?v=34';
-import { parseIdea } from './pd-ai.js?v=34';
-import { MODEL, txt } from './pd-model.js?v=34';
-import { KI_SCHUTZREGEL } from './pd-schutz.js?v=34';
+import { CONFIG } from './pd-config.js?v=35';
+import { buildPattern } from './pd-pattern.js?v=35';
+import { parseIdea } from './pd-ai.js?v=35';
+import { MODEL, txt } from './pd-model.js?v=35';
+import { KI_SCHUTZREGEL } from './pd-schutz.js?v=35';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, willWeiss, willGrauesShirt, aenderung } from './pd-wunsch.js?v=35';
 
 const W = 1536;
 const H = 1024;
@@ -22,28 +23,47 @@ const GREY = '#c8c8c8';
 
 // Polo: Die Knopfleiste liegt vorne in der Mitte unter dem Halsausschnitt (oberes Drittel). Dort darf kein Hauptmotiv sein,
 // sonst läuft z. B. ein Gesicht in die Knopfleiste und den Kragen hinein.
-const KNOPFLEISTE_REGEL = 'KNOPFLEISTE: Vorne in der Mitte, direkt unter dem Halsausschnitt, sitzt die Knopfleiste (ein senkrechter Streifen in der Mitte des Vorderteils, vom Halsausschnitt bis etwa 35 % der Höhe des Vorderteils). Das HAUPTMOTIV vorne (Foto, Gesicht, Person, Tier, grosses Logo, Schriftzug, Nummer) liegt IMMER VOLLSTÄNDIG UNTERHALB der Knopfleiste: es beginnt frühestens bei 38 % der Höhe des Vorderteils (von oben gemessen) und ragt nicht in den Halsausschnitt oder die Knopfleiste. Oben in der Mitte (Halsausschnitt und Knopfleiste) nur Hintergrund/Muster. Erlaubt ist dort nur ein kleines Brustlogo seitlich NEBEN der Knopfleiste, wenn der Kunde es wünscht.';
+const KNOPFLEISTE_REGEL = 'KNOPFLEISTE: Vorne in der Mitte, direkt unter dem Halsausschnitt, sitzt die Knopfleiste (ein senkrechter Streifen in der Mitte des Vorderteils, vom Halsausschnitt bis etwa 35 % der Höhe des Vorderteils). Das HAUPTMOTIV vorne (Foto, Gesicht, Person, Tier, grosses Logo, Schriftzug, Nummer) liegt IMMER VOLLSTÄNDIG UNTERHALB der Knopfleiste: es beginnt frühestens bei 38 % der Höhe des Vorderteils (von oben gemessen) und ragt nicht in den Halsausschnitt oder die Knopfleiste. Oben in der Mitte (Halsausschnitt und Knopfleiste) nur Hintergrund/Muster. Erlaubt ist dort nur ein kleines Brustlogo seitlich NEBEN der Knopfleiste, wenn der Kunde es wünscht. Wünscht der Kunde das Motiv ausdrücklich über das GANZE Shirt oder bis zum Hals, dann mach es so gross wie gewünscht; Gesicht, Augen und Schrift liegen trotzdem unterhalb dieses Streifens.';
 
 // Zip-Shirt: gleiche Regel wie die Knopfleiste, nur mit dem Reissverschluss vorne in der Mitte.
-const REISSVERSCHLUSS_REGEL = 'REISSVERSCHLUSS: Vorne in der Mitte, direkt unter dem Halsausschnitt, sitzt ein Reissverschluss (ein schmaler senkrechter Streifen in der Mitte des Vorderteils, vom Halsausschnitt bis etwa 35 % der Höhe des Vorderteils). Den Reissverschluss NICHT zeichnen. Das HAUPTMOTIV vorne (Foto, Gesicht, Person, Tier, grosses Logo, Schriftzug, Nummer) liegt IMMER VOLLSTÄNDIG UNTERHALB des Reissverschlusses: es beginnt frühestens bei 38 % der Höhe des Vorderteils (von oben gemessen) und ragt nicht in den Halsausschnitt oder den Reissverschluss. Oben in der Mitte (Halsausschnitt und Reissverschluss) nur Hintergrund/Muster. Erlaubt ist dort nur ein kleines Brustlogo seitlich NEBEN dem Reissverschluss, wenn der Kunde es wünscht.';
+const REISSVERSCHLUSS_REGEL = 'REISSVERSCHLUSS: Vorne in der Mitte, direkt unter dem Halsausschnitt, sitzt ein Reissverschluss (ein schmaler senkrechter Streifen in der Mitte des Vorderteils, vom Halsausschnitt bis etwa 35 % der Höhe des Vorderteils). Den Reissverschluss NICHT zeichnen. Das HAUPTMOTIV vorne (Foto, Gesicht, Person, Tier, grosses Logo, Schriftzug, Nummer) liegt IMMER VOLLSTÄNDIG UNTERHALB des Reissverschlusses: es beginnt frühestens bei 38 % der Höhe des Vorderteils (von oben gemessen) und ragt nicht in den Halsausschnitt oder den Reissverschluss. Oben in der Mitte (Halsausschnitt und Reissverschluss) nur Hintergrund/Muster. Erlaubt ist dort nur ein kleines Brustlogo seitlich NEBEN dem Reissverschluss, wenn der Kunde es wünscht. Wünscht der Kunde das Motiv ausdrücklich über das GANZE Shirt oder bis zum Hals, dann mach es so gross wie gewünscht; Gesicht, Augen und Schrift liegen trotzdem unterhalb dieses Streifens.';
 
 const BODY_RULES = txt(`WICHTIG – dies sind KEINE fertigen Shirts, sondern zwei flache Schnittteile eines Polo-Shirts für Allover-Sublimationsdruck:
 Links das VORDERTEIL (von aussen gesehen, oben der Halsausschnitt; die linke Brust des Trägers ist im Bild rechts, die rechte Brust links).
 Rechts das RÜCKENTEIL (von aussen gesehen, oben der Nacken; links im Bild ist die linke Seite des Trägers).
 Jedes Teil steht in einem RECHTECK (weiss = das Schnittteil, leicht grau getönt = Ecken, die beim Zuschnitt weggeschnitten werden). Fülle JEDES RECHTECK VOLLSTÄNDIG bis in alle vier Ecken und Kanten – auch die getönten Ecken mit dem Hintergrund/Muster. Kein Rahmen, kein Rand, keine Kontur, keine Umrisslinie. Lage und Grösse der Rechtecke exakt beibehalten. Alles ausserhalb der Rechtecke bleibt mittelgrau.
 Motive, Figuren, Texte und Nummern NUR auf die weisse Fläche und mit etwas Abstand zu deren Umriss (Halsausschnitt, Armlöcher, Schultern, Seiten, Saum), damit beim Zuschnitt nichts angeschnitten wird. In den getönten Ecken nur Hintergrund/Muster.
-Die beiden Teile werden an den Seiten zusammengenäht und stehen im Bild genau auf gleicher Höhe (Saum unten auf derselben Linie). Alles, was um das Shirt herumläuft (Streifen, Bänder, Wellen, Farbverläufe, Flächen), muss auf Vorder- und Rückenteil auf EXAKT derselben Bildhöhe liegen, gleich breit sein und an den Aussenkanten nahtlos ineinander übergehen – also waagrecht von Kante zu Kante, keine schrägen oder versetzten Linien zwischen vorne und hinten.
-Flache Druckgrafik: keine Schatten, Falten, Nähte, Knöpfe, Kragen, Stoffstruktur oder Fotoeffekte, keine Menschen.
+Die beiden Teile werden an den Seiten zusammengenäht und stehen im Bild genau auf gleicher Höhe (Saum unten auf derselben Linie). Alles, was um das Shirt herumläuft (Streifen, Bänder, Wellen, Farbverläufe, Flächen), muss auf Vorder- und Rückenteil auf EXAKT derselben Bildhöhe liegen, gleich breit sein und an den Aussenkanten nahtlos ineinander übergehen – ohne Versatz zwischen vorne und hinten. Wünscht der Kunde schräge, diagonale oder senkrechte Linien, dann genau so umsetzen.
+Das Bild ist eine flache Druckvorlage, KEIN Foto eines Shirts: keine Stofffalten, Nähte, Knöpfe, Kragen, Stoffstruktur und kein Model, das ein Shirt trägt. Motive selbst dürfen Menschen, Schatten, Tiefe oder Fotorealismus haben, wenn der Kunde das wünscht.
 ${MODEL.id === 'tshirt' ? 'Das Halsbündchen wird separat genäht – nicht zeichnen.' : 'Kragen und Knopfleiste werden separat genäht – nicht zeichnen.'}
 ${MODEL.id === 'tshirt' ? '' : MODEL.id === 'zip' ? REISSVERSCHLUSS_REGEL : KNOPFLEISTE_REGEL}
 SAUM: Das Design läuft bis ganz unten an die Unterkante jedes Rechtecks. Unten KEIN einfarbig grauer Boden, keine graue Strasse, kein grauer Streifen und kein leerer Rand – Skylines, Landschaften und Muster gehen bis zur Unterkante.
 Die ÄRMEL sind NICHT in diesem Bild, sie werden separat gestaltet: Alles, was der Kunde für die Ärmel wünscht (z. B. Flagge, Logo oder Text am Ärmel), hier NICHT zeichnen – auch nicht am Rand von Vorder- oder Rückenteil.
-Setze JEDES Detail des Kundenwunsches für Vorder- und Rückseite genau um (Farben, Motive, Texte mit exakter Schreibweise, Nummern, Position, Grösse, Stil). Füge nichts hinzu, was nicht gewünscht ist.`) + KI_SCHUTZREGEL;
+Diese technischen Regeln betreffen nur Form und Lage der Teile. WAS gezeichnet wird, bestimmt allein der Kundenwunsch.`) + KI_SCHUTZREGEL;
 
 // Gilt für jeden Aufruf: das Grau ist nur der Bildhintergrund, nie Teil des Designs.
 const NO_GREY = `
-GANZ WICHTIG: Das mittelgraue Feld ist NUR die leere Fläche um die Rechtecke – es gehört NICHT zum Shirt. Male NIEMALS grau in ein Rechteck und lass keine Stelle eines Rechtecks leer, weiss oder grau getönt stehen. Jedes Rechteck ist vollständig randlos gestaltet.
+GANZ WICHTIG: Das mittelgraue Feld ist NUR die leere Fläche um die Rechtecke – es gehört NICHT zum Shirt. Lass keine Stelle eines Rechtecks unbemalt (leeres Vorlagen-Weiss oder Vorlagen-Grau). Weiss und Grau sind nur dort erlaubt, wo der Kunde es wünscht oder das Motiv es braucht. Jedes Rechteck ist vollständig randlos gestaltet.
 Wenn der Kunde „Hintergrund“, „nur Hintergrund“, „leer“, „weglassen“ oder „entfernen“ sagt, heisst das: dort nur die Grundfarbe bzw. das Grundmuster des Shirts (z. B. das Blätter- oder Streifenmuster bzw. die Grundfarbe), so als wäre das Motiv nie da gewesen – NICHT grau, NICHT weiss, NICHT leer.`;
+
+// Oberste Regel für jeden Aufruf: der Kundenwunsch gilt wörtlich.
+export const EXAKT = `OBERSTE REGEL – DER KUNDENWUNSCH IST EIN VERBINDLICHER AUFTRAG:
+- Setze jeden einzelnen Punkt wörtlich um. Nichts weglassen, nichts abschwächen, nichts umdeuten, nichts durch eigene Ideen ersetzen.
+- Nichts hinzufügen, was nicht verlangt ist: keine zusätzlichen Motive, Texte, Logos, Verzierungen oder Farben.
+- Anzahl exakt (drei = genau 3), Farben exakt wie genannt, Position und Grösse exakt wie genannt, Schrift buchstabengenau.
+- Was für vorne verlangt ist, kommt nur nach vorne; was für hinten verlangt ist, nur nach hinten.
+- „kein“, „ohne“ und „nur“ streng befolgen.
+- Nur was der Kunde offen lässt, gestaltest du passend und zurückhaltend selbst.
+- Einzige Ausnahme sind geschützte Inhalte (Abschnitt RECHTE).`;
+// Auftrag für Vorder- und Rückenteil: Wunsch zuerst, Technik in der Mitte, Kontrolle am Schluss
+export function bodyAuftrag(wish, note = '', change = '') {
+  const kopf = change
+    ? `AUFTRAG: Im Bild ist ein fertiges Design. ÄNDERE NUR DAS FOLGENDE, alles andere bleibt exakt gleich (Motive, Farben, Position, Grösse, Schrift):\n${koerperSeiten(change)}\n\nZUM VERSTÄNDNIS, der bisherige Wunsch (ist bereits umgesetzt):\n${wish}`
+    : `KUNDENWUNSCH (wörtlich):\n${koerperSeiten(wish)}`;
+  const liste = kontrollliste(change || wish);
+  return `${EXAKT}\n\n${kopf}${note}\n\nTECHNIK DER VORLAGE:\n${BODY_RULES}${NO_GREY}` +
+    (liste ? `\n\nKONTROLLE VOR DEM ABGEBEN – jeder Punkt muss im Bild erfüllt sein${change ? ', und sonst darf sich nichts geändert haben' : ' (bei Widerspruch gilt der spätere Punkt)'}:\n${liste}` : '');
+}
 
 const sleeveRules = (rf) => txt(`WICHTIG – links im Bild sind Vorderteil und Rückenteil eines Polo-Shirts als fertig gestaltete, flache Schnittteile: nur REFERENZ, nicht verändern.
 Rechts sind die zwei ÄRMEL als flache Schnittteile (oben die Ärmelkugel/Schulter, unten der Ärmelsaum): das OBERE Teil ist der ${rf ? 'RECHTE' : 'LINKE'} Ärmel, das UNTERE Teil ist der ${rf ? 'LINKE' : 'RECHTE'} Ärmel des Trägers (steht auch als Beschriftung im grauen Feld darüber), beide von aussen gesehen. Links und rechts NIE verwechseln: „${rf ? 'rechter' : 'linker'} Ärmel“ = OBERES Teil, „${rf ? 'linker' : 'rechter'} Ärmel“ = UNTERES Teil. Die Beschriftungen unverändert stehen lassen.
@@ -52,7 +72,7 @@ Jeder Ärmel ist ein weisses RECHTECK – der Ärmel wird später exakt daraus z
 Hintergrund der Ärmel: dieselbe Grundfarbe und – falls vorhanden – dasselbe flächige Muster (z. B. Streifen, Farbverlauf) wie die Referenz, damit das Polo zusammenpasst.
 Einzelne Motive, Figuren, Logos, Texte oder Nummern der Referenz (z. B. ein Tier vorne oder hinten) NICHT auf die Ärmel kopieren. Keine eigenen Verzierungen erfinden.
 Auf die Ärmel kommt NUR, was der Kunde ausdrücklich für die Ärmel wünscht – genau EINMAL pro gewünschtem Ärmel (oberes Teil = ${rf ? 'RECHTER' : 'LINKER'} Ärmel, unteres Teil = ${rf ? 'LINKER' : 'RECHTER'} Ärmel), exakt zentriert auf der Aussenseite, nicht wiederholt, nicht gekachelt. Sagt der Kunde nichts zu den Ärmeln: KEIN Aufdruck, nur Grundfarbe/Hintergrund des Shirts.
-Flache Druckgrafik: keine Schatten, Falten, Nähte oder Fotoeffekte.`) + KI_SCHUTZREGEL;
+Flache Druckvorlage: keine Stofffalten oder Nähte.`) + KI_SCHUTZREGEL;
 
 // ---------- Vorlagen ----------
 function pathMm(ctx, poly, place) {
@@ -130,7 +150,9 @@ export function sleeveLayout(pattern, rf = false) {
 
 // Wo kommt das Kundenfoto hin? Ohne Angabe gross mitten auf die Brust (es ist das Hauptmotiv).
 export function photoSpot(wish = '') {
-  const t = String(wish).toLowerCase();
+  // Nur der Auftrag, in dem das Foto vorkommt, bestimmt Ort und Grösse ("Foto hinten, vorne Schriftzug", "kleine Sterne")
+  const foto = auftraege(wish).filter((a) => /foto|bild|logo|wappen|emblem|motiv/i.test(a.text));
+  const t = (foto.length ? foto.map((a) => a.text).join(' ') : String(wish)).toLowerCase();
   const back = /(rück|rueck|hinten)/.test(t) && !/(vorne|vorder|brust)/.test(t);
   const small = /(klein|logo|brust ?links|linke brust|wappen|emblem)/.test(t) && !/(gross|groß|ganze|riesig)/.test(t);
   return { piece: back ? 'back' : 'front', small };
@@ -241,7 +263,7 @@ function pieceMask(pattern, pls) {
 }
 
 // schlechtestes Teil zählt (nicht der Durchschnitt)
-function greyShare(img, pattern, pls) {
+function greyShare(img, pattern, pls, weissOk = false) {
   const c = imgCanvas(img);
   const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
   let worst = 0;
@@ -252,7 +274,7 @@ function greyShare(img, pattern, pls) {
     for (let i = 0; i < d.length; i += 4) {
       if (md[i] < 128) continue;
       n++;
-      if (isGrey(d, i) || (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245)) grey++;
+      if (isGrey(d, i) || (!weissOk && d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245)) grey++;
     }
     if (n) worst = Math.max(worst, grey / n);
   }
@@ -354,12 +376,16 @@ function fillGrey(img, pattern, pls) {
   const N = W * H;
   const fill = new Uint8Array(N);
   let todo = 0;
-  for (let p = 0; p < N; p++) {
-    if (md[p * 4] >= 128 && isGrey(d, p * 4)) {
-      fill[p] = 1;
-      todo++;
+  // Nur Vorlagen-Reste auffüllen, die vom Rand des Teils her erreichbar sind. Graue Stellen IM Motiv
+  // (grauer Elefant, Schatten in weissem Fell, silberne Schrift) bleiben unverändert.
+  const st = [];
+  const push = (p) => { if (md[p * 4] >= 128 && !fill[p] && isGrey(d, p * 4)) { fill[p] = 1; todo++; st.push(p); } };
+  for (let y = 1; y < H - 1; y++)
+    for (let x = 1; x < W - 1; x++) {
+      const p = y * W + x;
+      if (md[p * 4] >= 128 && (md[(p - 1) * 4] < 128 || md[(p + 1) * 4] < 128 || md[(p - W) * 4] < 128 || md[(p + W) * 4] < 128)) push(p);
     }
-  }
+  while (st.length) { const p = st.pop(); push(p - 1); push(p + 1); push(p - W); push(p + W); }
   if (!todo) return img;
   // Nur innerhalb der Teile auffüllen; Farben ausserhalb der Teile (Vorlagen-Grau) nicht als Quelle nehmen
   for (let p = 0; p < N; p++) if (md[p * 4] < 128 && isGrey(d, p * 4)) fill[p] = 2;
@@ -584,7 +610,7 @@ export function centerCrop(r, aspect) {
   return { x: r.x, y: r.y + (r.h - nh) / 2, w: r.w, h: nh };
 }
 
-function normalize(img, pls, pattern = null) {
+function normalize(img, pls, pattern = null, weissOk = false) {
   const c = imgCanvas(img);
   const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
   const src = imgCanvas(img);
@@ -601,7 +627,7 @@ function normalize(img, pls, pattern = null) {
       // Leere Ecken/Fransen der KI-Form weich auffüllen, dann die GANZE gemalte Fläche mittig auf das
       // Seitenverhältnis des Ärmel-Rechtecks (inkl. Beschnitt) bringen und das ganze Rechteck damit füllen:
       // bis über alle Kanten, ohne Lücken, ohne Streifen, die Mitte der KI liegt genau auf der Mitte des Ärmels.
-      fillFromEdge(src.getContext('2d', { willReadFrequently: true }), f);
+      fillFromEdge(src.getContext('2d', { willReadFrequently: true }), f, weissOk ? isGrey : unpainted);
       const crop = centerCrop(f, R.w / R.h);
       ctx.fillStyle = GREY;
       ctx.fillRect(R.x, R.y, R.w, R.h);
@@ -675,37 +701,36 @@ function fixBottomBand(c, pls) {
   });
 }
 
-// KI-Aufruf mit Prüfung: bleibt Grau in einem Teil, einmal neu auf frischer Vorlage, dann Rest füllen.
-async function callChecked(prompt, blob, pattern, pls, retry, wish = '', photo = false) {
-  let img = normalize(await callAI(prompt, blob), pls, pattern);
-  // Mit Kundenfoto: Graue/weisse Stellen können zum Foto-Motiv gehören – nichts übermalen,
-  // nur bei grossen leeren Flächen einmal neu versuchen.
-  if (photo) {
-    if (greyShare(img, pattern, pls) > 0.2 && retry) {
-      const again = normalize(await callAI(retry.prompt, await retry.blob()), pls, pattern);
-      if (greyShare(again, pattern, pls) < greyShare(img, pattern, pls)) img = again;
-    }
-    return img;
-  }
-  // Wünscht der Kunde selbst Hellgrau/Silber, ist Grau gewollt – dann nichts prüfen oder füllen.
-  if (/hellgrau|silber|melier|grau(es|e|en)? (polo|shirt)|polo in grau/i.test(wish)) return img;
-  let share = greyShare(img, pattern, pls);
-  for (let n = 0; n < 2 && share > 0.04 && retry; n++) {
-    const again = normalize(await callAI(retry.prompt, await retry.blob()), pls, pattern);
-    const s2 = greyShare(again, pattern, pls);
+// KI-Aufruf mit Prüfung: bleibt Vorlage in einem Teil stehen, neu versuchen, dann Rest füllen.
+// Weiss zählt nur als "leer", wenn der Kunde kein Weiss wünscht (sonst würde ein weisses Shirt als Fehler gelten).
+// basis = Anteil, der im bisherigen Design schon so war (bei Änderungen).
+async function callChecked(prompt, blob, pattern, pls, retry, wish = '', photo = false, basis = 0) {
+  const weissOk = willWeiss(wish);
+  const grau = willGrauesShirt(wish);
+  const lauf = async (p, b) => normalize(await callAI(p, b), pls, pattern, weissOk || grau);
+  const anteil = (img) => greyShare(img, pattern, pls, weissOk);
+  let img = await lauf(prompt, blob);
+  // Graues Shirt gewünscht: Grau ist gewollt – nichts prüfen oder füllen.
+  if (grau) return img;
+  let share = anteil(img);
+  // Mit Kundenfoto: Graue/weisse Stellen können zum Foto-Motiv gehören – nur bei grossen leeren Flächen einmal neu.
+  const grenze = basis + (photo ? 0.2 : 0.04);
+  for (let n = 0; n < (photo ? 1 : 2) && share > grenze && retry; n++) {
+    const again = await lauf(retry.prompt, await retry.blob());
+    const s2 = anteil(again);
     if (s2 < share) {
       img = again;
       share = s2;
     }
   }
-  return fillGrey(img, pattern, pls);
+  return photo ? img : fillGrey(img, pattern, pls);
 }
 
 // ---------- KI-Aufruf ----------
 async function callAI(prompt, imageBlob) {
   const fd = new FormData();
   fd.set('mode', 'edit');
-  fd.set('prompt', prompt + NO_GREY);
+  fd.set('prompt', prompt);
   fd.set('image', imageBlob, 'schnittteile.png');
   const r = await fetch(`${CONFIG.aiEndpoint}/generate`, { method: 'POST', body: fd, signal: AbortSignal.timeout(200000) });
   const j = await r.json().catch(() => ({}));
@@ -807,24 +832,17 @@ export function markSides(text, rf) {
 }
 
 // ---------- Ärmel: nur bedrucken, wenn der Kunde es ausdrücklich wünscht ----------
-// Nur die Sätze des Kundenwunsches, die die Ärmel betreffen, gehen an die Ärmel-KI. Ohne solchen Satz bekommt
+// Nur die Aufträge des Kundenwunsches, die die Ärmel betreffen, gehen an die Ärmel-KI. Ohne solchen Satz bekommt
 // die KI gar keinen Kundenwunsch, sondern die feste Anweisung "nur Grundfarbe/Hintergrund".
-const SLEEVE_WORD = /(ä|ae)rmel|sleeve/i;
-export function sleeveWish(text) {
-  return (text || '')
-    .split(/\n+|(?<=[.!?;])\s+/)
-    .map((s) => s.replace(/^Änderung:\s*/i, '').trim())
-    .filter((s) => SLEEVE_WORD.test(s))
-    .join('\n');
-}
+export const sleeveWish = (text) => aermelWunsch(text);
 const PLAIN_SLEEVES = `ÄRMELWUNSCH DES KUNDEN: KEINER.
 Die Ärmel bekommen deshalb AUSSCHLIESSLICH die Grundfarbe bzw. den flächigen Hintergrund (z. B. Muster, Streifen, Farbverlauf) der Referenz – so als gäbe es auf dem Shirt gar keine Motive.
 KEINE Motive, Logos, Texte, Namen, Nummern, Flaggen, Wappen, Figuren, Verzierungen oder Akzentstreifen auf die Ärmel.`;
 const CENTER_SLEEVES = `Jedes gewünschte Ärmel-Motiv bzw. jeder gewünschte Ärmel-Text genau EINMAL pro gewünschtem Ärmel, exakt ZENTRIERT (waagrecht und senkrecht in der Mitte der Ärmel-Aussenseite). Was nicht ausdrücklich für die Ärmel gewünscht ist, kommt NICHT auf die Ärmel. Rest des Ärmels: Grundfarbe/Hintergrund der Referenz.`;
 export function sleevePrompt(rf, wish, change = null) {
   const all = sleeveWish(wish);
-  if (!all) return `${sleeveRules(rf)}\n\n${PLAIN_SLEEVES}`;
-  const base = `${sleeveRules(rf)}\n\n${CENTER_SLEEVES}\n\nÄRMELWUNSCH DES KUNDEN:\n${markSides(all, rf)}`;
+  if (!all) return `${sleeveRules(rf)}${NO_GREY}\n\n${PLAIN_SLEEVES}`;
+  const base = `${EXAKT}\n\n${sleeveRules(rf)}${NO_GREY}\n\n${CENTER_SLEEVES}\n\nÄRMELWUNSCH DES KUNDEN:\n${markSides(all, rf)}`;
   const now = change != null ? sleeveWish(change) : '';
   return now ? `${base}\n\nNEUE ÄNDERUNG AN DEN ÄRMELN (hat Vorrang, sonst alles beibehalten):\n${markSides(now, rf)}` : base;
 }
@@ -837,7 +855,7 @@ export async function aiNewDesign({ prompt, logoImg, onStep = () => {} }) {
   const rf = sleeveFocus(prompt) === 'r';
   const slPls = Object.values(sleeveLayout(pattern, rf));
   onStep('Die KI gestaltet Vorder- und Rückenteil … (ca. 1 Min.)');
-  const bodyPrompt = `${BODY_RULES}${logoNote}\n\nKUNDENWUNSCH:\n${prompt}`;
+  const bodyPrompt = bodyAuftrag(prompt, logoNote);
   const bodyBlob = () => bodyTemplate(pattern, logoImg, prompt);
   const body = await callChecked(bodyPrompt, await bodyBlob(), pattern, bodyPls, { prompt: bodyPrompt, blob: bodyBlob }, prompt, !!logoImg);
   onStep('Die KI gestaltet die Ärmel passend dazu … (ca. 1 Min.)');
@@ -875,15 +893,25 @@ export async function aiChangeDesign({ design, change, onStep = () => {} }) {
   const bodyPls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
   const rf = !!prev.rf; // Lage wie im bisherigen Ärmelbild
   const slPls = Object.values(sleeveLayout(pattern, rf));
+  const nur = aenderung(change);
   let body = prev.body;
   if (!sleevesOnly) {
     onStep('Die KI ändert Vorder- und Rückenteil … (ca. 1 Min.)');
-    const p = `${BODY_RULES}\n\nBISHERIGER WUNSCH:\n${prev.wish}\n\nÄNDERE NUR FOLGENDES, alles andere exakt beibehalten (Wünsche zu Ärmeln oder Kragen betreffen dieses Bild nicht):\n${change}`;
-    body = await callChecked(p, await toBlob(imgCanvas(prev.body)), pattern, bodyPls, {
-      prompt: `${BODY_RULES}${prev.logo ? photoNote(wish) : ''}\n\nKUNDENWUNSCH (gilt vollständig, die Änderung am Schluss hat Vorrang):\n${wish}`,
-      blob: () => bodyTemplate(pattern, prev.logo || null, wish),
-    }, wish, !!prev.logo);
+    const p = bodyAuftrag(prev.wish, '', change);
+    const alt = await toBlob(imgCanvas(prev.body));
+    // Bei einer Änderung nie auf die leere Vorlage zurück – sonst wäre plötzlich das ganze Design anders.
+    body = await callChecked(p, alt, pattern, bodyPls, { prompt: p, blob: () => alt }, wish, !!prev.logo, greyShare(prev.body, pattern, bodyPls, willWeiss(wish)));
+    // Nur vorne bzw. nur hinten gewünscht: das andere Teil Pixel für Pixel aus dem bisherigen Design übernehmen
+    const fest = nur.rueckenFest ? 'back' : nur.vorneFest ? 'front' : '';
+    if (fest) {
+      const pl = bodyPls.find((x) => x.id === fest);
+      const R = [Math.floor(pl.ox - MARGIN), Math.floor(pl.oy - MARGIN), Math.ceil(pl.w + 2 * MARGIN) + 1, Math.ceil(pl.h + 2 * MARGIN) + 1];
+      body = imgCanvas(body);
+      body.getContext('2d').drawImage(imgCanvas(prev.body), ...R, ...R);
+    }
   }
+  // Betrifft die Änderung die Ärmel nicht, bleiben sie exakt wie sie sind (spart auch einen KI-Aufruf)
+  if (nur.aermelFest) return buildDesign({ body, sleeves: prev.sleeves, wish, rf, logo: prev.logo || null }, pattern, wish);
   onStep('Die KI passt die Ärmel an … (ca. 1 Min.)');
   const sp = sleevePrompt(rf, wish, change);
   const sleeves = await callChecked(sp, await sleeveTemplate(pattern, body, prev.sleeves, rf), pattern, slPls, {

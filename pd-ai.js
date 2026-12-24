@@ -17,8 +17,8 @@
 //    (Farben, Muster, Teamname, Nummer, hochgeladenes Logo). Vektoren sind in
 //    jeder Auflösung gestochen scharf.
 
-import { CONFIG } from './pd-config.js?v=34';
-import { txt } from './pd-model.js?v=34';
+import { CONFIG } from './pd-config.js?v=35';
+import { txt } from './pd-model.js?v=35';
 
 const COLORS = {
   rot: '#c62828', dunkelrot: '#7f0000', bordeaux: '#6d1a36', weinrot: '#6d1a36',
@@ -26,6 +26,8 @@ const COLORS = {
   grün: '#2e7d32', gruen: '#2e7d32', dunkelgrün: '#1b5e20', hellgrün: '#8bc34a', neongrün: '#39ff14', oliv: '#556b2f',
   gelb: '#fdd835', gold: '#c9a227', orange: '#f57c00', lila: '#6a1b9a', violett: '#6a1b9a', pink: '#e91e63', rosa: '#f48fb1',
   schwarz: '#111111', weiss: '#ffffff', weiß: '#ffffff', grau: '#757575', silber: '#b0b7bf', anthrazit: '#2f3337',
+  hellgrau: '#c9ced4', dunkelgrau: '#4a4f55', hellrosa: '#f8c8dc', dunkelbraun: '#4e342e', hellbraun: '#a1887f', neongelb: '#e6ff00', neonpink: '#ff2fa0', neonorange: '#ff6a00',
+  mint: '#98e2c6', creme: '#f3ead7', petrol: '#005f6b', königsblau: '#1f3fbf', koenigsblau: '#1f3fbf', smaragd: '#047857', olive: '#556b2f', khaki: '#8a7f55', magenta: '#d5006d', cyan: '#00bcd4', dunkelorange: '#d35400', dunkellila: '#3f0f63', flieder: '#c8a2c8', kupfer: '#b5713a', bronze: '#8c6239',
   türkis: '#00acc1', tuerkis: '#00acc1', braun: '#6d4c41', beige: '#e8d9b5',
 };
 
@@ -91,6 +93,8 @@ export function parseIdea(prompt) {
       for (let j = i + 1; j <= i + 4 && j < words.length; j++) {
         const c = colorOf(words[j]);
         if (c) {
+          // "Kragen und schwarze Streifen": gebeugte Farbe vor einem anderen Hauptwort gehört nicht zum Kragen
+          if (!(words[j] in COLORS) && words[j + 1] && !/^(kragen|stehkragen|knopfleiste|reissverschluss|reißverschluss|halsbündchen|bündchen|buendchen)/.test(words[j + 1])) break;
           trim = c;
           trimIdx.add(j);
           break;
@@ -369,13 +373,13 @@ export function fileToImage(file) {
 export async function generateDesign({ prompt, imageFile, onStep }) {
   const logo = imageFile ? await fileToImage(imageFile) : null;
   if (!CONFIG.aiEndpoint) return demoDesign(prompt, logo);
-  const { aiNewDesign } = await import('./pd-ai-real.js?v=34');
+  const { aiNewDesign } = await import('./pd-ai-real.js?v=35');
   return aiNewDesign({ prompt: prompt || txt('Gestalte das Polo aus dem mitgeschickten Foto: das Motiv des Fotos gross auf der Vorderseite, Farben passend zum Foto.'), logoImg: logo, onStep });
 }
 
 // Änderung: nur das Gewünschte ändern (echte KI), Demo-KI erstellt neu
 export async function changeDesign({ design, change, fullPrompt, imageFile, onStep }) {
   if (design?.source !== 'ai') return generateDesign({ prompt: fullPrompt, imageFile, onStep });
-  const { aiChangeDesign } = await import('./pd-ai-real.js?v=34');
+  const { aiChangeDesign } = await import('./pd-ai-real.js?v=35');
   return aiChangeDesign({ design, change, onStep });
 }
