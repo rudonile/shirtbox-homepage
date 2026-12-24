@@ -10,12 +10,12 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=36';
-import { buildPattern } from './pd-pattern.js?v=36';
-import { parseIdea } from './pd-ai.js?v=36';
-import { MODEL, txt } from './pd-model.js?v=36';
-import { KI_SCHUTZREGEL } from './pd-schutz.js?v=36';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, willWeiss, willGrauesShirt, aenderung } from './pd-wunsch.js?v=36';
+import { CONFIG } from './pd-config.js?v=37';
+import { buildPattern } from './pd-pattern.js?v=37';
+import { parseIdea } from './pd-ai.js?v=37';
+import { MODEL, txt } from './pd-model.js?v=37';
+import { KI_SCHUTZREGEL } from './pd-schutz.js?v=37';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, willWeiss, willGrauesShirt, aenderung } from './pd-wunsch.js?v=37';
 
 const W = 1536;
 const H = 1024;
@@ -207,7 +207,35 @@ export function photoNote(wish) {
     'AUSNAHME: Zeigt das Foto eine bekannte Marke oder ein Firmenlogo einer bekannten Marke, ein Vereins- oder Ligawappen, eine Figur aus Film/Comic/Spiel oder eine berühmte Person, übernimm genau diese Teile NICHT (siehe RECHTE) und gestalte dort ein eigenes, neutrales Motiv.';
 }
 
-async function sleeveTemplate(pattern, bodyImg, prevSleeves, rf = false) {
+// Referenz für die Ärmel: Bei einem einfarbigen Shirt nur die Farbe zeigen, ohne Motive – sonst schreibt die KI z. B. die
+// Rückennummer auch auf den Ärmel. Soll der Ärmel etwas von vorne/hinten übernehmen, bleibt die ganze Referenz.
+function sleeveReference(pattern, bodyImg, wish) {
+  const w = aermelWunsch(wish);
+  if (/\b(wie|gleiche?[mnrs]?|(?:der|die|das|den|dem)?selben?|auch|ebenfalls|passend)\b/i.test(w) || auftraege(wish).some((a) => a.orte.includes('sleeve') && a.orte.some((o) => o === 'front' || o === 'back'))) return bodyImg;
+  const c = imgCanvas(bodyImg);
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const pls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
+  const hex = dominantColor(bodyImg, pls, pattern);
+  const dom = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const d = ctx.getImageData(0, 0, W, H).data;
+  const md = pieceMask(pattern, pls);
+  let all = 0;
+  let n = 0;
+  const sum = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) {
+    if (md[i] < 128) continue;
+    all++;
+    if (Math.abs(d[i] - dom[0]) + Math.abs(d[i + 1] - dom[1]) + Math.abs(d[i + 2] - dom[2]) > 60) continue;
+    n++;
+    for (let k = 0; k < 3; k++) sum[k] += d[i + k];
+  }
+  if (!n || n / all < 0.6) return bodyImg; // Muster, Verlauf, Bild: Referenz wird gebraucht
+  ctx.fillStyle = `rgb(${sum.map((v) => Math.round(v / n)).join(',')})`;
+  for (const pl of pls) ctx.fillRect(pl.ox - MARGIN, pl.oy - MARGIN, pl.w + 2 * MARGIN, pl.h + 2 * MARGIN);
+  return c;
+}
+
+async function sleeveTemplate(pattern, bodyImg, prevSleeves, rf = false, wish = '') {
   const L = sleeveLayout(pattern, rf);
   const c = canvas();
   const ctx = c.getContext('2d');
@@ -217,7 +245,7 @@ async function sleeveTemplate(pattern, bodyImg, prevSleeves, rf = false) {
   // klar abgesetzt von den Ärmeln (sonst vermischt die KI Referenz und Ärmel)
   const rw = W / 2 - 160;
   const rh = (rw * H) / W;
-  ctx.drawImage(bodyImg, 0, (H - rh) / 2, rw, rh);
+  ctx.drawImage(sleeveReference(pattern, bodyImg, wish), 0, (H - rh) / 2, rw, rh);
   if (prevSleeves) ctx.drawImage(prevSleeves, W / 2, 0, W / 2, H, W / 2, 0, W / 2, H);
   else {
     // Ganzes Rechteck weiss, ohne Ärmelform: Sonst malt die KI nur ungefähr die Form nach und lässt
@@ -843,7 +871,7 @@ export const sleeveWish = (text) => aermelWunsch(text);
 const PLAIN_SLEEVES = `ÄRMELWUNSCH DES KUNDEN: KEINER.
 Die Ärmel bekommen deshalb AUSSCHLIESSLICH die Grundfarbe bzw. den flächigen Hintergrund (z. B. Muster, Streifen, Farbverlauf) der Referenz – so als gäbe es auf dem Shirt gar keine Motive.
 KEINE Motive, Logos, Texte, Namen, Nummern, Flaggen, Wappen, Figuren, Verzierungen oder Akzentstreifen auf die Ärmel.`;
-const CENTER_SLEEVES = `Jedes gewünschte Ärmel-Motiv bzw. jeder gewünschte Ärmel-Text genau EINMAL pro gewünschtem Ärmel, exakt ZENTRIERT (waagrecht und senkrecht in der Mitte der Ärmel-Aussenseite). Was nicht ausdrücklich für die Ärmel gewünscht ist, kommt NICHT auf die Ärmel. Rest des Ärmels: Grundfarbe/Hintergrund der Referenz.`;
+const CENTER_SLEEVES = `Jedes gewünschte Ärmel-Motiv bzw. jeder gewünschte Ärmel-Text genau EINMAL pro gewünschtem Ärmel, exakt ZENTRIERT (waagrecht und senkrecht in der Mitte der Ärmel-Aussenseite). Was nicht ausdrücklich für die Ärmel gewünscht ist, kommt NICHT auf die Ärmel. Das Motiv selbst genau so schlicht wie beschrieben: keine Nummer, kein Text und kein Symbol darin oder daneben, wenn der Kunde es nicht verlangt. Rest des Ärmels: Grundfarbe/Hintergrund der Referenz.`;
 export function sleevePrompt(rf, wish, change = null) {
   const all = sleeveWish(wish);
   if (!all) return `${sleeveRules(rf)}${NO_GREY}\n\n${PLAIN_SLEEVES}`;
@@ -865,7 +893,7 @@ export async function aiNewDesign({ prompt, logoImg, onStep = () => {} }) {
   const body = await callChecked(bodyPrompt, await bodyBlob(), pattern, bodyPls, { prompt: bodyPrompt, blob: bodyBlob }, prompt, !!logoImg);
   onStep('Die KI gestaltet die Ärmel passend dazu … (ca. 1 Min.)');
   const slPrompt = sleevePrompt(rf, prompt);
-  const slBlob = () => sleeveTemplate(pattern, body, null, rf);
+  const slBlob = () => sleeveTemplate(pattern, body, null, rf, prompt);
   const sleeves = await callChecked(slPrompt, await slBlob(), pattern, slPls, { prompt: slPrompt, blob: slBlob }, prompt);
   return buildDesign({ body, sleeves, wish: prompt, rf, logo: logoImg || null }, pattern, prompt);
 }
@@ -919,9 +947,9 @@ export async function aiChangeDesign({ design, change, onStep = () => {} }) {
   if (nur.aermelFest) return buildDesign({ body, sleeves: prev.sleeves, wish, rf, logo: prev.logo || null }, pattern, wish);
   onStep('Die KI passt die Ärmel an … (ca. 1 Min.)');
   const sp = sleevePrompt(rf, wish, change);
-  const sleeves = await callChecked(sp, await sleeveTemplate(pattern, body, prev.sleeves, rf), pattern, slPls, {
+  const sleeves = await callChecked(sp, await sleeveTemplate(pattern, body, prev.sleeves, rf, wish), pattern, slPls, {
     prompt: sleevePrompt(rf, wish),
-    blob: () => sleeveTemplate(pattern, body, null, rf),
+    blob: () => sleeveTemplate(pattern, body, null, rf, wish),
   }, wish);
   return buildDesign({ body, sleeves, wish, rf, logo: prev.logo || null }, pattern, wish);
 }
