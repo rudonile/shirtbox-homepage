@@ -4,13 +4,13 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=38';
-import { renderPiece, layoutPieces } from './pd-render.js?v=38';
-import { generateDesign, changeDesign } from './pd-ai.js?v=38';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=38';
-import { MODEL, txt } from './pd-model.js?v=38';
-import { schutzFilter } from './pd-schutz.js?v=38';
-import { startStage } from './pd-buehne.js?v=38';
+import { buildPattern } from './pd-pattern.js?v=39';
+import { renderPiece, layoutPieces } from './pd-render.js?v=39';
+import { generateDesign, changeDesign } from './pd-ai.js?v=39';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=39';
+import { MODEL, txt } from './pd-model.js?v=39';
+import { schutzFilter } from './pd-schutz.js?v=39';
+import { startStage } from './pd-buehne.js?v=39';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
@@ -96,9 +96,22 @@ function magic(on, isChange) {
   magicTimer = setInterval(() => { i = Math.min(i + 1, texts.length - 1); $("magicText").textContent = txt(texts[i]); }, 9000);
 }
 
-async function onGenerate() {
+// Das Feld ist nach dem Absenden IMMER leer. Handy-Tastaturen und das Diktat schreiben manchmal kurz danach
+// noch einmal hinein – deshalb wird gleich mehrmals geleert, solange der Kunde nichts Neues tippt.
+let feldNeu = false;
+function feldLeeren(alt) {
+  const f = $('prompt');
+  const weg = () => { if (!feldNeu && f.value) { f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); } };
+  feldNeu = false;
+  f.value = '';
+  f.blur();
+  f.dispatchEvent(new Event('input', { bubbles: true }));
+  for (const ms of [0, 60, 250, 700, 1500]) setTimeout(() => { if (!feldNeu || f.value.trim() === alt) { feldNeu = false; weg(); } }, ms);
+}
+
+async function onGenerate(nochmals) {
   if (state.busy || !state.size) return;
-  const roh = $('prompt').value.trim();
+  const roh = typeof nochmals === 'string' ? nochmals : $('prompt').value.trim();
   const file = !state.design ? $('logo').files[0] || null : null;
   // Geschützte Namen (Marken, Vereine, Figuren, Promis) raus, BEVOR die KI startet
   const schutz = schutzFilter(roh);
@@ -116,7 +129,7 @@ async function onGenerate() {
   }
   stopDictation();
   // Das Eingabefeld ist nach dem Klick immer leer (der Text steht in der Liste darunter).
-  $('prompt').value = '';
+  feldLeeren(roh);
   state.busy = true;
   refreshButtons();
   const isChange = !!state.design;
@@ -130,18 +143,18 @@ async function onGenerate() {
   status((isChange ? 'Die KI ändert Ihr Polo … (ca. 1–2 Min.)' : 'Die KI gestaltet Ihr Polo … (ca. 2 Min.)') + ohne, 'busy');
   try {
     if (!isChange) {
-      state.design = await generateDesign({ prompt: text, imageFile: file, onStep: (t) => status(t, 'busy') });
+      state.design = await generateDesign({ prompt: text, imageFile: file, size: state.printSize, onStep: (t) => status(t, 'busy') });
       state.prompt = text;
       switchToChangeMode();
     } else {
       const fullPrompt = `${state.prompt}\n${text}`;
-      state.design = await changeDesign({ design: state.design, change: text, fullPrompt, imageFile: null, onStep: (t) => status(t, 'busy') });
+      state.design = await changeDesign({ design: state.design, change: text, fullPrompt, imageFile: null, size: state.printSize, onStep: (t) => status(t, 'busy') });
       state.prompt = fullPrompt;
     }
     const demo = state.design.source === 'demo' ? ' (Demo – die echte KI läuft nur auf shirtbox.ch.)' : '';
     status(
       isChange
-        ? `Geändert!${demo} Noch etwas anders? Einfach wieder oben hinschreiben oder sprechen.`
+        ? `Geändert!${demo}${state.design.hinweis ? ` ${state.design.hinweis}` : ''} Noch etwas anders? Einfach wieder oben hinschreiben oder sprechen.`
         : `Fertig!${demo} Drehen Sie Ihr Polo unten mit Maus oder Finger. Etwas anders? Einfach oben hinschreiben oder sprechen.`,
     );
     if (ohne) status(`${$('status').textContent}${ohne}`);
@@ -150,12 +163,19 @@ async function onGenerate() {
     $('restart2').hidden = false;
   } catch (e) {
     console.error(e);
-    // Fehler: Text zurückgeben, damit nichts verloren geht
-    if (!$('prompt').value) $('prompt').value = roh;
+    // Fehler: Das Feld bleibt leer. Der Text steht in der Liste und lässt sich mit einem Tipp nochmals senden.
     state.history.pop();
-    $('history').lastElementChild?.remove();
-    $('history').hidden = !state.history.length;
-    status(`Das hat leider nicht geklappt: ${e.message} Bitte nochmals versuchen.`, 'error');
+    const li = $('history').lastElementChild;
+    if (li) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ghost';
+      b.textContent = '↻ Nochmals senden';
+      b.style.cssText = 'display:block;margin-top:6px';
+      b.addEventListener('click', () => { if (state.busy) return; li.remove(); onGenerate(roh); });
+      li.append(b);
+    }
+    status(`Das hat leider nicht geklappt: ${e.message} Mit „Nochmals senden“ versuchen Sie es erneut.`, 'error');
   } finally {
     magic(false);
     state.busy = false;
@@ -166,10 +186,15 @@ async function onGenerate() {
 // ---------- Sprechen ----------
 let rec = null;
 function stopDictation() {
-  if (rec) rec.stop();
+  if (!rec) return;
+  // abort statt stop: stop() liefert den Text danach noch einmal und füllt das geleerte Feld wieder
+  rec.onresult = null;
+  try { rec.abort(); } catch { /* schon beendet */ }
 }
 function setupInput() {
   const box = $('keywordBox');
+  $('prompt').addEventListener('keydown', () => (feldNeu = true));
+  $('prompt').addEventListener('pointerdown', () => (feldNeu = true));
   // Knöpfe der Leiste: beim Antippen das Feld NICHT verlassen (sonst springt die Ansicht und der Tipp geht verloren)
   for (const b of box.querySelectorAll('.barBtn')) b.addEventListener('pointerdown', (e) => e.preventDefault());
   for (const b of box.querySelectorAll('[data-act="type"]')) b.addEventListener('click', () => { stopDictation(); $('prompt').focus(); });
@@ -194,6 +219,7 @@ function setupInput() {
     rec.onresult = (ev) => {
       let t = '';
       for (const r of ev.results) t += r[0].transcript;
+      feldNeu = true;
       $('prompt').value = base + t;
     };
     rec.onend = () => {
@@ -224,7 +250,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=38');
+  const { openViewer } = await import('./pd-viewer3d.js?v=39');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -233,7 +259,7 @@ async function showResult() {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=38');
+  const { openViewer } = await import('./pd-viewer3d.js?v=39');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');

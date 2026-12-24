@@ -17,11 +17,11 @@
 //    (Farben, Muster, Teamname, Nummer, hochgeladenes Logo). Vektoren sind in
 //    jeder Auflösung gestochen scharf.
 
-import { CONFIG } from './pd-config.js?v=38';
-import { txt } from './pd-model.js?v=38';
+import { CONFIG } from './pd-config.js?v=39';
+import { txt } from './pd-model.js?v=39';
 
-const COLORS = {
-  rot: '#c62828', dunkelrot: '#7f0000', bordeaux: '#6d1a36', weinrot: '#6d1a36',
+export const COLORS = {
+  rot: '#d0141e', dunkelrot: '#7f0000', bordeaux: '#6d1a36', weinrot: '#6d1a36',
   blau: '#1565c0', dunkelblau: '#0d2c6b', marine: '#0b1f4b', navy: '#0b1f4b', hellblau: '#64b5f6', himmelblau: '#64b5f6',
   grün: '#2e7d32', gruen: '#2e7d32', dunkelgrün: '#1b5e20', hellgrün: '#8bc34a', neongrün: '#39ff14', oliv: '#556b2f',
   gelb: '#fdd835', gold: '#c9a227', orange: '#f57c00', lila: '#6a1b9a', violett: '#6a1b9a', pink: '#e91e63', rosa: '#f48fb1',
@@ -370,16 +370,16 @@ export function fileToImage(file) {
 }
 
 // Neues Design: echte KI auf shirtbox.ch, sonst Demo-KI
-export async function generateDesign({ prompt, imageFile, onStep }) {
+export async function generateDesign({ prompt, imageFile, size, onStep }) {
   const logo = imageFile ? await fileToImage(imageFile) : null;
   if (!CONFIG.aiEndpoint) return demoDesign(prompt, logo);
-  const { aiNewDesign } = await import('./pd-ai-real.js?v=38');
-  return aiNewDesign({ prompt: prompt || txt('Gestalte das Polo aus dem mitgeschickten Foto: das Motiv des Fotos gross auf der Vorderseite, Farben passend zum Foto.'), logoImg: logo, onStep });
+  const { aiNewDesign } = await import('./pd-ai-real.js?v=39');
+  return aiNewDesign({ prompt: prompt || txt('Gestalte das Polo aus dem mitgeschickten Foto: das Motiv des Fotos gross auf der Vorderseite, Farben passend zum Foto.'), logoImg: logo, size, onStep });
 }
 
 // Änderung: nur das Gewünschte ändern (echte KI), Demo-KI erstellt neu
-export async function changeDesign({ design, change, fullPrompt, imageFile, onStep }) {
+export async function changeDesign({ design, change, fullPrompt, imageFile, size, onStep }) {
   if (design?.source !== 'ai') return generateDesign({ prompt: fullPrompt, imageFile, onStep });
-  const { aiChangeDesign } = await import('./pd-ai-real.js?v=38');
-  return aiChangeDesign({ design, change, onStep });
+  const { aiChangeDesign } = await import('./pd-ai-real.js?v=39');
+  return aiChangeDesign({ design, change, size, onStep });
 }
