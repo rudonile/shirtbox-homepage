@@ -10,14 +10,14 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=39';
-import { buildPattern } from './pd-pattern.js?v=39';
-import { parseIdea } from './pd-ai.js?v=39';
-import { MODEL, txt } from './pd-model.js?v=39';
-import { KI_SCHUTZREGEL } from './pd-schutz.js?v=39';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './pd-wunsch.js?v=39';
-import { shirtFarbe, farbAenderung, leereSeite } from './pd-farbe.js?v=39';
-import { massAuftraege, istAlles, istSchrift, flaechen, dicker } from './pd-masse.js?v=39';
+import { CONFIG } from './pd-config.js?v=40';
+import { buildPattern } from './pd-pattern.js?v=40';
+import { parseIdea } from './pd-ai.js?v=40';
+import { MODEL, txt } from './pd-model.js?v=40';
+import { KI_SCHUTZREGEL } from './pd-schutz.js?v=40';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './pd-wunsch.js?v=40';
+import { shirtFarbe, farbAenderung, leereSeite } from './pd-farbe.js?v=40';
+import { massAuftraege, istAlles, istSchrift, flaechen, dicker } from './pd-masse.js?v=40';
 
 const W = 1536;
 const H = 1024;
@@ -59,7 +59,9 @@ export const EXAKT = `OBERSTE REGEL – DER KUNDENWUNSCH IST EIN VERBINDLICHER A
 - Nur was der Kunde offen lässt, gestaltest du passend und zurückhaltend selbst.
 - Einzige Ausnahme sind geschützte Inhalte (Abschnitt RECHTE).`;
 // Auftrag für Vorder- und Rückenteil: Wunsch zuerst, Technik in der Mitte, Kontrolle am Schluss
-export function bodyAuftrag(wish, note = '', change = '', technik = '') {
+export function bodyAuftrag(ganzerWunsch, note = '', ganzeAenderung = '', technik = '') {
+  const wish = ohneAermel(ganzerWunsch) || 'Shirt ohne Motive auf Vorder- und Rückseite.';
+  const change = ganzeAenderung && (ohneAermel(ganzeAenderung) || ganzeAenderung);
   const kopf = change
     ? `AUFTRAG: Im Bild ist ein fertiges Design. ÄNDERE NUR DAS FOLGENDE, alles andere bleibt exakt gleich (Motive, Farben, Position, Grösse, Schrift):\n${koerperSeiten(change)}\n\nZUM VERSTÄNDNIS, der bisherige Wunsch (ist bereits umgesetzt):\n${wish}`
     : `KUNDENWUNSCH (wörtlich):\n${koerperSeiten(wish)}`;
@@ -1001,6 +1003,22 @@ function inhalt(img, leer, R) {
   for (let y = R.y + 30; y < R.y + R.h - 30; y += 2) for (let x = R.x + 30; x < R.x + R.w - 30; x += 2) { const i = (y * W + x) * 4; all++; if (abst(a, i, [b[i], b[i + 1], b[i + 2]]) > 90) n++; }
   return n / all;
 }
+// Flecken im Grund und Striche am Rand entfernen, die die KI neben das Motiv gemalt hat
+export function putzen(d, w, R, farbe) {
+  const at = (p) => ((R.y + ((p / R.w) | 0)) * w + R.x + (p % R.w)) * 4;
+  const N = R.w * R.h;
+  let stark = new Uint8Array(N);
+  for (let p = 0; p < N; p++) if (abst(d, at(p), farbe) > 125) stark[p] = 1;
+  const { lab, boxen } = flaechen(dicker(stark, R.w, R.h, 2), R.w, R.h);
+  const weg = boxen.map((b) => !!b && (b.n < N * 0.0006 || ((b.x0 < 3 || b.y0 < 3 || b.x1 > R.w - 4 || b.y1 > R.h - 4) && b.n < N * 0.02) || ((b.x1 < R.w * 0.1 || b.x0 > R.w * 0.9) && b.n < N * 0.01)));
+  const motiv = new Uint8Array(N);
+  let n = 0;
+  for (let p = 0; p < N; p++) if (lab[p] && !weg[lab[p]]) { motiv[p] = 1; n++; }
+  if (n < N * 0.004) return; // kein klares Motiv – nichts anfassen
+  const nah = dicker(motiv, R.w, R.h, 3);
+  for (let p = 0; p < N; p++) if (!nah[p]) for (let k = 0; k < 3; k++) d[at(p) + k] = farbe[k];
+}
+
 async function macheAermel({ body, pattern, wish, rf, change = null, vorher = null, onStep }) {
   const L = sleeveLayout(pattern, rf);
   const slPls = Object.values(L);
@@ -1032,7 +1050,11 @@ async function macheAermel({ body, pattern, wish, rf, change = null, vorher = nu
       const pts = [];
       for (let x = Q.x + 6; x < Q.x + Q.w - 6; x += 4) for (const y of [Q.y + 6, Q.y + Q.h - 7]) pts.push((y * W + x) * 4);
       const med = [0, 1, 2].map((k) => pts.map((i) => d[i + k]).sort((a, b) => a - b)[pts.length >> 1]);
-      if (abst(med, 0, farbe) < 90) img = faerbe(img, [Q], med, farbe);
+      if (abst(med, 0, farbe) >= 90) continue;
+      img = imgCanvas(faerbe(img, [Q], med, farbe));
+      const id = pixel(img);
+      putzen(id.data, W, Q, farbe);
+      img.getContext('2d').putImageData(id, 0, 0);
     }
     return img;
   };
@@ -1112,7 +1134,7 @@ async function trenneMotiv(body, pattern, op, maske) {
     let n = 0;
     for (let p = 0; p < N; p++) if (lab[p] && boxen[lab[p]].n >= 6 && drin[lab[p]] > boxen[lab[p]].n * 0.5) { wahl[p] = 1; n++; }
     if (n < 60) return null;
-    wahl = dicker(wahl, W, H, 3);
+    wahl = dicker(wahl, W, H, 5);
     const fill = new Uint8Array(N);
     const sprite = new ImageData(W, H);
     for (let p = 0; p < N; p++) {
@@ -1126,11 +1148,9 @@ async function trenneMotiv(body, pattern, op, maske) {
       }
       fill[p] = 1;
     }
-    for (let p = 0; p < N; p++) if (!fill[p] && md[p * 4] < 128) fill[p] = 2;
-    const src = Uint8Array.from(fill, (v) => (v ? 1 : 0));
     const plate = new ImageData(new Uint8ClampedArray(d), W, H);
-    smoothFill(plate.data, src, W, H);
-    for (let p = 0; p < N; p++) if (fill[p] !== 1) for (let k = 0; k < 4; k++) plate.data[p * 4 + k] = d[p * 4 + k];
+    // Einfarbiger Grund: genau die Shirtfarbe einsetzen, so bleibt an der alten Stelle kein Schatten
+    for (let p = 0; p < N; p++) if (fill[p] === 1) for (let k = 0; k < 3; k++) plate.data[p * 4 + k] = farbe[k];
     return { plate, sprite, alpha };
   }
   // Muster oder Bild als Hintergrund: Die KI malt die Stelle ohne das Motiv, der Unterschied ist das Motiv

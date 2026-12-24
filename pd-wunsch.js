@@ -111,6 +111,15 @@ export function kontrollliste(wunsch) {
   return s;
 }
 
+// Wunsch für Vorder- und Rückenteil: ohne die reinen Ärmel-Aufträge. Sonst malt die KI z. B. ein Stück Dartscheibe ans Armloch.
+export function ohneAermel(wunsch) {
+  return String(wunsch || '').split('\n').map((zeile) => {
+    const alle = auftraege(zeile);
+    if (!alle.some((a) => a.orte.includes('sleeve'))) return zeile;
+    return alle.filter((a) => !(a.orte.length === 1 && a.orte[0] === 'sleeve')).map((a) => a.text).join('. ');
+  }).filter((z) => z.trim()).join('\n');
+}
+
 // Aufträge für die Ärmel (nur diese gehen an die Ärmel-KI)
 export const aermelWunsch = (wunsch) => auftraege(wunsch).filter((a) => a.orte.includes('sleeve')).map((a) => a.text).join('\n');
 

@@ -1,7 +1,7 @@
 // Shirtfarbe aus dem Wunsch lesen. "T-Shirt rot" heisst: das ganze Shirt genau in EINER Farbe.
 // Diese Farbe legt das Programm fest, nicht die Bild-KI.
-import { COLORS } from './pd-ai.js?v=39';
-import { auftraege, rundum } from './pd-wunsch.js?v=39';
+import { COLORS } from './pd-ai.js?v=40';
+import { auftraege, rundum } from './pd-wunsch.js?v=40';
 
 const SHIRT = /^(t-?shirts?|shirts?|polo(-?shirts?)?|zip(-?shirts?)?|hintergrund|grundfarbe|untergrund|stoff|trikot|oberteil)$/;
 const FUELL = /^(ich|will|möchte|moechte|hätte|haette|gerne?|gern|ein|eine|einen|einem|das|den|die|der|dem|mein|mach|mache|machen|bitte|soll|sollte|muss|sein|ist|wird|werden|in|ganz|ganze|ganzes|ganzen|komplett|komplettes|vollständig|einfach|nur|jetzt|doch|noch|farbe|farbig|einfarbig|einfarbiges|zu|alles|überall|ueberall|statt|haben|färbe|faerbe|gefärbt|es|vom|auf|du|mir|kräftig|schön|schönes|schlicht|schlichtes)$/;

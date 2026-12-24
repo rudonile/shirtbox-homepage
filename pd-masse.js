@@ -1,7 +1,7 @@
 // Verschieben und Vergrössern nach Mass ("Schrift 15 cm runter", "Löwe 20 cm breit", "Logo doppelt so gross").
 // Eine Bild-KI kann keine Zentimeter abmessen. Deshalb rechnet hier das Programm: Die KI zeigt nur noch, WO das Motiv ist,
 // verschoben wird es auf den Pixel genau – alles andere bleibt unverändert.
-import { auftraege } from './pd-wunsch.js?v=39';
+import { auftraege } from './pd-wunsch.js?v=40';
 
 const ZAHLWORT = { ein: 1, einen: 1, eins: 1, zwei: 2, drei: 3, vier: 4, 'fünf': 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, 'zwölf': 12, 'fünfzehn': 15, zwanzig: 20, 'fünfundzwanzig': 25, 'dreissig': 30 };
 const ENDE = '(?![\\wäöüß])';
