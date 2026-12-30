@@ -4,6 +4,6 @@
   "main": "besucher-worker.js",
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/besucher"] },
   "durable_objects": { "bindings": [{ "name": "BESUCHER", "class_name": "Besucher" }] },
-  "d1_databases": [{ "binding": "DB", "database_name": "shirtbox-verwaltung" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "shirtbox-kunden" }],
   "migrations": [{ "tag": "besucher-v1", "new_sqlite_classes": ["Besucher"] }]
 }
