@@ -295,3 +295,9 @@
   spawn(); setTimeout(spawn, 900);
   setInterval(() => { if (!document.hidden) spawn(); }, 1800);
 })();
+
+// Besucherzähler: ein Besucher zählt pro Tag nur einmal, ohne Cookies. Fehler stören die Seite nie.
+(() => {
+  if (!/^(www\.)?shirtbox\.ch$/.test(location.hostname)) return;
+  try { fetch('/api/besucher', { method: 'POST', keepalive: true }).catch(() => {}); } catch {}
+})();
