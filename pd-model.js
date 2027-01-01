@@ -10,6 +10,7 @@ export const MODELS = {
     plural: 'Polos',
     full: 'Polo-Shirt',
     file: 'Polo',
+    english: 'Polo',
     pdf: 'POLO.pdf',
     trimLabel: 'Kragen und Knopfleiste',
     trimHint: 'Kragen und Knopfleiste sind automatisch in der Grundfarbe. Anders gewünscht? Einfach dazuschreiben, z. B. „roter Kragen“.',
@@ -21,6 +22,7 @@ export const MODELS = {
     plural: 'T-Shirts',
     full: 'T-Shirt',
     file: 'T-Shirt',
+    english: 'T-Shirt',
     pdf: 'T-SHIRT.pdf',
     trimLabel: 'Halsbündchen',
     trimHint: 'Das Halsbündchen ist automatisch in der Grundfarbe. Anders gewünscht? Einfach dazuschreiben, z. B. „schwarzes Bündchen“.',
@@ -32,6 +34,7 @@ export const MODELS = {
     plural: 'Zip-Shirts',
     full: 'Zip-Shirt',
     file: 'Zip-Shirt',
+    english: 'Zip-T-Shirt', // Name auf dem PDF für die Druckerei
     pdf: 'POLO.pdf',
     trimLabel: 'Stehkragen und Reissverschluss',
     trimHint: 'Stehkragen und Reissverschluss sind automatisch in der Grundfarbe. Anders gewünscht? Einfach dazuschreiben, z. B. „roter Stehkragen“.',

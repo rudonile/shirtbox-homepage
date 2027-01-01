@@ -5,13 +5,13 @@
 
 import { jsPDF } from 'jspdf';
 import { zipSync, strToU8 } from 'fflate';
-import { buildPattern, BLEED } from './pd-pattern.js?v=41';
-import { druckbogenPdf, schaerfen } from './pd-druckbogen.js?v=41';
-import { MODEL } from './pd-model.js?v=41';
-import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=41';
-import { setPngDpi } from './pd-png-dpi.js?v=41';
+import { buildPattern, BLEED } from './pd-pattern.js?v=42';
+import { druckbogenPdf, schaerfen } from './pd-druckbogen.js?v=42';
+import { MODEL } from './pd-model.js?v=42';
+import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=42';
+import { setPngDpi } from './pd-png-dpi.js?v=42';
 
-import { pngName, pdfName, safe } from './pd-names.js?v=41';
+import { pngName, pdfName, safe } from './pd-names.js?v=42';
 
 function makeCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -107,8 +107,8 @@ export async function exportForOrder({ design, printSize, customerSize, number =
       const rel = (pts) => pts.map(([x, y]) => [x - minX, y - minY]);
       teile.push({ name: piece.name, w, h, cut: rel(piece.cut), bleed: rel(piece.bleed), jpg: r.jpg, px: r.px });
     }
-    const kopf = `ShirtBOX Design ${nr} · ${MODEL.full} · Druckvorlage ${printSize} (Kunde ${customerSize}) · {BREITE} x {HOEHE} cm · Schnitt: Hersteller-PDF ${MODEL.pdf} · Naht 1 cm inkl. · Beschnitt ${BLEED} mm · ${echteDpi} dpi · sRGB IEC61966-2.1 · Schnittlinie = CutContour`;
-    const bogen = druckbogenPdf({ teile, kopf, kurz: `D${nr}`, groesse: printSize, titel: `ShirtBOX_Design-${nr} ${MODEL.full}`, thema: `KI-Design auf Schnitt Hersteller-PDF ${MODEL.pdf}` });
+    const kopf = `${MODEL.english} ${customerSize} · ShirtBOX Design ${nr} · Druckvorlage ${printSize} (Kunde ${customerSize}) · {BREITE} x {HOEHE} cm · Schnitt: Hersteller-PDF ${MODEL.pdf} · Naht 1 cm inkl. · Beschnitt ${BLEED} mm · ${echteDpi} dpi · sRGB IEC61966-2.1 · Schnittlinie = CutContour`;
+    const bogen = druckbogenPdf({ teile, kopf, kurz: `D${nr}`, groesse: printSize, titel: `${MODEL.english} ${customerSize}`, thema: `KI-Design auf Schnitt Hersteller-PDF ${MODEL.pdf}` });
     if (bogen.bytes.length > maxFile && dpi !== steps[steps.length - 1][0]) continue; // zu gross fürs Mail → kleiner
     const file = new File([bogen.bytes], `${base}_Druckbogen.pdf`, { type: 'application/pdf' });
     const info = {

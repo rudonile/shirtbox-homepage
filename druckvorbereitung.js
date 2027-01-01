@@ -962,13 +962,13 @@
       }
       const kunden = zeilen.filter(z => z.druck === g).map(z => `${z.kunde} x${z.anzahl}`).join(', ');
       // R15: Oversize-Schnitt ist noch nicht vom Hersteller -> auf jeder Seite und in der Vorschau deutlich kennzeichnen.
-      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${test ? VORLAEUFIG + ' · ' : ''}ShirtBOX Design ${nr} · ${m.label} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · ${Math.min(...keys.map(k => bilder[k].dpi))} dpi · Schnittlinie = CutContour`};
+      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${test ? VORLAEUFIG + ' · ' : ''}${PDF_NAME[modell]} ${g} · ShirtBOX Design ${nr} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · ${Math.min(...keys.map(k => bilder[k].dpi))} dpi · Schnittlinie = CutContour`};
       seiten.push({lage, kopf, grad, inhalt: seitenInhalt(lage, kopf, keys)});
       for (const t of lage.teile) { t.bild.canvas.width = t.bild.canvas.height = 1; }
     }
     // R19: Es geht nur noch EIN Druckbogen-PDF ans Mail (alle Teile in Originalgrösse, bis 150 dpi, nachgeschärft,
     // Schnittlinie als Sonderfarbe CutContour) – keine PNG, keine ZIP mehr.
-    const pdfDatei = new File([await pdf(seiten, bilder, {titel: `${base} ${m.label}`, thema: `Flache KI-Druckteile auf Schnitt ${m.quelle}`})], `${base}_Druckbogen.pdf`, {type: 'application/pdf'});
+    const pdfDatei = new File([await pdf(seiten, bilder, {titel: `${PDF_NAME[modell]} ${groessen.join(' ')}`, thema: `Flache KI-Druckteile auf Schnitt ${m.quelle}`})], `${base}_Druckbogen.pdf`, {type: 'application/pdf'});
     const dpiMin = Math.min(...Object.values(bilder).map(b => b.dpi));
     const hinweise = [
       ...(test ? [VORLAEUFIG_TEXT] : []),
@@ -1011,7 +1011,19 @@
     return {...design, sidePrints};
   }
 
+  // 01.01.2027: Die PDFs im Mail "Zum Weiterleiten" heissen genau nach Modell und bestellter Grösse, auf Englisch:
+  // Polo_M.pdf, T-Shirt_L.pdf, Zip-T-Shirt_XL.pdf … Bei mehreren Designs in einer Bestellung kommt die Design-Nummer
+  // aus dem Mail dazu (T-Shirt_M_Design-02.pdf), damit nie zwei Dateien gleich heissen.
+  const PDF_NAME = {polo: 'Polo', tshirt: 'T-Shirt', zip: 'Zip-T-Shirt', hoodie: 'Hoodie', oversize: 'Oversize-T-Shirt'};
+  const pdfName = (modell, groessen, position, anzahl) => `${PDF_NAME[modell] || 'Shirt'}_${groessen.join('_')}${anzahl > 1 ? `_Design-${String(position).padStart(2, '0')}` : ''}.pdf`;
   async function erstelle(design) {
+    const r = await erstelleDateien(design), {dateiGroessen, ...rest} = r;
+    const alle = [...new Set((design.rows || []).map(z => String(z.size)))].sort((a, b) => S.LEITER.indexOf(S.norm(a)) - S.LEITER.indexOf(S.norm(b)));
+    const files = r.files.map((f, i) => /\.pdf$/i.test(f.name) ? new File([f], pdfName(design.model, dateiGroessen?.[i] ? [dateiGroessen[i]] : alle, design.position || 1, design.anzahlDesigns || 1), {type: f.type}) : f);
+    return {...rest, files};
+  }
+
+  async function erstelleDateien(design) {
     // Polo-Designer (polo-designer.html): Die Produktionsdateien wurden im Designer exakt aus dem Herstellerschnitt
     // erstellt und liegen fertig bei. Sie werden unverändert mit der Bestellung verschickt.
     if (Array.isArray(design.produktion) && design.produktion.length) {
@@ -1023,14 +1035,14 @@
         if (bestellt.size !== new Set(idx.map(i => String(teile[i].size))).size) throw Error('Für eine bestellte Grösse fehlt der Druckbogen – bitte manuell erstellen.');
         const infos = idx.map(i => teile[i].info || {});
         const druck = Object.fromEntries(idx.map(i => [String(teile[i].size), teile[i].info?.druckgroesse]));
-        return {files: idx.map(i => design.produktion[i]), info: {...infos[0],
+        return {files: idx.map(i => design.produktion[i]), dateiGroessen: idx.map(i => String(teile[i].size)), info: {...infos[0],
           druckgroesse: infos.map(x => x.druckgroesse).join(', '), kundengroesse: infos.map(x => x.kundengroesse).join(', '),
           hinweise: [...new Set([...(idx.length > 1 ? [`ACHTUNG: gleiches Design in ${idx.length} Grössen – je Grösse ein eigener Druckbogen.`] : []), ...infos.flatMap(x => x.hinweise || [])])],
           groessen: design.rows.map(r => ({kunde: S.norm(r.size), druck: druck[String(r.size)] || S.druckgroesse(r.size), anzahl: Number(r.count ?? r.quantity)}))}};
       }
       const info = {...(design.produktionInfo || {})};
       info.groessen = (design.rows || []).map(r => ({kunde: S.norm(r.size), druck: info.druckgroesse || S.druckgroesse(r.size), anzahl: Number(r.count ?? r.quantity)}));
-      return {files: design.produktion, info};
+      return {files: design.produktion, dateiGroessen: info.kundengroesse ? design.produktion.map(() => String(info.kundengroesse)) : null, info};
     }
     if (FLACH_MODELLE.includes(design.model) || design.model === 'oversize') {
       try { design = await ergaenzeDruckteile(design); }
@@ -1067,12 +1079,12 @@
         keys.push(k);
       }
       const kunden = zeilen.filter(z => z.druck === g).map(z => `${z.kunde} x${z.anzahl}`).join(', ');
-      const kopf = {groesse: g, kurz: `D${nr}`, lang: `ShirtBOX Design ${nr} · ${m.label} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · Schnittlinie = CutContour`};
+      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${PDF_NAME[modell]} ${g} · ShirtBOX Design ${nr} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · Schnittlinie = CutContour`};
       seiten.push({lage, kopf, grad, inhalt: seitenInhalt(lage, kopf, keys)});
       if (!erste) erste = await vorschau(lage, kopf, lage.teile.map(t => t.bild));
       for (const t of lage.teile) { t.bild.canvas.width = t.bild.canvas.height = 1; }
     }
-    const pdfBlob = await pdf(seiten, bilder, {titel: `${base} ${m.label}`, thema: `Flach aus dem Shirt-Bild (Muster + Motive). Grundschnitt ${P.grundgroesse} (Annahme).`});
+    const pdfBlob = await pdf(seiten, bilder, {titel: `${PDF_NAME[modell]} ${groessen.join(' ')}`, thema: `Flach aus dem Shirt-Bild (Muster + Motive). Grundschnitt ${P.grundgroesse} (Annahme).`});
     // R19: nur noch der Druckbogen (keine PNG/Vorschau-Bilder im Mail)
     return {files: [new File([pdfBlob], `${base}_Druckbogen.pdf`, {type: 'application/pdf'})], info: {
       modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: an ? 'flach: Stoffmuster aus dem Shirt-Bild (ohne Falten/Schatten) + Motive unverzerrt an gleicher Stelle' : '1:1 aus dem Shirt-Bild (Foto-Abbildung)', hinweise: [],
