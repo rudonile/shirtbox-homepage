@@ -500,10 +500,20 @@ function buildForwardMails(order, imageIds, printNames, originalNames, inline, p
     if (last && last.bytes + part.bytes <= LIMIT) { last.items.push(part); last.bytes += part.bytes; }
     else groups.push({items: [part], bytes: part.bytes});
   }
+  // 01.01.2027: Im Mailtext stehen nur Lieferadresse und Bestellung (Modell wie im PDF-Namen, Grösse, Stückzahl).
+  // Einzige Ausnahme: eine Warnung, wenn zu einem Design kein Schnittmuster-PDF mitgekommen ist.
+  const bestellung = [], achtung = [];
+  order.designs.forEach((d, i) => {
+    const nr = `Design ${String(i + 1).padStart(2, '0')}`, pdfs = production.filter(f => f.design === i && /\.pdf$/i.test(f.name));
+    const modell = pdfs.length ? pdfs[0].name.split('_')[0] : d.model;
+    for (const r of d.rows) bestellung.push(`${order.designs.length > 1 ? `${nr}: ` : ''}${modell} ${r.size} – ${r.count} Stück`);
+    const fehler = productionInfo[i]?.fehler;
+    if (fehler || !pdfs.length) achtung.push(`ACHTUNG ${nr}: ${fehler ? String(fehler).slice(0, 300) : 'Schnittmuster-PDF fehlt.'}`);
+  });
   return groups.map((group, g) => {
     const subject = groups.length > 1 ? `Zum Weiterleiten (Teil ${g + 1} von ${groups.length})` : 'Zum Weiterleiten';
-    const text = [subject, '', 'Lieferadresse', ...address, '', ...group.items.flatMap(b => [b.label, ...b.rows, ''])].join('\n');
-    const html = `<!doctype html><html lang="de"><meta charset="utf-8"><body style="font-family:Arial,sans-serif"><h1>${esc(subject)}</h1><h2>Lieferadresse</h2><p>${address.map(esc).join('<br>')}</p>${group.items.map(b => `<h2>${esc(b.label)}</h2><p>${b.rows.map(esc).join('<br>')}</p>`).join('')}</body></html>`;
+    const text = ['Lieferadresse', ...address, '', 'Bestellung', ...bestellung, ...(achtung.length ? ['', ...achtung] : []), ''].join('\n');
+    const html = `<!doctype html><html lang="de"><meta charset="utf-8"><body style="font-family:Arial,sans-serif"><h2>Lieferadresse</h2><p>${address.map(esc).join('<br>')}</p><h2>Bestellung</h2><p>${bestellung.map(esc).join('<br>')}</p>${achtung.length ? `<p><b>${achtung.map(esc).join('<br>')}</b></p>` : ''}</body></html>`;
     return {to: [FORWARD_EMAIL, 'r-n@gmx.ch'], subject, text, html, files: group.items.flatMap(b => b.files)};
   });
 }
