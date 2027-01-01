@@ -4,15 +4,15 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './dt-pattern.js?v=45';
-import { renderPiece, layoutPieces } from './dt-render.js?v=45';
-import { generateDesign, changeDesign } from './dt-ai.js?v=45';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=45';
-import { MODEL, txt } from './dt-model.js?v=45';
-import { schutzFilter } from './dt-schutz.js?v=45';
-import { startStage } from './dt-buehne.js?v=45';
-import { sperren, entsperren } from './dt-sperre.js?v=45';
-import { einpacken, auspacken } from './dt-versionen.js?v=45';
+import { buildPattern } from './dt-pattern.js?v=46';
+import { renderPiece, layoutPieces } from './dt-render.js?v=46';
+import { generateDesign, changeDesign } from './dt-ai.js?v=46';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=46';
+import { MODEL, txt } from './dt-model.js?v=46';
+import { schutzFilter } from './dt-schutz.js?v=46';
+import { startStage } from './dt-buehne.js?v=46';
+import { sperren, entsperren } from './dt-sperre.js?v=46';
+import { einpacken, auspacken } from './dt-versionen.js?v=46';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1 };
@@ -212,6 +212,15 @@ function setupMobil() {
     mobilBereich(auf ? 'mengen' : '');
     if (auf) $('stepOrder').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
+  // Kleines „+“: zeigt sofort alle Schnittteile, nochmals tippen schliesst sie
+  $('mobilMuster').addEventListener('click', () => {
+    const auf = document.body.classList.toggle('musterOffen');
+    $('mobilMuster').setAttribute('aria-expanded', String(auf));
+    $('patternDetails').open = auf;
+    if (!auf) return;
+    drawPattern();
+    $('patternDetails').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   $('mobilBestellen').addEventListener('click', () => { mobilBereich(''); onOrder(); });
   if (!wide()) $('turnHint').textContent = '↻ Mit dem Finger drehen';
 }
@@ -397,7 +406,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./dt-viewer3d.js?v=45');
+  const { openViewer } = await import('./dt-viewer3d.js?v=46');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -406,13 +415,13 @@ async function showResult() {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
-  const { openViewer } = await import('./dt-viewer3d.js?v=45');
+  if ($('patternDetails').open) drawPattern(); // vor der 3D-Ansicht, damit das Muster auch ohne sie stimmt
+  const { openViewer } = await import('./dt-viewer3d.js?v=46');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
   hint.classList.remove('gone');
   $('viewer').addEventListener('pointerdown', () => setTimeout(() => hint.classList.add('gone'), 2500), { once: true });
-  if (document.querySelector('.patternDetails').open) drawPattern();
   if (!wide()) $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 

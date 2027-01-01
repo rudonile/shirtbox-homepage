@@ -224,7 +224,12 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
 /* ===== Handy und Tablet (unter 1000px): Das fertige Shirt steht im Mittelpunkt ===== */
 .mobilBar { display: none; }
 @media (max-width: 999px) {
-  .patternDetails { display: none !important; } /* technische Ansicht nur am Computer */
+  /* Schnittmuster: nur über das kleine „+“ unter den Schaltflächen, ohne Beschriftung */
+  .patternDetails { display: none !important; scroll-margin-top: 112px; }
+  body.fertig.musterOffen .patternDetails:not([hidden]) { display: block !important; margin-top: 12px; }
+  .patternDetails > summary, .patternDetails #measureInfo { display: none; }
+  .mobilMuster { display: grid; place-items: center; width: 48px; height: 48px; margin: 12px auto 0; padding: 0 0 3px; border: 2px solid var(--accent); border-radius: 50%; background: #10121a; color: var(--text); font-size: 28px; font-weight: 700; line-height: 1; transition: transform 0.2s; }
+  .mobilMuster[aria-expanded="true"] { transform: rotate(45deg); }
   .viewer { height: clamp(260px, calc(100svh - 275px), 125vw); }
   #result, #stepDesign, #stepOrder { scroll-margin-top: 112px; }
   .mobilBar:not([hidden]) { display: block; }
