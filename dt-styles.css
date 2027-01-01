@@ -268,3 +268,11 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
   body.fertig #stepOrder { padding: 0; border: 0; background: none; box-shadow: none; }
   body.fertig #mengen { margin: 0; }
 }
+
+/* Computer: Schnittmuster nur über ein kleines, blasses „+“ ganz rechts (ohne sichtbare Beschriftung) */
+@media (min-width: 1000px) {
+  .patternDetails, .patternDetails[open] { border: 0; background: none; box-shadow: none; }
+  .patternDetails > summary { width: 44px; height: 28px; margin-left: auto; padding: 0; border: 0; font-size: 0; }
+  .patternDetails > summary::after, .patternDetails[open] > summary::after { content: "+"; right: 4px; top: 0; width: auto; height: 28px; margin: 0; background: none; color: var(--muted); opacity: 0.38; font-size: 15px; font-weight: 400; line-height: 28px; transform: none; }
+  .patternDetails #measureInfo { display: none; }
+}

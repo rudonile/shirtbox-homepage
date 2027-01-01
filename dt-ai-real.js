@@ -13,15 +13,15 @@
 //   state.ebenen = [{ text, worte, bild (Canvas mit Durchsicht), hinten, original, voll }] von hinten nach vorne,
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=47';
-import { buildPattern } from './dt-pattern.js?v=47';
-import { parseIdea } from './dt-ai.js?v=47';
-import { MODEL, txt } from './dt-model.js?v=47';
-import { KI_SCHUTZREGEL } from './dt-schutz.js?v=47';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=47';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=47';
-import { nomen, schritte, hinzu, ebenenWorte, welcheEbene, ganzeEbene, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=47';
-import { massAuftraege, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=47';
+import { CONFIG } from './dt-config.js?v=48';
+import { buildPattern } from './dt-pattern.js?v=48';
+import { parseIdea } from './dt-ai.js?v=48';
+import { MODEL, txt } from './dt-model.js?v=48';
+import { KI_SCHUTZREGEL } from './dt-schutz.js?v=48';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=48';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=48';
+import { nomen, schritte, hinzu, ebenenWorte, welcheEbene, ganzeEbene, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=48';
+import { massAuftraege, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=48';
 
 const W = 1536;
 const H = 1024;
