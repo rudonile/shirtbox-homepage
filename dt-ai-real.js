@@ -16,17 +16,17 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=54';
-import { buildPattern } from './dt-pattern.js?v=54';
-import { parseIdea } from './dt-ai.js?v=54';
-import { MODEL, txt } from './dt-model.js?v=54';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=54';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=54';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=54';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=54';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=54';
-import { RING, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=54';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=54';
+import { CONFIG } from './dt-config.js?v=55';
+import { buildPattern } from './dt-pattern.js?v=55';
+import { parseIdea } from './dt-ai.js?v=55';
+import { MODEL, txt } from './dt-model.js?v=55';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=55';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=55';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=55';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=55';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=55';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=55';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=55';
 
 const W = 1536;
 const H = 1024;
@@ -1472,7 +1472,7 @@ export function sleevePrompt(rf, wish, change = null) {
 const bandAuftrag = (w) => `Das Band am Bund („${rundum(w).text}“) hat Lücken. Vervollständige es: lückenlos über die ganze Breite von Vorder- UND Rückenteil, von Kante zu Kante, gleicher Stil, gleiche Farbe, gleiche Höhe wie das schon vorhandene Stück.`;
 
 // Neues Design
-async function neuesDesign({ prompt, logoImg, size = '', onStep = () => {} }) {
+async function neuesDesign({ prompt, logoImg, size = '', platz = '', onStep = () => {} }) {
   const pattern = buildPattern('M');
   const logoNote = logoImg ? photoNote(prompt) : '';
   const bodyPls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
@@ -1480,7 +1480,7 @@ async function neuesDesign({ prompt, logoImg, size = '', onStep = () => {} }) {
   const rf = sl.r && !sl.l;
   const f = willGrauesShirt(prompt) ? null : shirtFarbe(prompt);
   onStep('Die KI gestaltet Vorder- und Rückenteil … (ca. 1 Min.)');
-  const bodyPrompt = bodyAuftrag(prompt, logoNote, '', technikText(pattern, size, prompt) + (f ? farbText(f) : ''));
+  const bodyPrompt = bodyAuftrag(prompt, logoNote, '', technikText(pattern, size, prompt) + (f ? farbText(f) : '') + platz);
   const bodyBlob = () => bodyTemplate(pattern, logoImg, prompt, f?.rgb);
   const male = async (p) => callChecked(p, await bodyBlob(), pattern, bodyPls, { prompt: p, blob: bodyBlob }, f ? `${prompt} weiss` : prompt, !!logoImg);
   let body = await male(bodyPrompt);
@@ -2100,13 +2100,19 @@ function schiebeRing(st, i, op, pattern, name) {
   return { design: ausEbenen({ ...st, ebenen, zuletzt: i }, pattern), text };
 }
 
+// Platz für den Ring lassen: Motive beginnen erst darunter
+function halsFrei(pattern) {
+  const [v, h] = ringTeile(pattern).map(({ piece, pl }) => { const n = halsNaht(piece); const [x, y] = n.pts[n.pts.length >> 1]; return Math.round(pl.place(x, y + 90)[1]); });
+  return `\n\nPLATZ AM HALS FREI LASSEN – PFLICHT: Rund um den Halsausschnitt kommt später noch etwas hin. Im linken Teil beginnt jedes Motiv erst unterhalb von y=${v}, im rechten Teil erst unterhalb von y=${h}. Darüber nur Shirtfarbe bzw. Hintergrund. Die Motive entsprechend kleiner zeichnen.`;
+}
+
 // ---------- Neues Design ----------
 export async function aiNewDesign({ prompt, logoImg, size = '', onStep = () => {} }) {
   const { ringe, rest } = halsTeile(prompt);
   if (!ringe.length) return inEbenen(await neuesDesign({ prompt, logoImg, size, onStep }));
   const pattern = buildPattern('M');
   let design;
-  if (logoImg || nomen(rest).length) design = await inEbenen(await neuesDesign({ prompt: rest || 'Motiv aus dem Foto', logoImg, size, onStep }));
+  if (logoImg || nomen(rest).length) design = await inEbenen(await neuesDesign({ prompt: rest || 'Motiv aus dem Foto', logoImg, size, platz: halsFrei(pattern), onStep }));
   else {
     // Ausser dem Ring nur eine Farbe verlangt: das Shirt darunter macht das Programm
     const rgb = shirtFarbe(rest)?.rgb || [255, 255, 255];
