@@ -7,6 +7,15 @@
 
 import { zlibSync } from 'fflate';
 
+// Beschriftung der Schnittteile auf dem Druckbogen: Englisch (für die Druckerei)
+export const TEIL_EN = {
+  'Vorderteil': 'Front', 'Vorderteil (Referenz)': 'Front (reference)', 'Vorderteil links (Reissverschluss)': 'Front left (zipper)', 'Vorderteil rechts (Reissverschluss)': 'Front right (zipper)',
+  'Rückenteil': 'Back', 'Rueckenteil': 'Back', 'Ärmel links': 'Left sleeve', 'Ärmel rechts': 'Right sleeve', 'Aermel links': 'Left sleeve', 'Aermel rechts': 'Right sleeve',
+  'Halsbündchen': 'Neckband', 'Kragen': 'Collar', 'Kragen aussen': 'Collar outside', 'Kragen innen': 'Collar inside', 'Kragen Oberseite': 'Collar top', 'Kragen Unterseite': 'Collar underside',
+  'Stehkragen': 'Stand collar', 'Stehkragen aussen': 'Stand collar outside', 'Stehkragen innen': 'Stand collar inside',
+  'Kapuze links': 'Hood left', 'Kapuze rechts': 'Hood right', 'Kängurutasche': 'Kangaroo pocket', 'Hüftbund': 'Waistband', 'Bündchen links': 'Left cuff', 'Bündchen rechts': 'Right cuff'
+};
+
 export const SHEET = { hoehe: 1000, rand: 30, abstand: 25, label: 16, schnittlinie: 0.5 };
 const PT = 72 / 25.4;
 const f2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
@@ -69,7 +78,7 @@ export function druckbogenPdf({ teile, kopf, kurz, groesse, titel, thema }) {
     const p = lage.pos[i];
     out.push('q', path(t.bleed, p.x, p.y), 'W n', `q ${f2(t.w * PT)} 0 0 ${f2(t.h * PT)} ${X(p.x)} ${Y(p.y + t.h)} cm /Im${i} Do Q`, 'Q');
     out.push(`q /CS0 CS 1 SCN ${f2(SHEET.schnittlinie)} w 1 j`, path(t.cut, p.x, p.y), 'S Q');
-    out.push(`BT /F1 30 Tf 0 g ${X(p.labelX)} ${Y(p.labelY)} Td (${latin(`${kurz} · ${t.name} · ${groesse}`)}) Tj ET`);
+    out.push(`BT /F1 30 Tf 0 g ${X(p.labelX)} ${Y(p.labelY)} Td (${latin(`${kurz} · ${TEIL_EN[t.name] || t.name} · ${groesse}`)}) Tj ET`);
   });
   out.push(`BT /F1 34 Tf 0 g ${X(SHEET.rand)} ${f2(H - 16 * PT)} Td (${latin(kopfText)}) Tj ET`);
   const content = zlibSync(Uint8Array.from(out.join('\n'), (c) => c.charCodeAt(0) & 255), { level: 6 });

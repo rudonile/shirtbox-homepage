@@ -10,14 +10,14 @@
 //      der Kunde wünscht es anders.
 // Änderungen: die bisherigen Ergebnisse werden mit "nur das ändern" überarbeitet.
 
-import { CONFIG } from './pd-config.js?v=42';
-import { buildPattern } from './pd-pattern.js?v=42';
-import { parseIdea } from './pd-ai.js?v=42';
-import { MODEL, txt } from './pd-model.js?v=42';
-import { KI_SCHUTZREGEL } from './pd-schutz.js?v=42';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './pd-wunsch.js?v=42';
-import { shirtFarbe, farbAenderung, leereSeite } from './pd-farbe.js?v=42';
-import { massAuftraege, istAlles, istSchrift, flaechen, dicker } from './pd-masse.js?v=42';
+import { CONFIG } from './pd-config.js?v=43';
+import { buildPattern } from './pd-pattern.js?v=43';
+import { parseIdea } from './pd-ai.js?v=43';
+import { MODEL, txt } from './pd-model.js?v=43';
+import { KI_SCHUTZREGEL } from './pd-schutz.js?v=43';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './pd-wunsch.js?v=43';
+import { shirtFarbe, farbAenderung, leereSeite } from './pd-farbe.js?v=43';
+import { massAuftraege, istAlles, istSchrift, flaechen, dicker } from './pd-masse.js?v=43';
 
 const W = 1536;
 const H = 1024;

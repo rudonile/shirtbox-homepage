@@ -456,18 +456,19 @@ const FORWARD_EMAIL = 'jerome.straub@gmx.ch';
 // Die Dateien werden erst beim Versand des jeweiligen Mails kodiert (Speicher sparen).
 function buildForwardMails(order, imageIds, printNames, originalNames, inline, prints, originals, sideSets, production = [], productionInfo = []) {
   const c = order.customer;
-  const address = [`${c.vorname} ${c.nachname}`, c.strasse, `${c.plz} ${c.ort}`, c.land];
+  const COUNTRY = {schweiz: 'Switzerland', deutschland: 'Germany', 'österreich': 'Austria', frankreich: 'France', italien: 'Italy'};
+  const address = [`${c.vorname} ${c.nachname}`, c.strasse, `${c.plz} ${c.ort}`, COUNTRY[String(c.land).trim().toLowerCase()] || c.land];
   const order3 = ['Vorderseite.png', 'Vorderseite.jpg', 'Vorderseite.pdf', 'Rueckseite.png', 'Rueckseite.jpg', 'Rueckseite.pdf'];
   const parts = order.designs.map((d, i) => {
     const label = `Design ${String(i + 1).padStart(2, '0')}`, slug = label.replace(' ', '-');
     const sides = sideSets.filter(f => f.design === i).sort((a, b) => order3.indexOf(a.name) - order3.indexOf(b.name));
     // Dasselbe Shirt-Bild, das der Kunde in seiner Bestellbestätigung bekommt, immer mitschicken.
     const shirt = inline.find(f => f.content_id === imageIds[i]);
-    const shirtFile = shirt ? [{filename: `${slug}_Shirt-Bild.${shirt.filename.split('.').pop()}`, content: shirt.content, bytes: shirt.content.length * 0.75}] : [];
+    const shirtFile = shirt ? [{filename: `${slug}_Shirt-Image.${shirt.filename.split('.').pop()}`, content: shirt.content, bytes: shirt.content.length * 0.75}] : [];
     const shirtRow = shirt ? ['Shirt-Bild: wie in der Bestellbestätigung des Kunden (Anhang)'] : [];
     // Druckbogen-PDF vorhanden: dieses PDF (eigener Abschnitt Schnittmuster) plus das Shirt-Bild.
     if (production.some(f => f.design === i && /\.pdf$/i.test(f.name))) return {label, rows: [...d.rows.map(r => `Grösse ${r.size}: ${r.count} Stück`), ...shirtRow], files: shirtFile, bytes: shirtFile.reduce((n, f) => n + f.bytes, 0)};
-    let files = sides.map(f => ({filename: `${slug}_${f.name}`, file: f.file, bytes: f.file.size}));
+    let files = sides.map(f => ({filename: `${slug}_${f.name.replace('Vorderseite', 'Front').replace('Rueckseite', 'Back')}`, file: f.file, bytes: f.file.size}));
     let withShirt = false;
     if (!files.length) {
       const print = prints.find(f => f.filename === printNames[i]);
@@ -500,20 +501,22 @@ function buildForwardMails(order, imageIds, printNames, originalNames, inline, p
     if (last && last.bytes + part.bytes <= LIMIT) { last.items.push(part); last.bytes += part.bytes; }
     else groups.push({items: [part], bytes: part.bytes});
   }
-  // 01.01.2027: Im Mailtext stehen nur Lieferadresse und Bestellung (Modell wie im PDF-Namen, Grösse, Stückzahl).
+  // 01.01.2027: Mail an die Druckerei ganz auf Englisch, nur Lieferadresse und je Design Modell, Grösse, Stückzahl.
   // Einzige Ausnahme: eine Warnung, wenn zu einem Design kein Schnittmuster-PDF mitgekommen ist.
-  const bestellung = [], achtung = [];
-  order.designs.forEach((d, i) => {
-    const nr = `Design ${String(i + 1).padStart(2, '0')}`, pdfs = production.filter(f => f.design === i && /\.pdf$/i.test(f.name));
-    const modell = pdfs.length ? pdfs[0].name.split('_')[0] : d.model;
-    for (const r of d.rows) bestellung.push(`${order.designs.length > 1 ? `${nr}: ` : ''}${modell} ${r.size} – ${r.count} Stück`);
+  const blocks = order.designs.map((d, i) => {
+    const label = `Design ${String(i + 1).padStart(2, '0')}`, pdfs = production.filter(f => f.design === i && /\.pdf$/i.test(f.name));
+    const model = pdfs.length ? pdfs[0].name.split('_')[0] : d.model;
+    const rows = d.rows.map(r => `${model}, size ${r.size}: ${r.count} ${r.count === 1 ? 'piece' : 'pieces'}`);
+    if (imageIds[i]) rows.push('Shirt image: see attachment');
     const fehler = productionInfo[i]?.fehler;
-    if (fehler || !pdfs.length) achtung.push(`ACHTUNG ${nr}: ${fehler ? String(fehler).slice(0, 300) : 'Schnittmuster-PDF fehlt.'}`);
+    if (fehler) console.error(`Schnittmuster ${label}: ${String(fehler).slice(0, 300)}`);
+    if (fehler || !pdfs.length) rows.push('WARNING: The print PDF for this design is missing. Do not forward yet.');
+    return {label, rows};
   });
   return groups.map((group, g) => {
-    const subject = groups.length > 1 ? `Zum Weiterleiten (Teil ${g + 1} von ${groups.length})` : 'Zum Weiterleiten';
-    const text = ['Lieferadresse', ...address, '', 'Bestellung', ...bestellung, ...(achtung.length ? ['', ...achtung] : []), ''].join('\n');
-    const html = `<!doctype html><html lang="de"><meta charset="utf-8"><body style="font-family:Arial,sans-serif"><h2>Lieferadresse</h2><p>${address.map(esc).join('<br>')}</p><h2>Bestellung</h2><p>${bestellung.map(esc).join('<br>')}</p>${achtung.length ? `<p><b>${achtung.map(esc).join('<br>')}</b></p>` : ''}</body></html>`;
+    const subject = groups.length > 1 ? `To forward (part ${g + 1} of ${groups.length})` : 'To forward';
+    const text = ['Delivery address', ...address, '', ...blocks.flatMap(b => [b.label, ...b.rows, ''])].join('\n');
+    const html = `<!doctype html><html lang="en"><meta charset="utf-8"><body style="font-family:Arial,sans-serif"><h2>Delivery address</h2><p>${address.map(esc).join('<br>')}</p>${blocks.map(b => `<h2>${esc(b.label)}</h2><p>${b.rows.map(esc).join('<br>')}</p>`).join('')}</body></html>`;
     return {to: [FORWARD_EMAIL, 'r-n@gmx.ch'], subject, text, html, files: group.items.flatMap(b => b.files)};
   });
 }

@@ -778,6 +778,15 @@
 
 
   // Inhalt einer PDF-Seite (Koordinaten: cm, y nach unten -> pt, y nach oben). Text in WinAnsi (Latin-1).
+  // Beschriftung auf dem Druckbogen: Englisch (für die Druckerei)
+  const TEIL_EN = {
+    'Vorderteil': 'Front', 'Vorderteil (Referenz)': 'Front (reference)', 'Vorderteil links (Reissverschluss)': 'Front left (zipper)', 'Vorderteil rechts (Reissverschluss)': 'Front right (zipper)',
+    'Rückenteil': 'Back', 'Rueckenteil': 'Back', 'Ärmel links': 'Left sleeve', 'Ärmel rechts': 'Right sleeve', 'Aermel links': 'Left sleeve', 'Aermel rechts': 'Right sleeve',
+    'Halsbündchen': 'Neckband', 'Kragen': 'Collar', 'Kragen aussen': 'Collar outside', 'Kragen innen': 'Collar inside', 'Kragen Oberseite': 'Collar top', 'Kragen Unterseite': 'Collar underside',
+    'Stehkragen': 'Stand collar', 'Stehkragen aussen': 'Stand collar outside', 'Stehkragen innen': 'Stand collar inside',
+    'Kapuze links': 'Hood left', 'Kapuze rechts': 'Hood right', 'Kängurutasche': 'Kangaroo pocket', 'Hüftbund': 'Waistband', 'Bündchen links': 'Left cuff', 'Bündchen rechts': 'Right cuff'
+  };
+  const QUELLE_EN = {tshirt: 'manufacturer PDF t-shirt.pdf', polo: 'manufacturer PDF POLO.pdf', zip: 'manufacturer PDF POLO.pdf + stand collar 2 x 6 cm, zipper 14 cm (ShirtBOX)', hoodie: 'manufacturer PDF hoodies.pdf (without zipper)', oversize: 'TEST - own unverified pattern'};
   function seitenInhalt(lage, kopf, keys) {
     return H => {
       const X = x => f2(x * PT), Y = y => f2(H - y * PT), out = [];
@@ -786,7 +795,7 @@
         const b = t.bildBox;
         out.push('q', path(t.bleed), 'W n', `q ${f2((b[2] - b[0]) * PT)} 0 0 ${f2((b[3] - b[1]) * PT)} ${X(b[0])} ${Y(b[3])} cm /Im${keys[i]} Do Q`, 'Q');
         out.push(`q /CS0 CS 1 SCN ${f2(P.schnittlinie)} w 1 j`, path(t.pts), 'S Q');
-        out.push(`BT /F1 30 Tf 0 g ${X(t.label[0])} ${Y(t.label[1])} Td (${latin(kopf.kurz + ' · ' + t.name + ' · ' + kopf.groesse)}) Tj ET`);
+        out.push(`BT /F1 30 Tf 0 g ${X(t.label[0])} ${Y(t.label[1])} Td (${latin(kopf.kurz + ' · ' + (TEIL_EN[t.name] || t.name) + ' · ' + kopf.groesse)}) Tj ET`);
       });
       out.push(`BT /F1 34 Tf 0 g ${X(P.rand)} ${f2(H - 1.6 * PT)} Td (${latin(kopf.lang)}) Tj ET`);
       return out.join('\n');
@@ -962,13 +971,13 @@
       }
       const kunden = zeilen.filter(z => z.druck === g).map(z => `${z.kunde} x${z.anzahl}`).join(', ');
       // R15: Oversize-Schnitt ist noch nicht vom Hersteller -> auf jeder Seite und in der Vorschau deutlich kennzeichnen.
-      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${test ? VORLAEUFIG + ' · ' : ''}${PDF_NAME[modell]} ${g} · ShirtBOX Design ${nr} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · ${Math.min(...keys.map(k => bilder[k].dpi))} dpi · Schnittlinie = CutContour`};
+      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${test ? 'PROVISIONAL MEASUREMENTS · ' : ''}${PDF_NAME[modell]} ${g} · ShirtBOX Design ${nr} · Print size ${g} (ordered ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Pattern: ${QUELLE_EN[modell]}${grad.extrapoliert ? ' · MEASUREMENTS EXTRAPOLATED' : ''} · Seam ${P.nahtzugabe} cm incl. · Bleed ${P.beschnitt * 10} mm · ${P.farbprofil} · ${Math.min(...keys.map(k => bilder[k].dpi))} dpi · Cut line = CutContour`};
       seiten.push({lage, kopf, grad, inhalt: seitenInhalt(lage, kopf, keys)});
       for (const t of lage.teile) { t.bild.canvas.width = t.bild.canvas.height = 1; }
     }
     // R19: Es geht nur noch EIN Druckbogen-PDF ans Mail (alle Teile in Originalgrösse, bis 150 dpi, nachgeschärft,
     // Schnittlinie als Sonderfarbe CutContour) – keine PNG, keine ZIP mehr.
-    const pdfDatei = new File([await pdf(seiten, bilder, {titel: `${PDF_NAME[modell]} ${groessen.join(' ')}`, thema: `Flache KI-Druckteile auf Schnitt ${m.quelle}`})], `${base}_Druckbogen.pdf`, {type: 'application/pdf'});
+    const pdfDatei = new File([await pdf(seiten, bilder, {titel: `${PDF_NAME[modell]} ${groessen.join(' ')}`, thema: `Flat print parts on ${QUELLE_EN[modell]}`})], `${base}_Druckbogen.pdf`, {type: 'application/pdf'});
     const dpiMin = Math.min(...Object.values(bilder).map(b => b.dpi));
     const hinweise = [
       ...(test ? [VORLAEUFIG_TEXT] : []),
@@ -1079,12 +1088,12 @@
         keys.push(k);
       }
       const kunden = zeilen.filter(z => z.druck === g).map(z => `${z.kunde} x${z.anzahl}`).join(', ');
-      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${PDF_NAME[modell]} ${g} · ShirtBOX Design ${nr} · Druckvorlage ${g} (Kunde ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Schnitt: ${m.quelle}${grad.extrapoliert ? ' · MASSE EXTRAPOLIERT' : ''} · Naht ${P.nahtzugabe} cm inkl. · Beschnitt ${P.beschnitt * 10} mm · ${P.farbprofil} · Schnittlinie = CutContour`};
+      const kopf = {groesse: g, kurz: `D${nr}`, lang: `${PDF_NAME[modell]} ${g} · ShirtBOX Design ${nr} · Print size ${g} (ordered ${kunden}) · ${lage.breite} x ${lage.hoehe} cm · Pattern: ${QUELLE_EN[modell]}${grad.extrapoliert ? ' · MEASUREMENTS EXTRAPOLATED' : ''} · Seam ${P.nahtzugabe} cm incl. · Bleed ${P.beschnitt * 10} mm · ${P.farbprofil} · Cut line = CutContour`};
       seiten.push({lage, kopf, grad, inhalt: seitenInhalt(lage, kopf, keys)});
       if (!erste) erste = await vorschau(lage, kopf, lage.teile.map(t => t.bild));
       for (const t of lage.teile) { t.bild.canvas.width = t.bild.canvas.height = 1; }
     }
-    const pdfBlob = await pdf(seiten, bilder, {titel: `${PDF_NAME[modell]} ${groessen.join(' ')}`, thema: `Flach aus dem Shirt-Bild (Muster + Motive). Grundschnitt ${P.grundgroesse} (Annahme).`});
+    const pdfBlob = await pdf(seiten, bilder, {titel: `${PDF_NAME[modell]} ${groessen.join(' ')}`, thema: `Flat from shirt image. Base size ${P.grundgroesse}.`});
     // R19: nur noch der Druckbogen (keine PNG/Vorschau-Bilder im Mail)
     return {files: [new File([pdfBlob], `${base}_Druckbogen.pdf`, {type: 'application/pdf'})], info: {
       modell: m.label, test: !!m.test, schnitt: m.quelle, grafik: an ? 'flach: Stoffmuster aus dem Shirt-Bild (ohne Falten/Schatten) + Motive unverzerrt an gleicher Stelle' : '1:1 aus dem Shirt-Bild (Foto-Abbildung)', hinweise: [],
