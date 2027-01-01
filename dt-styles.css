@@ -230,7 +230,9 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
 .history li.jetzt { box-shadow: 0 0 0 1px var(--accent) inset; }
 .history li.verworfen { opacity: 0.5; text-decoration: line-through; }
 .history li.verworfen .holen { display: none; }
-.mobilVersionen { display: inline-flex; gap: 4px; }
+.versionen button, .mobilVersionen button { border: 2px solid var(--accent); background: #10121a; color: var(--text); opacity: 1; }
+.versionen button:disabled, .mobilVersionen button:disabled { border-color: currentColor; color: var(--muted); opacity: 0.45; }
+.mobilVersionen { display: none; }
 
 /* ===== Handy und Tablet (unter 1000px): Das fertige Shirt steht im Mittelpunkt ===== */
 .mobilBar { display: none; }
@@ -253,6 +255,9 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
   .mobilKnoepfe { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
   .mobilKnoepfe button { min-height: 60px; padding: 10px 8px; border-radius: 16px; font-size: 18px; font-weight: 800; }
   .mobilAendern { border: 2px solid var(--accent); background: #10121a; color: var(--text); }
+  .mobilVersionen { display: flex; gap: 10px; margin-top: 10px; }
+  .mobilVersionen button { flex: 1; min-height: 54px; padding: 8px; border-radius: 16px; font-size: 17px; font-weight: 800; }
+  .mobilVersionen button[hidden], .mobilVersionen #mobilVor:disabled { display: none; }
   .mobilBar .status { min-height: 0; margin: 10px 2px 0; text-align: center; }
   .mobilBar .status:empty { display: none; }
   .mobilLinks { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; }

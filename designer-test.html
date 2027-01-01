@@ -8,7 +8,7 @@
   <link href="shirtbox-icon.svg" rel="icon" type="image/svg+xml"/>
   <link href="shirtbox.css?v=20261025-raster" rel="stylesheet"/>
   <link href="marke.css?v=20261025-raster" rel="stylesheet"/>
-  <link rel="stylesheet" href="dt-styles.css?v=50" />
+  <link rel="stylesheet" href="dt-styles.css?v=51" />
   <link rel="stylesheet" href="shirtbox-catch.css?v=5" />
   <script type="importmap">
     {
@@ -111,11 +111,14 @@
           <button id="mobilAendern" class="mobilAendern" type="button" aria-expanded="false" aria-controls="stepDesign">Änderungen</button>
           <button id="mobilBestellen" class="primary" type="button">Bestellung</button>
         </div>
+        <div class="mobilVersionen">
+          <button id="mobilZurueck" type="button" hidden>↶ Rückgängig</button>
+          <button id="mobilVor" type="button" hidden>↷ Wiederholen</button>
+        </div>
         <button id="mobilMuster" class="mobilMuster" type="button" aria-label="Schnittmuster ansehen" aria-expanded="false" aria-controls="patternDetails">+</button>
         <div id="mobilStatus" class="status" role="status" aria-live="polite"></div>
         <div class="mobilLinks">
           <button id="mobilMengen" type="button" aria-expanded="false" aria-controls="stepOrder"></button>
-          <span class="mobilVersionen"><button id="mobilZurueck" type="button" aria-label="Rückgängig" hidden>↶ Zurück</button><button id="mobilVor" type="button" aria-label="Wiederholen" hidden>↷ Vor</button></span>
           <button id="restart3" type="button">↺ Neu starten</button>
         </div>
       </div>
