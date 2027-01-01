@@ -15,7 +15,7 @@ import { sperren, entsperren } from './dt-sperre.js?v=57';
 import { einpacken, auspacken } from './dt-versionen.js?v=57';
 
 const $ = (id) => document.getElementById(id);
-const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1 };
+const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1, mitFoto: false };
 window.__polo = { state, ready: false };
 
 // ---------- Hilfen ----------
@@ -43,7 +43,7 @@ function refreshButtons() {
   $('restart').disabled = state.busy;
   $('restart2').disabled = state.busy;
   for (const id of ['mobilAendern', 'mobilBestellen', 'mobilMengen', 'restart3']) $(id).disabled = state.busy;
-  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = state.design?.source !== 'ai'; $(id).disabled = state.busy; }
+  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = !state.mitFoto || state.design?.source !== 'ai'; $(id).disabled = state.busy; }
   zeigeVersionen();
   zeigeMengen();
 }
@@ -180,9 +180,12 @@ async function merkeVersion(li) {
 }
 function zeigeVersionen() {
   const n = state.versionen.length;
-  for (const id of ['zurueck', 'mobilZurueck']) { $(id).hidden = n < 2; $(id).disabled = state.busy || state.version <= 0; }
-  for (const id of ['vor', 'mobilVor']) { $(id).hidden = n < 2; $(id).disabled = state.busy || state.version >= n - 1; }
-  $('versionen').hidden = n < 2;
+  // „Motive verschieben“, „Rückgängig“ und „Wiederholen“ gibt es nur, wenn der Kunde ein eigenes Foto oder Logo verwendet.
+  // Sonst holt man frühere Stände in der Liste mit „Zeigen“ zurück.
+  const aus = !state.mitFoto || n < 2;
+  for (const id of ['zurueck', 'mobilZurueck']) { $(id).hidden = aus; $(id).disabled = state.busy || state.version <= 0; }
+  for (const id of ['vor', 'mobilVor']) { $(id).hidden = aus; $(id).disabled = state.busy || state.version >= n - 1; }
+  $('versionen').hidden = aus;
   state.versionen.forEach((v, i) => {
     if (!v.li) return;
     v.li.classList.toggle('jetzt', n > 1 && i === state.version);
@@ -335,6 +338,7 @@ async function onGenerate(nochmals) {
     if (!isChange) {
       state.design = await generateDesign({ prompt: text, imageFile: file, size: state.printSize, onStep: (t) => status(t, 'busy') });
       state.prompt = text;
+      state.mitFoto = !!file;
       switchToChangeMode();
     } else {
       const fullPrompt = `${state.prompt}\n${text}`;
