@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <base href="/" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>TEST – Shirt gestalten · ShirtBOX.ch</title>
+  <link href="shirtbox-icon.svg" rel="icon" type="image/svg+xml"/>
+  <link href="shirtbox.css?v=20261025-raster" rel="stylesheet"/>
+  <link href="marke.css?v=20261025-raster" rel="stylesheet"/>
+  <link rel="stylesheet" href="/designer-test/pd-styles.css?v=45" />
+  <link rel="stylesheet" href="shirtbox-catch.css?v=5" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "jspdf": "https://cdn.jsdelivr.net/npm/jspdf@2.5.2/+esm",
+        "fflate": "https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js",
+        "delaunator": "https://cdn.jsdelivr.net/npm/delaunator@5.0.1/+esm"
+      }
+    }
+  </script>
+</head>
+<body class="design-page polo-page">
+  <!-- Kopfzeile genau wie auf allen anderen ShirtBOX-Seiten -->
+  <header class="masthead"> <a aria-label="ShirtBOX.ch – Startseite" class="brand" href="index.html"><img class="logo-icon" src="shirtbox-icon.svg" alt="" width="64" height="64"/><span class="logo-word">shirt<b>box</b><small>.ch</small></span></a> <nav aria-label="Hauptnavigation"><a href="index.html">Startseite</a><a aria-current="page" href="polo-designer.html">Shirt erstellen</a><a href="shirts-live.html">Shirts live</a><a href="faq.html">FAQs</a><a href="ueber-uns.html">Über uns</a></nav> <a class="mobile-order-shortcut" href="bestellen.html#bestellen" hidden aria-hidden="true">Zur Bestellung</a> <div aria-label="Sprache / Language" class="language-switch"><button data-lang="de" type="button">DE</button><button data-lang="en" type="button">EN</button></div> </header>
+
+  <main class="flow">
+    <p style="margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#ffd24a;color:#111;font-weight:800;text-align:center">TESTSEITE: neuer KI-Designer. Bitte hier nichts bestellen.</p>
+    <div id="again" class="again" hidden>
+      ✔ <span id="againText"></span> Sie gestalten jetzt ein weiteres Polo – wieder mit Grösse, Design und Bestellen.
+      <a id="cartLink" class="cartLink" href="bestellen.html" hidden>🛒 Zur Bestellung</a>
+    </div>
+
+    <!-- Modell -->
+    <section id="stepModel" class="step modelStep" aria-labelledby="modelTitle">
+      <h2 id="modelTitle">Shirt-Modell</h2>
+      <div class="models">
+        <a class="model" data-model="polo" href="/designer-test/"><img src="anleitung/polo-auswahl.jpg?v=20261024" alt="" /><span>Polo-Shirt</span></a>
+        <a class="model" data-model="tshirt" href="/designer-test/?modell=tshirt"><img src="anleitung/tshirt-auswahl.jpg?v=20261114c" alt="" /><span>T-Shirt</span></a>
+        <a class="model" data-model="zip" href="/designer-test/?modell=zip"><img src="anleitung/zip-auswahl.jpg?v=20261024" alt="" /><span>Zip-Shirt</span></a>
+        <span class="model soldOut" aria-disabled="true" title="Ausverkauft"><img src="anleitung/oversize-auswahl.jpg?v=20261114c" alt="" /><span>Oversize</span><b>SOLD OUT</b></span>
+        <span class="model soldOut" aria-disabled="true" title="Ausverkauft"><img src="hoodie-auswahl-r8.jpg" alt="" /><span>Hoodie</span><b>SOLD OUT</b></span>
+      </div>
+    </section>
+
+    <!-- 1 Grösse -->
+    <section id="stepSize" class="step active">
+      <h2><span class="num">1</span> Grösse wählen</h2>
+      <p class="hint">Bitte zuerst Ihre gewohnte Grösse wählen – erst dann können Sie Ihr Polo gestalten.</p>
+      <div class="sizeRow">
+        <select id="size" aria-label="Grösse wählen">
+          <option value="">Grösse wählen …</option>
+        </select>
+        <button id="sizeOk" class="primary" type="button" disabled>Weiter</button>
+      </div>
+      <p class="hint small">Das gleiche Design in mehreren Grössen, z. B. M und L? Die weiteren Grössen wählen Sie am Schluss beim Bestellen dazu.</p>
+      <div class="fixedRow"><p id="sizeFixed" class="fixed" hidden></p><button id="restart" class="ghost restart" type="button" hidden>↺ Ganz neu starten</button></div>
+    </section>
+
+    <!-- 2 Design -->
+    <section id="stepDesign" class="step locked" aria-disabled="true">
+      <h2><span class="num">2</span> <span id="designTitle">Design beschreiben</span></h2>
+      <p id="designHint" class="hint">Beschreiben Sie Ihr Wunsch-Polo – schreiben oder sprechen. Farben, Motive, Texte, Nummern: alles, was Sie möchten.</p>
+      <div class="keywordBox" id="keywordBox">
+        <textarea id="prompt" rows="5" placeholder=" " autocomplete="off" aria-label="Wie soll Ihr Polo aussehen?"></textarea>
+        <span class="keywordIcons">
+          <button class="iconBtn" type="button" data-act="type">
+            <svg class="icon-keys" viewBox="0 0 24 24"><rect x="1.5" y="6" width="21" height="12.5" rx="2.2"/><path d="M5 9.5h1.2M8.6 9.5h1.2M12.2 9.5h1.2M15.8 9.5h1.2M19 9.5h.4M6.8 12.3h1.2M10.4 12.3h1.2M14 12.3h1.2M17.4 12.3h1.2M7.5 15.2h9"/></svg>
+            <span>Antippen &amp; schreiben</span>
+          </button>
+          <button class="iconBtn" type="button" data-act="speak" id="mic">
+            <svg class="icon-mouth" viewBox="0 0 24 24"><path d="M1.8 12.2c2.2-1.7 4.2-4.6 6.8-4.6 1.4 0 2.3.9 3.4 1.6 1.1-.7 2-1.6 3.4-1.6 2.6 0 4.6 2.9 6.8 4.6-2.6 3.3-5.8 5.4-10.2 5.4S4.4 15.5 1.8 12.2z"/><path d="M1.8 12.2c3.2.9 6.6 1.3 10.2 1.3s7-.4 10.2-1.3"/><path d="M23 6.5c.6 1 .6 2.2 0 3.2M21.2 7.3c.3.5.3 1.1 0 1.6M1 6.5c-.6 1-.6 2.2 0 3.2M2.8 7.3c-.3.5-.3 1.1 0 1.6"/></svg>
+            <span>Antippen &amp; sprechen</span>
+          </button>
+        </span>
+        <!-- Immer erreichbar, sobald man schreibt oder spricht -->
+        <div class="inputBar" id="inputBar">
+          <button class="barBtn" type="button" data-act="type">⌨️ Schreiben</button>
+          <button class="barBtn" type="button" data-act="speak" id="mic2">🎤 Sprechen</button>
+        </div>
+      </div>
+      <div class="row">
+        <label class="ghost file" id="logoLabel">📷 Eigenes Foto oder Logo <small>(optional)</small><input id="logo" type="file" accept="image/*" hidden /></label>
+        <span id="logoName" class="small"></span>
+      </div>
+      <p class="hint small" id="trimHint">Kragen und Knopfleiste sind automatisch in der Grundfarbe. Anders gewünscht? Einfach dazuschreiben, z. B. „roter Kragen“.</p>
+      <button id="generate" class="primary big" type="button">✨ Design erstellen</button>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <div id="versionen" class="versionen" hidden>
+        <button id="zurueck" class="ghost" type="button">↶ Rückgängig</button>
+        <button id="vor" class="ghost" type="button">↷ Wiederholen</button>
+      </div>
+      <ul id="history" class="history" hidden></ul>
+    </section>
+
+    <div class="rightCol">
+    <!-- Ergebnis -->
+    <section id="result" class="step resultStep" hidden>
+      <h2>Ihr Polo</h2>
+      <p class="hint small previewNote" id="previewNote" hidden>Hier erscheint Ihr Design – sobald Sie es erstellt haben.</p>
+      <div class="viewerWrap">
+        <div id="viewer" class="viewer"></div>
+        <div class="magic" id="magic" hidden><span class="spark s1">✦</span><span class="spark s2">✦</span><span class="spark s3">✦</span><span class="spark s4">✦</span><div class="magicText" id="magicText">✨ Ihr Polo wird gestaltet …</div></div>
+        <div class="turnHint" id="turnHint">↻ Mit Maus oder Finger drehen – so weit Sie wollen</div>
+      </div>
+      <!-- Nur Handy/Tablet: direkt unter dem fertigen Shirt (am Computer ausgeblendet) -->
+      <div class="mobilBar" id="mobilBar" hidden>
+        <div class="mobilKnoepfe">
+          <button id="mobilAendern" class="mobilAendern" type="button" aria-expanded="false" aria-controls="stepDesign">Änderungen</button>
+          <button id="mobilBestellen" class="primary" type="button">Bestellung</button>
+        </div>
+        <div id="mobilStatus" class="status" role="status" aria-live="polite"></div>
+        <div class="mobilLinks">
+          <button id="mobilMengen" type="button" aria-expanded="false" aria-controls="stepOrder"></button>
+          <span class="mobilVersionen"><button id="mobilZurueck" type="button" aria-label="Rückgängig" hidden>↶ Zurück</button><button id="mobilVor" type="button" aria-label="Wiederholen" hidden>↷ Vor</button></span>
+          <button id="restart3" type="button">↺ Neu starten</button>
+        </div>
+      </div>
+      <details class="patternDetails" id="patternDetails">
+        <summary>Schnittmuster ansehen</summary>
+        <div class="canvasBox"><canvas id="patternCanvas"></canvas></div>
+        <p class="hint small" id="measureInfo"></p>
+      </details>
+    </section>
+
+    <!-- 3 Bestellen -->
+    <section id="stepOrder" class="step locked" aria-disabled="true">
+      <h2><span class="num">3</span> Bestellen</h2>
+      <p class="hint">Zufrieden? Dann legen Sie Ihr Polo in die Bestellung. Dort geben Sie Ihre Adresse ein.</p>
+      <div id="mengen" class="mengen" hidden>
+        <h3>Grössen und Stückzahl</h3>
+        <p>Gleiches Design in mehreren Grössen? Einfach dazuwählen. Erstes Shirt CHF 89.–, jedes weitere CHF 80.10.</p>
+        <ul id="mengenListe"></ul>
+        <select id="mengenPlus" aria-label="Gleiches Design in weiterer Grösse"></select>
+        <p id="mengenTotal" class="mengenTotal" aria-live="polite"></p>
+      </div>
+      <button id="order" class="primary big" type="button" disabled>🛒 Polo bestellen</button>
+      <progress id="progress" max="1" value="0" hidden></progress>
+      <div id="orderStatus" class="status" role="status" aria-live="polite"></div>
+      <button id="restart2" class="ghost restart wide" type="button" hidden>↺ Ganz neu starten – mit neuer Grösse</button>
+    </section>
+    </div>
+  </main>
+
+  <script defer src="design-uebernahme.js?v=20270101-groessen"></script>
+  <script defer src="navigation.js?v=20261114-hochformat-2"></script>
+  <script defer src="/designer-test/language.js?v=g2-20270101-versionen"></script>
+  <script defer src="shirtbox-catch.js?v=6"></script>
+  <script type="module" src="/designer-test/pd-app.js?v=45"></script>
+</body>
+</html>

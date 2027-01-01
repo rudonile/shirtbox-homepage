@@ -1,0 +1,265 @@
+:root {
+  --bg: #12141a;
+  --panel: #1b1e27;
+  --line: #2c3040;
+  --text: #eef0f5;
+  --muted: #a3a9b8;
+  --accent: #ff7a1a;
+  --accent2: #ffb347;
+  --ok: #4ade80;
+  --radius: 16px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; -webkit-text-size-adjust: 100%; }
+
+.flow { max-width: 760px; margin: 0 auto; padding: 18px 14px 60px; display: flex; flex-direction: column; gap: 16px; }
+.step { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; transition: opacity 0.25s, border-color 0.25s; }
+.step.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.step.locked { opacity: 0.45; pointer-events: none; }
+.step.done { opacity: 0.85; }
+h2 { font-size: 19px; margin: 0 0 8px; display: flex; align-items: center; gap: 10px; }
+.num { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--accent); color: #111; font-size: 16px; }
+.step.done .num { background: var(--ok); }
+.hint { color: var(--muted); margin: 6px 0 10px; line-height: 1.45; font-size: 15.5px; }
+.small { font-size: 13.5px; }
+.again { background: #1d2a1f; border: 1px solid #2f5a37; color: #c9f5d3; border-radius: var(--radius); padding: 12px 14px; line-height: 1.45; }
+
+.sizeRow { display: flex; gap: 10px; }
+select { flex: 1; min-height: 52px; background: #10121a; color: var(--text); border: 2px solid var(--accent); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 18px; }
+.fixedRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.restart { color: var(--muted); font-size: 15px; }
+.restart.wide { width: 100%; margin-top: 12px; }
+.fixed { font-size: 18px; font-weight: 700; color: var(--ok); margin: 6px 0 0; }
+
+button, .file { font: inherit; border-radius: 12px; padding: 12px 16px; cursor: pointer; border: 1px solid var(--line); color: var(--text); background: transparent; min-height: 48px; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #141414; border: none; font-weight: 800; }
+.big { width: 100%; font-size: 18px; min-height: 56px; margin-top: 6px; }
+.ghost:hover, .file:hover { border-color: var(--accent); }
+.file { display: inline-flex; align-items: center; gap: 6px; }
+.file small { color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.status { min-height: 22px; margin-top: 10px; color: var(--accent2); font-size: 15.5px; line-height: 1.4; }
+.status.error { color: #ff6b6b; }
+.status.busy::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 2px solid var(--accent2); border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+progress { width: 100%; height: 10px; accent-color: var(--accent); margin-top: 10px; }
+.history { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.history li { font-size: 14px; color: var(--muted); background: #151821; border-radius: 10px; padding: 8px 10px; line-height: 1.4; }
+.history li b { color: var(--text); font-weight: 600; }
+
+/* Schreib-/Sprechfeld wie im shirtbox-Designer */
+.keywordBox { position: relative; }
+textarea { display: block; width: 100%; min-height: 150px; resize: vertical; background: #10121a; color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font: inherit; font-size: 16px; line-height: 1.5; }
+.keywordBox:has(textarea:placeholder-shown:not(:focus)) textarea { border: 2px dashed #ff9a3d99; box-shadow: inset 0 0 26px #ff9a3d14; }
+textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.keywordIcons { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 28px; pointer-events: none; transition: opacity 0.25s, visibility 0.25s; }
+.keywordBox:has(textarea:not(:placeholder-shown)) .keywordIcons, .keywordBox:has(textarea:focus) .keywordIcons { opacity: 0; visibility: hidden; }
+.iconBtn { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 0; padding: 8px 10px; border: 0; border-radius: 14px; background: transparent; color: inherit; cursor: pointer; pointer-events: auto; }
+.iconBtn:hover:not(:disabled) { background: #ffffff0d; }
+.iconBtn svg { width: 62px; height: 62px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 10px currentColor); animation: float 4s ease-in-out infinite; }
+.iconBtn svg * { vector-effect: non-scaling-stroke; }
+.iconBtn span { font-size: 13.5px; font-weight: 800; letter-spacing: 0.02em; }
+.icon-keys, .iconBtn[data-act="type"] span { color: #a9bdff; }
+.icon-mouth, .iconBtn[data-act="speak"] span { color: #ffb48f; }
+.icon-mouth { animation-delay: -2s !important; }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .iconBtn svg { animation: none; } }
+/* Leiste unter dem Feld: erscheint, sobald man schreibt, Text drin ist oder spricht – beide Knöpfe immer antippbar */
+.inputBar { display: none; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.keywordBox:has(textarea:not(:placeholder-shown)) .inputBar, .keywordBox:has(textarea:focus) .inputBar, .keywordBox.listening .inputBar { display: flex; }
+.keywordBox.listening .keywordIcons { opacity: 0; visibility: hidden; }
+.barBtn { flex: 1 1 140px; min-height: 46px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: #151821; color: var(--text); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.barBtn:hover:not(:disabled) { background: #1d2130; }
+.barBtn:disabled { opacity: 0.5; cursor: default; }
+.barBtn[data-act="type"] { color: #a9bdff; }
+.barBtn[data-act="speak"] { color: #ffb08a; }
+.keywordBox.listening .barBtn[data-act="speak"] { background: #ff3d2e2e; border-color: #ff3d2e; color: #ff8a7d; animation: magicPulse 1.8s ease-in-out infinite; }
+
+/* Ergebnis */
+.viewerWrap { position: relative; border-radius: 12px; overflow: hidden; background: #2a1d4a; isolation: isolate; }
+.viewer { width: 100%; height: min(70vh, 560px); touch-action: none; }
+.turnHint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(20, 22, 30, 0.82); color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 14px; white-space: nowrap; pointer-events: none; transition: opacity 0.6s; }
+.turnHint.gone { opacity: 0; }
+.viewerLoading { position: absolute; inset: 0; display: grid; place-items: center; color: #555; font-size: 15px; pointer-events: none; }
+.patternDetails { margin-top: 12px; }
+.patternDetails summary { cursor: pointer; color: var(--muted); font-size: 15px; padding: 6px 0; }
+.canvasBox { background: repeating-conic-gradient(#23262f 0% 25%, #1d2029 0% 50%) 50% / 24px 24px; border-radius: 10px; margin-top: 8px; overflow: auto; }
+#patternCanvas { display: block; width: 100%; height: auto; }
+
+@media (max-width: 520px) {
+  .flow { padding: 12px 10px 48px; gap: 12px; }
+  .step { padding: 14px; }
+  .keywordIcons { gap: 10px; }
+  .iconBtn svg { width: 46px; height: 46px; }
+  .viewer { height: 62vh; }
+}
+
+/* Hintergrund wie auf der ganzen ShirtBOX-Website: Raster, Lichtflecken, farbiger Regenbogen-Wind und 360°-Wasserzeichen. */
+html { background: linear-gradient(#ffffff09 1px, transparent 1px) 0 0 / 56px 56px fixed, linear-gradient(90deg, #ffffff09 1px, transparent 1px) 0 0 / 56px 56px fixed, radial-gradient(900px 600px at 85% -10%, #ff5b2e26, transparent 70%) fixed, radial-gradient(800px 600px at -10% 105%, #3b5bff1f, transparent 70%) fixed, #090c13; }
+body { background: transparent; overflow-x: hidden; }
+body::after { content: ""; position: fixed; top: -10vh; left: 0; z-index: -1; width: 300vw; height: 120vh; pointer-events: none;
+  background: repeating-linear-gradient(105deg, transparent 0, transparent 20vw, #ff5b6a52 29vw, #ffb43a4a 35vw, #9dff8a3a 41vw, #5ec8ff52 47vw, #9b7bff4a 54vw, transparent 63vw, transparent 80vw);
+  animation: sbWind 26s linear infinite; will-change: transform; }
+@keyframes sbWind { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-80vw, 0, 0); } }
+@media (prefers-reduced-motion: reduce) { body::after { animation: none; } }
+html::after { content: "360°"; position: fixed; left: 50%; top: 52%; z-index: -1; transform: translate(-50%, -50%); pointer-events: none; user-select: none;
+  font-family: "Unbounded", "Segoe UI", system-ui, sans-serif; font-size: clamp(120px, 28vw, 560px); font-weight: 900; letter-spacing: -0.06em; line-height: 1; white-space: nowrap;
+  color: transparent; -webkit-text-stroke: 2px #ffffff14; }
+@media (max-width: 700px) { html::after { font-size: 36vw; -webkit-text-stroke: 1.5px #ffffff1f; } }
+.step { background: color-mix(in srgb, var(--panel) 90%, transparent); }
+
+/* Modellauswahl */
+.modelStep { padding: 14px 18px; }
+.modelStep h2 { font-size: 16px; margin-bottom: 10px; }
+.models { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.model { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: #10121a; color: var(--text); text-decoration: none; font-size: 12.5px; font-weight: 700; text-align: center; overflow: hidden; }
+.model img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #fff; }
+.model.on { border: 2px solid var(--accent); box-shadow: 0 0 0 3px #ff5b2e33; cursor: default; pointer-events: none; }
+a.model:hover { border-color: var(--accent); }
+.model.soldOut { cursor: not-allowed; color: var(--muted); }
+.model.soldOut img { opacity: 0.45; filter: grayscale(1); }
+.model.soldOut b { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%) rotate(-12deg); background: #e0302a; color: #fff; font-size: 10px; font-weight: 900; letter-spacing: 0.04em; padding: 3px 6px; border-radius: 4px; white-space: nowrap; }
+
+.cartLink { display: inline-block; margin-left: 8px; color: #141414; background: var(--accent2); padding: 4px 12px; border-radius: 999px; font-weight: 700; text-decoration: none; font-size: 14px; white-space: nowrap; }
+
+.rightCol { display: contents; }
+/* Computer: zwei Spalten – links Modell, Grösse, Design; rechts das Polo in 3D und darunter Bestellen */
+@media (min-width: 1000px) {
+  .flow { max-width: 1360px; display: grid; grid-template-columns: minmax(420px, 500px) minmax(0, 1fr); align-items: start; gap: 10px 22px; padding-top: 10px; }
+  .flow > * { grid-column: 1; }
+  .rightCol { display: flex; flex-direction: column; gap: 12px; grid-column: 2; grid-row: 1 / span 20; position: sticky; top: 72px; }
+  #result { display: block; }
+  #result[hidden] { display: none; }
+  .resultStep h2 { margin-bottom: 0; }
+  .viewer { height: calc(100vh - 330px); min-height: 340px; }
+  .patternDetails { margin-top: 6px; }
+  .patternDetails summary { padding: 2px 0; }
+  .step { padding: 12px 16px; }
+  h2 { font-size: 16.5px; margin-bottom: 2px; }
+  .num { width: 26px; height: 26px; font-size: 14px; }
+  .hint { font-size: 14px; margin: 2px 0 8px; line-height: 1.4; }
+  .hint.small, .small { font-size: 12.5px; }
+  .again { padding: 8px 12px; font-size: 14px; }
+  .models { gap: 6px; }
+  .model { padding: 4px; font-size: 11.5px; }
+  .model img { aspect-ratio: 16 / 10; }
+  textarea { min-height: 76px; }
+  .keywordIcons { gap: 18px; }
+  .iconBtn svg { width: 42px; height: 42px; }
+  .row { margin: 6px 0; }
+  .file { min-height: 40px; padding: 8px 12px; }
+  .big { min-height: 48px; font-size: 17px; margin-top: 4px; }
+  select { min-height: 44px; font-size: 17px; }
+  #sizeOk { min-height: 44px; }
+  #stepOrder .hint { display: none; }
+}
+.previewNote { margin-top: 0; }
+/* Grösse gewählt: nur noch „✔ Ihre Grösse: M“ und „Ganz neu starten“ zeigen. */
+#stepSize.done .hint, #stepSize.done .sizeRow { display: none; }
+#stepSize.done .fixed { margin-top: 0; }
+@media (min-width: 1000px) {
+  .viewer { height: calc(100vh - 370px); }
+  .history { max-height: 120px; overflow: auto; }
+}
+
+/* Animation über dem Polo, während die KI gestaltet */
+.magic { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; border-radius: 12px; }
+.magic[hidden] { display: none; }
+.magic::before { content: ""; position: absolute; inset: -40%; background: conic-gradient(from 0deg, #ff5b6a66, #ffb43a66, #9dff8a55, #5ec8ff66, #9b7bff66, #ff5b6a66); filter: blur(50px); mix-blend-mode: multiply; animation: magicSpin 5s linear infinite; }
+.magic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, #ffffffb0 50%, transparent 65%); transform: translateX(-100%); animation: magicSweep 2.4s ease-in-out infinite; }
+@keyframes magicSpin { to { transform: rotate(360deg); } }
+@keyframes magicSweep { to { transform: translateX(100%); } }
+.spark { position: absolute; z-index: 1; color: #ff8a3d; font-size: 26px; text-shadow: 0 0 12px #ffb43a; animation: spark 2.2s ease-in-out infinite; opacity: 0; }
+.s1 { left: 22%; top: 24%; } .s2 { left: 72%; top: 30%; animation-delay: 0.6s; color: #5ec8ff; text-shadow: 0 0 12px #5ec8ff; }
+.s3 { left: 35%; top: 66%; animation-delay: 1.1s; color: #9b7bff; text-shadow: 0 0 12px #9b7bff; } .s4 { left: 64%; top: 70%; animation-delay: 1.6s; }
+@keyframes spark { 0%, 100% { opacity: 0; transform: scale(0.4) rotate(0deg); } 50% { opacity: 1; transform: scale(1.2) rotate(90deg); } }
+.magicText { position: absolute; z-index: 1; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(20, 22, 30, 0.88); color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 0 0 2px #ff8a3d66, 0 6px 20px #0006; animation: magicPulse 1.8s ease-in-out infinite; }
+@keyframes magicPulse { 50% { box-shadow: 0 0 0 4px #ff8a3daa, 0 6px 24px #0008; } }
+.turnHint.busyHide { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .magic::before, .magic::after, .spark { animation: none; } }
+
+/* Bühne hinter dem 3D-Shirt: shirtbox-Farben, die langsam fliessen, dazu ein Lichtkegel und ein weicher Schatten unter dem Shirt.
+   Nur „transform“ wird bewegt (läuft flüssig auf jedem Handy). */
+.viewerWrap::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 300%; z-index: -2;
+  background: linear-gradient(110deg, #ff7a1a 0%, #ff4f8b 18%, #9b5cff 36%, #2fb4ff 54%, #22d3a6 70%, #ff4f8b 86%, #ff7a1a 100%);
+  animation: stageFlow 22s ease-in-out infinite alternate; will-change: transform; }
+.viewerWrap::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 38% 34% at 50% 44%, #ffffff40, transparent 70%), radial-gradient(ellipse at 50% 50%, transparent 55%, #1a0b3355 100%); }
+/* Fliegende Grafik- und Sportsymbole wie im Hintergrund der Homepage (buehne.js) */
+.stageIcons { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.stageIcons span { position: absolute; opacity: 0; animation: stageFly 7.4s cubic-bezier(0.25, 0.1, 0.3, 1) forwards; }
+.stageIcons span.still { animation: none; opacity: 0.35; transform: rotate(var(--r)); }
+.stageIcons svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px #ffffff70); }
+.stageIcons svg * { vector-effect: non-scaling-stroke; }
+@keyframes stageFly { 0% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.15) rotate(calc(var(--r) - 90deg)); } 28% { opacity: 0.6; } 70% { opacity: 0.5; } 100% { opacity: 0; transform: translate(0, 0) scale(1.3) rotate(var(--r)); } }
+@keyframes stageFlow { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-66.66%, 0, 0); } }
+.viewer { position: relative; z-index: 0; }
+.viewer canvas { filter: drop-shadow(0 14px 20px #1a0b3366); }
+@media (prefers-reduced-motion: reduce) { .viewerWrap::before { animation: none; } }
+
+/* Während des Gestaltens gesperrt (pd-sperre.js) */
+html.gesperrt { overscroll-behavior-y: none; }
+html.gesperrt body { overscroll-behavior-y: none; }
+html.gesperrt .masthead > *, html.gesperrt .modelStep, html.gesperrt .cartLink { opacity: 0.4; filter: grayscale(0.7); }
+html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperrt .cartLink { cursor: not-allowed; }
+.sperrHinweis { position: fixed; z-index: 9999; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100vw - 28px); transform: translate(-50%, 20px); opacity: 0; visibility: hidden; padding: 13px 18px; border-radius: 14px; background: #ffb347; color: #1a1206; font-weight: 800; font-size: 15.5px; line-height: 1.4; text-align: center; box-shadow: 0 10px 30px #000a; transition: opacity 0.2s, transform 0.2s, visibility 0.2s; pointer-events: none; }
+.sperrHinweis.da { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+/* Gleiches Design in mehreren Grössen (Schritt 3) */
+.mengen { margin: 10px 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #10121a; }
+.mengen h3 { margin: 0 0 4px; font-size: 16px; }
+.mengen p { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.mengen ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.mengen li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.mengen li b { flex: 1; font-size: 17px; }
+.mengen li output { min-width: 34px; text-align: center; font-size: 18px; font-weight: 800; }
+.mengen li button { width: 46px; min-height: 46px; padding: 0; font-size: 21px; font-weight: 800; }
+.mengen select { width: 100%; }
+.mengen .mengenTotal { margin: 10px 0 0; color: var(--text); font-weight: 700; }
+
+/* Versionen: Rückgängig, Wiederholen, frühere Stände */
+.versionen { display: flex; gap: 8px; margin-top: 10px; }
+.versionen[hidden] { display: none; }
+.versionen button { flex: 1; min-height: 44px; padding: 8px 10px; font-size: 15px; font-weight: 700; }
+.history .holen { float: right; min-height: 34px; margin: -3px 0 0 8px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.history li { overflow: hidden; flex: none; }
+.history li.jetzt { box-shadow: 0 0 0 1px var(--accent) inset; }
+.history li.verworfen { opacity: 0.5; text-decoration: line-through; }
+.history li.verworfen .holen { display: none; }
+.mobilVersionen { display: inline-flex; gap: 4px; }
+
+/* ===== Handy und Tablet (unter 1000px): Das fertige Shirt steht im Mittelpunkt ===== */
+.mobilBar { display: none; }
+@media (max-width: 999px) {
+  .patternDetails { display: none !important; } /* technische Ansicht nur am Computer */
+  .viewer { height: clamp(260px, calc(100svh - 275px), 125vw); }
+  #result, #stepDesign, #stepOrder { scroll-margin-top: 112px; }
+  .mobilBar:not([hidden]) { display: block; }
+
+  /* Design fertig: nur noch Shirt und zwei Schaltflächen */
+  body.fertig :is(#again, #stepModel, #stepSize, #stepDesign, #stepOrder) { display: none; }
+  body.fertig #result { order: 1; padding: 0; border: 0; background: none; }
+  body.fertig #result > h2 { display: none; }
+  body.fertig .viewerWrap { border-radius: 18px; }
+  .mobilKnoepfe { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .mobilKnoepfe button { min-height: 60px; padding: 10px 8px; border-radius: 16px; font-size: 18px; font-weight: 800; }
+  .mobilAendern { border: 2px solid var(--accent); background: #10121a; color: var(--text); }
+  .mobilBar .status { min-height: 0; margin: 10px 2px 0; text-align: center; }
+  .mobilBar .status:empty { display: none; }
+  .mobilLinks { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; }
+  .mobilLinks { flex-wrap: wrap; }
+  .mobilLinks button { min-height: 46px; padding: 8px 6px; border: 0; color: var(--muted); font-size: 15px; font-weight: 700; text-align: left; }
+
+  /* „Änderungen“: Eingabefeld klappt darunter auf */
+  body.fertig.aendernOffen #stepDesign { display: block; order: 2; }
+  body.fertig #stepDesign .num { display: none; }
+  /* Grösse und Stückzahl: klappt darunter auf */
+  body.fertig.mengenOffen #stepOrder { display: block; order: 2; }
+  body.fertig #stepOrder > :not(#mengen) { display: none; }
+  body.fertig #stepOrder { padding: 0; border: 0; background: none; box-shadow: none; }
+  body.fertig #mengen { margin: 0; }
+}

@@ -1,0 +1,524 @@
+// Polo-Designer – Ablauf für Kunden:
+//   1. Grösse wählen (Pflicht, danach fest)
+//   2. Design beschreiben (schreiben oder sprechen) → „Design erstellen“;
+//      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
+//   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
+
+import { buildPattern } from './pd-pattern.js?v=45';
+import { renderPiece, layoutPieces } from './pd-render.js?v=45';
+import { generateDesign, changeDesign } from './pd-ai.js?v=45';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=45';
+import { MODEL, txt } from './pd-model.js?v=45';
+import { schutzFilter } from './pd-schutz.js?v=45';
+import { startStage } from './pd-buehne.js?v=45';
+import { sperren, entsperren } from './pd-sperre.js?v=45';
+import { einpacken, auspacken } from './pd-versionen.js?v=45';
+
+const $ = (id) => document.getElementById(id);
+const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1 };
+window.__polo = { state, ready: false };
+
+// ---------- Hilfen ----------
+function setStatus(el, text, kind = '') {
+  el.textContent = txt(text);
+  el.classList.toggle('error', kind === 'error');
+  el.classList.toggle('busy', kind === 'busy');
+}
+const status = (t, k) => setStatus($('status'), t, k);
+// Handy: dieselbe Meldung kurz direkt unter dem Shirt
+const mobilStatus = (t, k) => setStatus($('mobilStatus'), t, k);
+
+function setStep(id, mode) {
+  const s = $(id);
+  s.classList.remove('active', 'locked', 'done');
+  if (mode) s.classList.add(mode);
+  s.setAttribute('aria-disabled', String(mode === 'locked'));
+}
+
+function refreshButtons() {
+  $('generate').disabled = state.busy || !state.size;
+  $('order').disabled = state.busy || !state.design;
+  $('mic').disabled = state.busy;
+  $('mic2').disabled = state.busy;
+  $('restart').disabled = state.busy;
+  $('restart2').disabled = state.busy;
+  for (const id of ['mobilAendern', 'mobilBestellen', 'mobilMengen', 'restart3']) $(id).disabled = state.busy;
+  zeigeVersionen();
+  zeigeMengen();
+}
+
+const sperrText = () => txt(state.busy
+  ? 'Gesperrt: Ihr Polo ist gerade in Arbeit. Bitte kurz warten, sonst geht das Design verloren.'
+  : 'Gesperrt, damit Ihr Design nicht verloren geht. Bitte zuerst bestellen oder „Ganz neu starten“ antippen.');
+
+// ---------- Gleiches Design in mehreren Grössen ----------
+// state.mengen: { M: 1, L: 2 } – die zuerst gewählte Grösse ist mit 1 Stück vorbelegt.
+const gewaehlt = () => ORDER_SIZES.filter((s) => state.mengen[s] > 0).map((s) => ({ size: s, quantity: state.mengen[s] }));
+
+function zeigeMengen() {
+  const liste = gewaehlt();
+  $('mengen').hidden = !state.design;
+  const knopf = (zeichen, label, aus, tun) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = zeichen;
+    b.setAttribute('aria-label', label);
+    b.disabled = state.busy || aus;
+    b.addEventListener('click', () => { tun(); zeigeMengen(); });
+    return b;
+  };
+  $('mengenListe').replaceChildren(...liste.map(({ size, quantity }) => {
+    const li = document.createElement('li');
+    const name = document.createElement('b');
+    name.textContent = `Grösse ${size}`;
+    const zahl = document.createElement('output');
+    zahl.textContent = quantity;
+    li.append(
+      name,
+      // Die letzte verbliebene Grösse lässt sich nicht auf 0 setzen
+      knopf('−', `Grösse ${size}: eines weniger`, quantity === 1 && liste.length === 1, () => (state.mengen[size] = quantity - 1)),
+      zahl,
+      knopf('+', `Grösse ${size}: eines mehr`, quantity >= 100, () => (state.mengen[size] = quantity + 1)),
+    );
+    return li;
+  }));
+  const plus = $('mengenPlus');
+  const frei = ORDER_SIZES.filter((s) => !(state.mengen[s] > 0));
+  plus.replaceChildren(new Option('➕ Weitere Grösse dazuwählen …', ''), ...frei.map((s) => new Option(`Grösse ${s}`, s)));
+  plus.hidden = !frei.length;
+  plus.disabled = state.busy;
+  const n = liste.reduce((sum, r) => sum + r.quantity, 0);
+  $('mobilMengen').textContent = `Grösse: ${liste.map((r) => `${r.quantity} × ${r.size}`).join(', ')} ${document.body.classList.contains('mengenOffen') ? '▴' : '▾'}`;
+  $('mengenTotal').textContent = `${n === 1 ? '1 Shirt' : `${n} Shirts`}: ${liste.map((r) => `${r.quantity} × ${r.size}`).join(', ')}`;
+}
+
+// ---------- 1. Grösse ----------
+function setupSize() {
+  const sel = $('size');
+  for (const s of ORDER_SIZES) sel.add(new Option(s, s));
+  sel.addEventListener('change', () => ($('sizeOk').disabled = !sel.value));
+  $('sizeOk').addEventListener('click', () => {
+    if (!sel.value || state.size) return;
+    state.size = sel.value;
+    state.printSize = printSizeOf(state.size);
+    state.mengen = { [state.size]: 1 };
+    sel.disabled = true;
+    $('sizeOk').hidden = true;
+    $('sizeFixed').hidden = false;
+    $('sizeFixed').textContent = `✔ Ihre Grösse: ${state.size}`;
+    $('restart').hidden = false;
+    setStep('stepSize', 'done');
+    setStep('stepDesign', 'active');
+    refreshButtons();
+    if (!wide()) $('stepDesign').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => $('prompt').focus({ preventScroll: true }), 400);
+  });
+}
+
+// ---------- 2. Design / Änderung ----------
+function addHistory(kind, text) {
+  state.history.push({ kind, text });
+  const ul = $('history');
+  ul.hidden = false;
+  const li = document.createElement('li');
+  li.innerHTML = `<b>${kind}:</b> `;
+  li.append(document.createTextNode(text));
+  ul.append(li);
+  return li;
+}
+
+// ---------- Versionen: jeder fertige Stand lässt sich zurückholen ----------
+const MAX_VERSIONEN = 20;
+async function merkeVersion(li) {
+  // Nach „Rückgängig“ neu geändert: die verworfenen Stände fallen weg (wie in jedem Programm)
+  for (const v of state.versionen.splice(state.version + 1)) v.li?.classList.add('verworfen');
+  state.versionen.push({ paket: await einpacken(state.design), prompt: state.prompt, li });
+  // Ganz alte Stände freigeben, der erste Entwurf bleibt immer
+  if (state.versionen.length > MAX_VERSIONEN) state.versionen.splice(1, 1)[0].li?.classList.add('verworfen');
+  state.version = state.versionen.length - 1;
+}
+function zeigeVersionen() {
+  const n = state.versionen.length;
+  for (const id of ['zurueck', 'mobilZurueck']) { $(id).hidden = n < 2; $(id).disabled = state.busy || state.version <= 0; }
+  for (const id of ['vor', 'mobilVor']) { $(id).hidden = n < 2; $(id).disabled = state.busy || state.version >= n - 1; }
+  $('versionen').hidden = n < 2;
+  state.versionen.forEach((v, i) => {
+    if (!v.li) return;
+    v.li.classList.toggle('jetzt', n > 1 && i === state.version);
+    if (!v.knopf) {
+      v.knopf = document.createElement('button');
+      v.knopf.type = 'button';
+      v.knopf.className = 'ghost holen';
+      v.knopf.textContent = 'Zeigen';
+      v.knopf.addEventListener('click', () => holeVersion(state.versionen.indexOf(v)));
+      v.li.append(v.knopf);
+    }
+    v.knopf.hidden = n < 2 || i === state.version;
+    v.knopf.disabled = state.busy;
+  });
+}
+async function holeVersion(i) {
+  const v = state.versionen[i];
+  if (!v || state.busy || i === state.version) return;
+  state.busy = true;
+  refreshButtons();
+  try {
+    state.design = await auspacken(v.paket);
+    state.prompt = v.prompt;
+    state.version = i;
+    const text = i ? `Stand ${i + 1} von ${state.versionen.length} wird gezeigt.` : 'Der erste Entwurf wird gezeigt.';
+    status(text);
+    mobilStatus(text);
+    await showResult();
+  } catch (e) {
+    console.error(e);
+    status('Dieser Stand konnte nicht geladen werden.', 'error');
+  } finally {
+    state.busy = false;
+    refreshButtons();
+  }
+}
+
+function switchToChangeMode() {
+  $('generate').textContent = '✏️ Änderung übernehmen';
+  $('designTitle').textContent = 'Design ändern';
+  $('designHint').textContent = txt('Etwas anders? Schreiben oder sprechen Sie nur die Änderung – z. B. „Schrift grösser“, „Löwe weglassen“ oder „roter Kragen“ – und tippen Sie auf „Änderung übernehmen“.');
+  $('logoLabel').hidden = true;
+  $('logoName').textContent = '';
+  $('trimHint').hidden = true;
+}
+
+// ---------- Handy: fertiges Shirt gross, darunter „Änderungen“ und „Bestellung“ ----------
+// Die Klassen am <body> wirken nur im Handy-Teil von pd-styles.css; am Computer bleibt alles wie bisher.
+function mobilBereich(name) {
+  const b = document.body.classList;
+  b.toggle('aendernOffen', name === 'aendern');
+  b.toggle('mengenOffen', name === 'mengen');
+  $('mobilAendern').setAttribute('aria-expanded', String(name === 'aendern'));
+  $('mobilMengen').setAttribute('aria-expanded', String(name === 'mengen'));
+  zeigeMengen();
+}
+function setupMobil() {
+  $('mobilAendern').addEventListener('click', () => {
+    if (document.body.classList.contains('aendernOffen')) return mobilBereich('');
+    mobilBereich('aendern');
+    mobilStatus('');
+    if (!$('status').classList.contains('error')) status(''); // alte „Fertig!“-Meldung nicht nochmals zeigen
+    $('prompt').focus({ preventScroll: true }); // direkt im Tipp, sonst öffnet das iPhone die Tastatur nicht
+    $('stepDesign').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('mobilMengen').addEventListener('click', () => {
+    const auf = !document.body.classList.contains('mengenOffen');
+    mobilBereich(auf ? 'mengen' : '');
+    if (auf) $('stepOrder').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+  $('mobilBestellen').addEventListener('click', () => { mobilBereich(''); onOrder(); });
+  if (!wide()) $('turnHint').textContent = '↻ Mit dem Finger drehen';
+}
+
+// Animation über dem Polo, solange die KI arbeitet – damit man sieht: jetzt entsteht das Design.
+let magicTimer = 0;
+function magic(on, isChange) {
+  const box = $("magic");
+  clearInterval(magicTimer);
+  box.hidden = !on;
+  $("turnHint").classList.toggle("busyHide", on);
+  if (!on) return;
+  const texts = isChange
+    ? ["✨ Ihre Änderung wird umgesetzt …", "🎨 Farben und Motive werden angepasst …", "✂️ Alles wird aufs Schnittmuster gelegt …", "🧵 Gleich fertig …"]
+    : ["✨ Ihr Polo wird gestaltet …", "🎨 Farben werden gemischt …", "🖌️ Motive werden gezeichnet …", "✂️ Alles wird aufs Schnittmuster gelegt …", "🧵 Gleich fertig …"];
+  if (!wide()) texts.forEach((t, k) => (texts[k] = t.replace('aufs Schnittmuster', 'aufs Shirt')));
+  let i = 0;
+  $("magicText").textContent = txt(texts[0]);
+  magicTimer = setInterval(() => { i = Math.min(i + 1, texts.length - 1); $("magicText").textContent = txt(texts[i]); }, 9000);
+}
+
+// Das Feld ist nach dem Absenden IMMER leer. Handy-Tastaturen und das Diktat schreiben manchmal kurz danach
+// noch einmal hinein – deshalb wird gleich mehrmals geleert, solange der Kunde nichts Neues tippt.
+let feldNeu = false;
+function feldLeeren(alt) {
+  const f = $('prompt');
+  const weg = () => { if (!feldNeu && f.value) { f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); } };
+  feldNeu = false;
+  f.value = '';
+  f.blur();
+  f.dispatchEvent(new Event('input', { bubbles: true }));
+  for (const ms of [0, 60, 250, 700, 1500]) setTimeout(() => { if (!feldNeu || f.value.trim() === alt) { feldNeu = false; weg(); } }, ms);
+}
+
+async function onGenerate(nochmals) {
+  if (state.busy || !state.size) return;
+  const roh = typeof nochmals === 'string' ? nochmals : $('prompt').value.trim();
+  const file = !state.design ? $('logo').files[0] || null : null;
+  // Geschützte Namen (Marken, Vereine, Figuren, Promis) raus, BEVOR die KI startet
+  const schutz = schutzFilter(roh);
+  const text = schutz.text;
+  const ohne = schutz.entfernt.length ? ` Hinweis: Geschützte Namen dürfen wir nicht drucken und wurden weggelassen (${schutz.entfernt.join(', ')}).` : '';
+  if (schutz.entfernt.length && !/[a-zäöü0-9]{2}/i.test(text) && !file) {
+    status(`Ihr Wunsch enthält nur geschützte Namen (${schutz.entfernt.join(', ')}). Marken, Vereinslogos, bekannte Figuren und berühmte Personen dürfen wir nicht drucken. Bitte beschreiben Sie ein eigenes Motiv.`, 'error');
+    $('prompt').focus();
+    return;
+  }
+  if (!text && !file) {
+    status(state.design ? 'Bitte schreiben oder sprechen Sie zuerst, was geändert werden soll.' : 'Bitte beschreiben Sie zuerst Ihr Wunsch-Polo.', 'error');
+    $('prompt').focus();
+    return;
+  }
+  stopDictation();
+  // Das Eingabefeld ist nach dem Klick immer leer (der Text steht in der Liste darunter).
+  feldLeeren(roh);
+  state.busy = true;
+  sperren(sperrText);
+  refreshButtons();
+  const isChange = !!state.design;
+  const eintrag = addHistory(isChange ? 'Änderung' : 'Ihr Wunsch', text || '(Foto/Logo)');
+  mobilBereich('');
+  mobilStatus(isChange ? 'Ihre Änderung wird umgesetzt …' : '', 'busy');
+  magic(true, isChange);
+  // Handy: das drehende Shirt mit den Sternchen mitten auf dem Bildschirm zeigen, solange die KI arbeitet
+  if (!wide()) {
+    if (!state.design && !state.viewer) showPreview().catch(() => {});
+    requestAnimationFrame(() => $('viewer').scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
+  status((isChange ? 'Die KI ändert Ihr Polo … (ca. 1–2 Min.)' : 'Die KI gestaltet Ihr Polo … (ca. 2 Min.)') + ohne, 'busy');
+  try {
+    if (!isChange) {
+      state.design = await generateDesign({ prompt: text, imageFile: file, size: state.printSize, onStep: (t) => status(t, 'busy') });
+      state.prompt = text;
+      switchToChangeMode();
+    } else {
+      const fullPrompt = `${state.prompt}\n${text}`;
+      state.design = await changeDesign({ design: state.design, change: text, fullPrompt, imageFile: null, size: state.printSize, onStep: (t) => status(t, 'busy') });
+      state.prompt = fullPrompt;
+    }
+    const demo = state.design.source === 'demo' ? ' (Demo – die echte KI läuft nur auf shirtbox.ch.)' : '';
+    status(
+      isChange
+        ? `Geändert!${demo}${state.design.hinweis ? ` ${state.design.hinweis}` : ''} Noch etwas anders? Einfach wieder oben hinschreiben oder sprechen.`
+        : `Fertig!${demo} Drehen Sie Ihr Polo unten mit Maus oder Finger. Etwas anders? Einfach oben hinschreiben oder sprechen.`,
+    );
+    if (ohne) status(`${$('status').textContent}${ohne}`);
+    mobilStatus(`${state.design.hinweis || ''}${ohne}`.trim());
+    $('mobilBar').hidden = false;
+    document.body.classList.add('fertig');
+    await merkeVersion(eintrag).catch((e) => console.error(e)); // ohne Version geht alles andere trotzdem weiter
+    showResult();
+    setStep('stepOrder', 'active');
+    $('restart2').hidden = false;
+  } catch (e) {
+    console.error(e);
+    // Fehler: Das Feld bleibt leer. Der Text steht in der Liste und lässt sich mit einem Tipp nochmals senden.
+    state.history.pop();
+    const li = $('history').lastElementChild;
+    if (li) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ghost';
+      b.textContent = '↻ Nochmals senden';
+      b.style.cssText = 'display:block;margin-top:6px';
+      b.addEventListener('click', () => { if (state.busy) return; li.remove(); onGenerate(roh); });
+      li.append(b);
+    }
+    mobilStatus('');
+    if (isChange) mobilBereich('aendern'); // dort stehen Meldung und „Nochmals senden“
+    status(`Das hat leider nicht geklappt: ${e.message} Mit „Nochmals senden“ versuchen Sie es erneut.`, 'error');
+  } finally {
+    magic(false);
+    state.busy = false;
+    if (!state.design) entsperren(); // nichts entstanden, also auch nichts zu verlieren
+    refreshButtons();
+  }
+}
+
+// ---------- Sprechen ----------
+let rec = null;
+function stopDictation() {
+  if (!rec) return;
+  // abort statt stop: stop() liefert den Text danach noch einmal und füllt das geleerte Feld wieder
+  rec.onresult = null;
+  try { rec.abort(); } catch { /* schon beendet */ }
+}
+function setupInput() {
+  const box = $('keywordBox');
+  $('prompt').addEventListener('keydown', () => (feldNeu = true));
+  $('prompt').addEventListener('pointerdown', () => (feldNeu = true));
+  // Knöpfe der Leiste: beim Antippen das Feld NICHT verlassen (sonst springt die Ansicht und der Tipp geht verloren)
+  for (const b of box.querySelectorAll('.barBtn')) b.addEventListener('pointerdown', (e) => e.preventDefault());
+  for (const b of box.querySelectorAll('[data-act="type"]')) b.addEventListener('click', () => { stopDictation(); $('prompt').focus(); });
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const btn = $('mic');
+  const btn2 = $('mic2');
+  if (!SR) {
+    btn.hidden = true;
+    btn2.hidden = true;
+    return;
+  }
+  const onMic = () => {
+    if (rec) {
+      rec.stop();
+      return;
+    }
+    rec = new SR();
+    rec.lang = 'de-CH';
+    rec.interimResults = true;
+    rec.continuous = true;
+    const base = $('prompt').value ? `${$('prompt').value.trim()} ` : '';
+    rec.onresult = (ev) => {
+      let t = '';
+      for (const r of ev.results) t += r[0].transcript;
+      feldNeu = true;
+      $('prompt').value = base + t;
+    };
+    rec.onend = () => {
+      rec = null;
+      box.classList.remove('listening');
+      btn.querySelector('span').textContent = 'Antippen & sprechen';
+      btn2.textContent = '🎤 Sprechen';
+    };
+    rec.onerror = (e) => {
+      if (e.error !== 'aborted' && e.error !== 'no-speech') status('Spracheingabe nicht möglich – bitte Mikrofon erlauben oder schreiben.', 'error');
+    };
+    rec.start();
+    box.classList.add('listening');
+    btn.querySelector('span').textContent = 'Ich höre zu … zum Beenden antippen';
+    btn2.textContent = '⏹ Stopp – ich höre zu';
+  };
+  btn.addEventListener('click', onMic);
+  btn2.addEventListener('click', onMic);
+  $('logo').addEventListener('change', () => ($('logoName').textContent = $('logo').files[0]?.name || ''));
+}
+
+// ---------- Ergebnis: 3D + Schnittmuster ----------
+// Am Computer (breiter Bildschirm) steht die 3D-Ansicht rechts daneben und ist von Anfang an sichtbar.
+const wide = () => window.matchMedia('(min-width: 1000px)').matches;
+const BLANK = { background: '#ffffff', layers: {}, outline: true };
+
+async function showPreview() {
+  $('result').hidden = false;
+  $('previewNote').hidden = false;
+  $('patternDetails').hidden = true;
+  const { openViewer } = await import('./pd-viewer3d.js?v=45');
+  if (state.design) return; // Design kam schneller
+  state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
+}
+
+async function showResult() {
+  $('result').hidden = false;
+  $('previewNote').hidden = true;
+  $('patternDetails').hidden = false;
+  const { openViewer } = await import('./pd-viewer3d.js?v=45');
+  state.viewer?.dispose();
+  state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
+  const hint = $('turnHint');
+  hint.classList.remove('gone');
+  $('viewer').addEventListener('pointerdown', () => setTimeout(() => hint.classList.add('gone'), 2500), { once: true });
+  if (document.querySelector('.patternDetails').open) drawPattern();
+  if (!wide()) $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function drawPattern() {
+  if (!state.design || !state.printSize) return;
+  const pattern = buildPattern(state.printSize);
+  const lay = layoutPieces(pattern);
+  const c = $('patternCanvas');
+  const cssW = c.parentElement.clientWidth || 700;
+  const pxPerMm = Math.min(2.5, (cssW * (window.devicePixelRatio || 1)) / lay.width);
+  const pad = 20 * pxPerMm;
+  c.width = Math.ceil(lay.width * pxPerMm + 2 * pad);
+  c.height = Math.ceil(lay.height * pxPerMm + 2 * pad);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  for (const it of lay.items) {
+    renderPiece(ctx, it.piece, state.design, { pxPerMm, mode: 'preview', offsetX: pad + it.x * pxPerMm, offsetY: pad + it.y * pxPerMm });
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `600 ${Math.max(11, 12 * pxPerMm)}px system-ui, sans-serif`;
+    ctx.fillText(it.piece.name, pad + it.x * pxPerMm, pad + it.y * pxPerMm - 8 * pxPerMm);
+    ctx.restore();
+  }
+  const t = pattern.table;
+  $('measureInfo').textContent = `Schnitt des Herstellers für Ihre Grösse ${state.size}: Länge ${t.A} cm · halbe Brust ${t.B} cm · Ärmel ${t.C} cm.`;
+}
+
+// ---------- 3. Bestellen ----------
+async function onOrder() {
+  if (state.busy || !state.design) return;
+  state.busy = true;
+  refreshButtons();
+  const prog = $('progress');
+  prog.hidden = false;
+  prog.removeAttribute('value');
+  const os = $('orderStatus');
+  try {
+    await addToOrder({ design: state.design, sizes: gewaehlt(), prompt: state.prompt, snapshot: state.viewer ? () => state.viewer.snapshot() : null, onProgress: (t) => { setStatus(os, t, 'busy'); mobilStatus('Ihre Bestellung wird vorbereitet …', 'busy'); } });
+    setStatus(os, 'Ihr Polo ist in der Bestellung – Sie werden weitergeleitet …', 'busy');
+    mobilStatus('Sie werden zur Bestellung weitergeleitet …', 'busy');
+    entsperren();
+    location.href = 'bestellen.html';
+  } catch (e) {
+    console.error(e);
+    setStatus(os, `Das hat leider nicht geklappt: ${e.message}`, 'error');
+    mobilStatus(`Das hat leider nicht geklappt: ${e.message}`, 'error');
+    state.busy = false;
+    refreshButtons();
+    prog.hidden = true;
+  }
+}
+
+// ---------- Ganz neu starten ----------
+// Alles zurück auf Anfang: Grösse wieder wählen, leeres Feld. Polos, die schon in der Bestellung sind, bleiben dort.
+function restart() {
+  if (state.busy) return;
+  if (state.design && !confirm(txt('Ganz neu starten? Ihr jetziges Design geht verloren (Polos in der Bestellung bleiben).'))) return;
+  stopDictation();
+  entsperren();
+  location.href = location.pathname + location.search;
+}
+
+// ---------- Start ----------
+// Seite an das Modell anpassen (Texte, Titel, Modellauswahl)
+function applyModel() {
+  document.querySelectorAll('.models [data-model]').forEach((el) => {
+    const on = el.dataset.model === MODEL.id;
+    el.classList.toggle('on', on);
+    if (on) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
+  });
+  if (MODEL.id === 'polo') return;
+  document.title = txt(document.title);
+  const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (/Polo|Kragen/.test(n.textContent) && !n.parentElement.closest('.models')) n.textContent = txt(n.textContent);
+  for (const el of document.querySelectorAll('main [aria-label], main [placeholder]')) {
+    for (const a of ['aria-label', 'placeholder']) if (el.hasAttribute(a)) el.setAttribute(a, txt(el.getAttribute(a)));
+  }
+}
+
+async function start() {
+  applyModel();
+  startStage(document.querySelector('.viewerWrap'));
+  setupSize();
+  setupInput();
+  setupMobil();
+  $('generate').addEventListener('click', onGenerate);
+  $('order').addEventListener('click', onOrder);
+  $('mengenPlus').addEventListener('change', (e) => { if (e.target.value) { state.mengen[e.target.value] = 1; zeigeMengen(); } });
+  // Mit „Zurück“ von der Bestellseite: Das Design liegt schon in der Bestellung, hier frisch beginnen
+  window.addEventListener('pageshow', (e) => { if (e.persisted && state.busy) location.reload(); });
+  for (const id of ['zurueck', 'mobilZurueck']) $(id).addEventListener('click', () => holeVersion(state.version - 1));
+  for (const id of ['vor', 'mobilVor']) $(id).addEventListener('click', () => holeVersion(state.version + 1));
+  for (const id of ['restart', 'restart2', 'restart3']) $(id).addEventListener('click', restart);
+  document.querySelector('.patternDetails').addEventListener('toggle', (e) => e.target.open && drawPattern());
+  window.addEventListener('resize', () => document.querySelector('.patternDetails').open && drawPattern());
+  refreshButtons();
+  if (wide()) showPreview().catch(() => {});
+  window.__polo.ready = true;
+  // Schon Polos in der Bestellung? Dann klar zeigen: hier entsteht ein weiteres.
+  await new Promise((r) => setTimeout(r, 0));
+  const n = await ordersInCart();
+  if (n) {
+    $('again').hidden = false;
+    $('againText').textContent = txt(n === 1 ? 'Ihr Polo ist in der Bestellung.' : `${n} Polos sind in der Bestellung.`);
+    $('cartLink').hidden = false;
+  }
+}
+start();
