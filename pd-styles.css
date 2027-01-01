@@ -200,3 +200,23 @@ a.model:hover { border-color: var(--accent); }
 .viewer { position: relative; z-index: 0; }
 .viewer canvas { filter: drop-shadow(0 14px 20px #1a0b3366); }
 @media (prefers-reduced-motion: reduce) { .viewerWrap::before { animation: none; } }
+
+/* Während des Gestaltens gesperrt (pd-sperre.js) */
+html.gesperrt { overscroll-behavior-y: none; }
+html.gesperrt body { overscroll-behavior-y: none; }
+html.gesperrt .masthead > *, html.gesperrt .modelStep, html.gesperrt .cartLink { opacity: 0.4; filter: grayscale(0.7); }
+html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperrt .cartLink { cursor: not-allowed; }
+.sperrHinweis { position: fixed; z-index: 9999; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100vw - 28px); transform: translate(-50%, 20px); opacity: 0; visibility: hidden; padding: 13px 18px; border-radius: 14px; background: #ffb347; color: #1a1206; font-weight: 800; font-size: 15.5px; line-height: 1.4; text-align: center; box-shadow: 0 10px 30px #000a; transition: opacity 0.2s, transform 0.2s, visibility 0.2s; pointer-events: none; }
+.sperrHinweis.da { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+/* Gleiches Design in mehreren Grössen (Schritt 3) */
+.mengen { margin: 10px 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #10121a; }
+.mengen h3 { margin: 0 0 4px; font-size: 16px; }
+.mengen p { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.mengen ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.mengen li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.mengen li b { flex: 1; font-size: 17px; }
+.mengen li output { min-width: 34px; text-align: center; font-size: 18px; font-weight: 800; }
+.mengen li button { width: 46px; min-height: 46px; padding: 0; font-size: 21px; font-weight: 800; }
+.mengen select { width: 100%; }
+.mengen .mengenTotal { margin: 10px 0 0; color: var(--text); font-weight: 700; }

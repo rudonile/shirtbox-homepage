@@ -5,13 +5,13 @@
 
 import { jsPDF } from 'jspdf';
 import { zipSync, strToU8 } from 'fflate';
-import { buildPattern, BLEED } from './pd-pattern.js?v=40';
-import { druckbogenPdf, schaerfen } from './pd-druckbogen.js?v=40';
-import { MODEL } from './pd-model.js?v=40';
-import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=40';
-import { setPngDpi } from './pd-png-dpi.js?v=40';
+import { buildPattern, BLEED } from './pd-pattern.js?v=41';
+import { druckbogenPdf, schaerfen } from './pd-druckbogen.js?v=41';
+import { MODEL } from './pd-model.js?v=41';
+import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=41';
+import { setPngDpi } from './pd-png-dpi.js?v=41';
 
-import { pngName, pdfName, safe } from './pd-names.js?v=40';
+import { pngName, pdfName, safe } from './pd-names.js?v=41';
 
 function makeCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -90,11 +90,10 @@ async function pieceJpeg(piece, design, dpi, q) {
   return { jpg, px: [width, height], dpi: Math.round(pxPerMm * 25.4) };
 }
 
-export async function exportForOrder({ design, printSize, customerSize, number = 1, prompt = '', onProgress = () => {} }) {
+export async function exportForOrder({ design, printSize, customerSize, number = 1, prompt = '', maxFile = 11 * 1024 * 1024, onProgress = () => {} }) {
   const pattern = buildPattern(printSize);
   const nr = String(number).padStart(2, '0');
   const base = `ShirtBOX_Design-${nr}_${MODEL.file}_${safe(printSize)}`;
-  const MAX_FILE = 11 * 1024 * 1024;
   const steps = [[150, 0.9], [130, 0.86], [110, 0.84], [90, 0.82]];
   for (const [dpi, q] of steps) {
     const teile = [];
@@ -110,7 +109,7 @@ export async function exportForOrder({ design, printSize, customerSize, number =
     }
     const kopf = `ShirtBOX Design ${nr} · ${MODEL.full} · Druckvorlage ${printSize} (Kunde ${customerSize}) · {BREITE} x {HOEHE} cm · Schnitt: Hersteller-PDF ${MODEL.pdf} · Naht 1 cm inkl. · Beschnitt ${BLEED} mm · ${echteDpi} dpi · sRGB IEC61966-2.1 · Schnittlinie = CutContour`;
     const bogen = druckbogenPdf({ teile, kopf, kurz: `D${nr}`, groesse: printSize, titel: `ShirtBOX_Design-${nr} ${MODEL.full}`, thema: `KI-Design auf Schnitt Hersteller-PDF ${MODEL.pdf}` });
-    if (bogen.bytes.length > MAX_FILE && dpi !== steps[steps.length - 1][0]) continue; // zu gross fürs Mail → kleiner
+    if (bogen.bytes.length > maxFile && dpi !== steps[steps.length - 1][0]) continue; // zu gross fürs Mail → kleiner
     const file = new File([bogen.bytes], `${base}_Druckbogen.pdf`, { type: 'application/pdf' });
     const info = {
       modell: `${MODEL.full} (KI-Designer, Herstellerschnitt ${MODEL.pdf})`,

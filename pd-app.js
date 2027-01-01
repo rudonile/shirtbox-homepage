@@ -4,16 +4,17 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=40';
-import { renderPiece, layoutPieces } from './pd-render.js?v=40';
-import { generateDesign, changeDesign } from './pd-ai.js?v=40';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=40';
-import { MODEL, txt } from './pd-model.js?v=40';
-import { schutzFilter } from './pd-schutz.js?v=40';
-import { startStage } from './pd-buehne.js?v=40';
+import { buildPattern } from './pd-pattern.js?v=41';
+import { renderPiece, layoutPieces } from './pd-render.js?v=41';
+import { generateDesign, changeDesign } from './pd-ai.js?v=41';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=41';
+import { MODEL, txt } from './pd-model.js?v=41';
+import { schutzFilter } from './pd-schutz.js?v=41';
+import { startStage } from './pd-buehne.js?v=41';
+import { sperren, entsperren } from './pd-sperre.js?v=41';
 
 const $ = (id) => document.getElementById(id);
-const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [] };
+const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {} };
 window.__polo = { state, ready: false };
 
 // ---------- Hilfen ----------
@@ -36,6 +37,53 @@ function refreshButtons() {
   $('order').disabled = state.busy || !state.design;
   $('mic').disabled = state.busy;
   $('mic2').disabled = state.busy;
+  $('restart').disabled = state.busy;
+  $('restart2').disabled = state.busy;
+  zeigeMengen();
+}
+
+const sperrText = () => txt(state.busy
+  ? 'Gesperrt: Ihr Polo ist gerade in Arbeit. Bitte kurz warten, sonst geht das Design verloren.'
+  : 'Gesperrt, damit Ihr Design nicht verloren geht. Bitte zuerst bestellen oder „Ganz neu starten“ antippen.');
+
+// ---------- Gleiches Design in mehreren Grössen ----------
+// state.mengen: { M: 1, L: 2 } – die zuerst gewählte Grösse ist mit 1 Stück vorbelegt.
+const gewaehlt = () => ORDER_SIZES.filter((s) => state.mengen[s] > 0).map((s) => ({ size: s, quantity: state.mengen[s] }));
+
+function zeigeMengen() {
+  const liste = gewaehlt();
+  $('mengen').hidden = !state.design;
+  const knopf = (zeichen, label, aus, tun) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = zeichen;
+    b.setAttribute('aria-label', label);
+    b.disabled = state.busy || aus;
+    b.addEventListener('click', () => { tun(); zeigeMengen(); });
+    return b;
+  };
+  $('mengenListe').replaceChildren(...liste.map(({ size, quantity }) => {
+    const li = document.createElement('li');
+    const name = document.createElement('b');
+    name.textContent = `Grösse ${size}`;
+    const zahl = document.createElement('output');
+    zahl.textContent = quantity;
+    li.append(
+      name,
+      // Die letzte verbliebene Grösse lässt sich nicht auf 0 setzen
+      knopf('−', `Grösse ${size}: eines weniger`, quantity === 1 && liste.length === 1, () => (state.mengen[size] = quantity - 1)),
+      zahl,
+      knopf('+', `Grösse ${size}: eines mehr`, quantity >= 100, () => (state.mengen[size] = quantity + 1)),
+    );
+    return li;
+  }));
+  const plus = $('mengenPlus');
+  const frei = ORDER_SIZES.filter((s) => !(state.mengen[s] > 0));
+  plus.replaceChildren(new Option('➕ Weitere Grösse dazuwählen …', ''), ...frei.map((s) => new Option(`Grösse ${s}`, s)));
+  plus.hidden = !frei.length;
+  plus.disabled = state.busy;
+  const n = liste.reduce((sum, r) => sum + r.quantity, 0);
+  $('mengenTotal').textContent = `${n === 1 ? '1 Shirt' : `${n} Shirts`}: ${liste.map((r) => `${r.quantity} × ${r.size}`).join(', ')}`;
 }
 
 // ---------- 1. Grösse ----------
@@ -47,6 +95,7 @@ function setupSize() {
     if (!sel.value || state.size) return;
     state.size = sel.value;
     state.printSize = printSizeOf(state.size);
+    state.mengen = { [state.size]: 1 };
     sel.disabled = true;
     $('sizeOk').hidden = true;
     $('sizeFixed').hidden = false;
@@ -131,6 +180,7 @@ async function onGenerate(nochmals) {
   // Das Eingabefeld ist nach dem Klick immer leer (der Text steht in der Liste darunter).
   feldLeeren(roh);
   state.busy = true;
+  sperren(sperrText);
   refreshButtons();
   const isChange = !!state.design;
   addHistory(isChange ? 'Änderung' : 'Ihr Wunsch', text || '(Foto/Logo)');
@@ -179,6 +229,7 @@ async function onGenerate(nochmals) {
   } finally {
     magic(false);
     state.busy = false;
+    if (!state.design) entsperren(); // nichts entstanden, also auch nichts zu verlieren
     refreshButtons();
   }
 }
@@ -250,7 +301,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=40');
+  const { openViewer } = await import('./pd-viewer3d.js?v=41');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -259,7 +310,7 @@ async function showResult() {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=40');
+  const { openViewer } = await import('./pd-viewer3d.js?v=41');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
@@ -303,8 +354,9 @@ async function onOrder() {
   prog.removeAttribute('value');
   const os = $('orderStatus');
   try {
-    await addToOrder({ design: state.design, orderSize: state.size, prompt: state.prompt, snapshot: state.viewer ? () => state.viewer.snapshot() : null, onProgress: (t) => setStatus(os, t, 'busy') });
+    await addToOrder({ design: state.design, sizes: gewaehlt(), prompt: state.prompt, snapshot: state.viewer ? () => state.viewer.snapshot() : null, onProgress: (t) => setStatus(os, t, 'busy') });
     setStatus(os, 'Ihr Polo ist in der Bestellung – Sie werden weitergeleitet …', 'busy');
+    entsperren();
     location.href = 'bestellen.html';
   } catch (e) {
     console.error(e);
@@ -321,6 +373,7 @@ function restart() {
   if (state.busy) return;
   if (state.design && !confirm(txt('Ganz neu starten? Ihr jetziges Design geht verloren (Polos in der Bestellung bleiben).'))) return;
   stopDictation();
+  entsperren();
   location.href = location.pathname + location.search;
 }
 
@@ -349,6 +402,9 @@ async function start() {
   setupInput();
   $('generate').addEventListener('click', onGenerate);
   $('order').addEventListener('click', onOrder);
+  $('mengenPlus').addEventListener('change', (e) => { if (e.target.value) { state.mengen[e.target.value] = 1; zeigeMengen(); } });
+  // Mit „Zurück“ von der Bestellseite: Das Design liegt schon in der Bestellung, hier frisch beginnen
+  window.addEventListener('pageshow', (e) => { if (e.persisted && state.busy) location.reload(); });
   for (const id of ['restart', 'restart2']) $(id).addEventListener('click', restart);
   document.querySelector('.patternDetails').addEventListener('toggle', (e) => e.target.open && drawPattern());
   window.addEventListener('resize', () => document.querySelector('.patternDetails').open && drawPattern());

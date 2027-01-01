@@ -1015,6 +1015,19 @@
     // Polo-Designer (polo-designer.html): Die Produktionsdateien wurden im Designer exakt aus dem Herstellerschnitt
     // erstellt und liegen fertig bei. Sie werden unverändert mit der Bestellung verschickt.
     if (Array.isArray(design.produktion) && design.produktion.length) {
+      // Gleiches Design in mehreren Grössen: je Grösse ein Druckbogen. Nur die Grössen mitschicken, die noch bestellt sind.
+      const teile = design.produktionTeile;
+      if (Array.isArray(teile) && teile.length === design.produktion.length) {
+        const bestellt = new Set((design.rows || []).map(r => String(r.size)));
+        const idx = teile.map((t, i) => i).filter(i => bestellt.has(String(teile[i].size)));
+        if (bestellt.size !== new Set(idx.map(i => String(teile[i].size))).size) throw Error('Für eine bestellte Grösse fehlt der Druckbogen – bitte manuell erstellen.');
+        const infos = idx.map(i => teile[i].info || {});
+        const druck = Object.fromEntries(idx.map(i => [String(teile[i].size), teile[i].info?.druckgroesse]));
+        return {files: idx.map(i => design.produktion[i]), info: {...infos[0],
+          druckgroesse: infos.map(x => x.druckgroesse).join(', '), kundengroesse: infos.map(x => x.kundengroesse).join(', '),
+          hinweise: [...new Set([...(idx.length > 1 ? [`ACHTUNG: gleiches Design in ${idx.length} Grössen – je Grösse ein eigener Druckbogen.`] : []), ...infos.flatMap(x => x.hinweise || [])])],
+          groessen: design.rows.map(r => ({kunde: S.norm(r.size), druck: druck[String(r.size)] || S.druckgroesse(r.size), anzahl: Number(r.count ?? r.quantity)}))}};
+      }
       const info = {...(design.produktionInfo || {})};
       info.groessen = (design.rows || []).map(r => ({kunde: S.norm(r.size), druck: info.druckgroesse || S.druckgroesse(r.size), anzahl: Number(r.count ?? r.quantity)}));
       return {files: design.produktion, info};
@@ -1073,7 +1086,7 @@
   // Designs aus der Übernahme lesen (Modell und Beschreibung stehen dort).
   async function designs() {
     const saved = await window.ShirtboxDesignTransfer?.load?.().catch(() => null);
-    return (saved?.blobs || []).map((item, i) => ({blob: item.blob || item, model: item.model || (/Modell: Hoodie/.test(item.prompt || '') ? 'hoodie' : /Modell: T-Shirt/.test(item.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(item.prompt || '') ? 'zip' : /Modell: Oversize/.test(item.prompt || '') ? 'oversize' : 'polo'), prompt: item.prompt || '', placement: item.placement || '', originals: item.originals || [], sidePrints: item.sidePrints || null, number: item.number || i + 1, produktion: Array.isArray(item.produktion) ? item.produktion : null, produktionInfo: item.produktionInfo || null}));
+    return (saved?.blobs || []).map((item, i) => ({blob: item.blob || item, model: item.model || (/Modell: Hoodie/.test(item.prompt || '') ? 'hoodie' : /Modell: T-Shirt/.test(item.prompt || '') ? 'tshirt' : /Modell: Zip-Shirt/.test(item.prompt || '') ? 'zip' : /Modell: Oversize/.test(item.prompt || '') ? 'oversize' : 'polo'), prompt: item.prompt || '', placement: item.placement || '', originals: item.originals || [], sidePrints: item.sidePrints || null, number: item.number || i + 1, produktion: Array.isArray(item.produktion) ? item.produktion : null, produktionTeile: item.produktionTeile || null, produktionInfo: item.produktionInfo || null}));
   }
   const vorbereiten = async () => {}; // keine KI-Vorbereitung mehr nötig
 
