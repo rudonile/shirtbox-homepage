@@ -4,15 +4,15 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=45';
-import { renderPiece, layoutPieces } from './pd-render.js?v=45';
-import { generateDesign, changeDesign } from './pd-ai.js?v=45';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=45';
-import { MODEL, txt } from './pd-model.js?v=45';
-import { schutzFilter } from './pd-schutz.js?v=45';
-import { startStage } from './pd-buehne.js?v=45';
-import { sperren, entsperren } from './pd-sperre.js?v=45';
-import { einpacken, auspacken } from './pd-versionen.js?v=45';
+import { buildPattern } from './dt-pattern.js?v=45';
+import { renderPiece, layoutPieces } from './dt-render.js?v=45';
+import { generateDesign, changeDesign } from './dt-ai.js?v=45';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=45';
+import { MODEL, txt } from './dt-model.js?v=45';
+import { schutzFilter } from './dt-schutz.js?v=45';
+import { startStage } from './dt-buehne.js?v=45';
+import { sperren, entsperren } from './dt-sperre.js?v=45';
+import { einpacken, auspacken } from './dt-versionen.js?v=45';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1 };
@@ -397,7 +397,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=45');
+  const { openViewer } = await import('./dt-viewer3d.js?v=45');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -406,7 +406,7 @@ async function showResult() {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=45');
+  const { openViewer } = await import('./dt-viewer3d.js?v=45');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
