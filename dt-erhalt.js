@@ -3,9 +3,9 @@
 //   1. Neues Motiv  → eigene Ebene. Die vorhandenen Motive gehen nicht durch die KI, sie werden nur darüber/darunter gelegt.
 //   2. Andere Änderung → nur die wirklich geänderte Stelle wird übernommen, der Rest kommt aus dem bisherigen Design.
 // Diese Datei enthält nur Textauswertung und Pixelrechnung (ohne Browser testbar, siehe tests/designer-aenderungen).
-import { auftraege, rundum, druckTexte } from './dt-wunsch.js?v=50';
-import { flaechen, dicker, istSchrift } from './dt-masse.js?v=50';
-import { farbAenderung } from './dt-farbe.js?v=50';
+import { auftraege, rundum, druckTexte } from './dt-wunsch.js?v=53';
+import { flaechen, dicker, istSchrift } from './dt-masse.js?v=53';
+import { farbAenderung } from './dt-farbe.js?v=53';
 
 // ---------- Text: wovon ist die Rede? ----------
 const FARBE = /^(?:hell|dunkel|neon|knall)?(?:rot|blau|gr(?:ü|ue)n|gelb|gold|orange|lila|violett|pink|rosa|schwarz|wei(?:ss|ß)|grau|silber|t(?:ü|ue)rkis|braun|beige|marine|navy|mint|creme|neon|bunt|bordeaux|weinrot|petrol|anthrazit|oliv|khaki)(?:e[nrsm]?|ne[nrsm]?|farben\w*)?$/;
@@ -109,18 +109,8 @@ export function ebenenWorte(text) {
   if (druckTexte(text).length && !n.includes(SCHRIFT)) n.push(SCHRIFT);
   return n;
 }
-// Welche Ebene ist gemeint? Nur wenn es genau eine ist, sonst -1. Ohne Namen ("ihn", "etwas grösser"): die zuletzt geänderte.
-export function welcheEbene(text, ebenen, zuletzt = -1) {
-  if (!ebenen?.length) return -1;
-  if (nurBezug(text)) return zuletzt >= 0 && zuletzt < ebenen.length ? zuletzt : -1;
-  const w = nomen(text);
-  const t = ebenen.map((e, i) => (gemeinsam(w, e.worte).length ? i : -1)).filter((i) => i >= 0);
-  return t.length === 1 ? t[0] : -1;
-}
-// Ist mit dem Namen die ganze Ebene gemeint (ihr Hauptmotiv) oder nur ein Teil davon ("die Flügel")?
-export const ganzeEbene = (text, e) => !e.original && (nurBezug(text) || (gemeinsam(nomen(text), e.worte.slice(0, 1)).length > 0 && !/\s(?:und|sowie)\s+(?:ein|eine|einen|zwei|drei|den|die|das)\s/i.test(e.text)));
 // Nur löschen, sonst nichts? ("Drachen weg", "entferne den Drachen wieder")
-export const nurWeg = (text, e) => /lösch|entfern|weglass|(?:^|\s)weg(?:\s|$|[.,!])|(?:^|\s)ohne\s/i.test(text) && !/statt|ersetz|dafür|stattdessen|füge|\bund\b/i.test(text) && ganzeEbene(text, e) && gemeinsam(nomen(text), e.worte).length === nomen(text).length;
+export const nurWeg = (text, worte) => /lösch|entfern|weglass|(?:^|\s)weg(?:\s|$|[.,!])|(?:^|\s)ohne\s/i.test(text) && !/statt|ersetz|dafür|stattdessen|füge|\bund\b/i.test(text) && gemeinsam(nomen(text), worte).length === nomen(text).length;
 
 const abst = (d, i, f) => Math.abs(d[i] - f[0]) + Math.abs(d[i + 1] - f[1]) + Math.abs(d[i + 2] - f[2]);
 
@@ -144,7 +134,8 @@ export function freistellen(d, farbe, inForm) {
 
 // Innere Flächen eines Motivs sind Teil davon (schwarze Haare einer Figur auf schwarzem Shirt): deckend machen, sonst
 // scheint ein neuer Hintergrund durch die Figur. Bei Buchstaben bleiben die Löcher offen (mitSchrift).
-export function innenDeckend(s, d, w, h, mitSchrift = false) {
+// offenAb: zusätzliche Punkte, die sicher leer sind (Mitte eines Rings um den Hals)
+export function innenDeckend(s, d, w, h, mitSchrift = false, offenAb = []) {
   const N = w * h;
   const m = new Uint8Array(N);
   for (let p = 0; p < N; p++) if (s[p * 4 + 3] > 90) m[p] = 1;
@@ -167,6 +158,7 @@ export function innenDeckend(s, d, w, h, mitSchrift = false) {
   const push = (p) => { if (!aussen[p] && !zu[p]) { aussen[p] = 1; st.push(p); } };
   for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
   for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  for (const p of offenAb) push(p);
   while (st.length) { const p = st.pop(); const x = p % w; if (x) push(p - 1); if (x < w - 1) push(p + 1); if (p >= w) push(p - w); if (p < N - w) push(p + w); }
   const nah = dicker(aussen, w, h, R + 1);
   for (let p = 0; p < N; p++) {

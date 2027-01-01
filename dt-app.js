@@ -4,15 +4,15 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './dt-pattern.js?v=50';
-import { renderPiece, layoutPieces } from './dt-render.js?v=50';
-import { generateDesign, changeDesign } from './dt-ai.js?v=50';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=50';
-import { MODEL, txt } from './dt-model.js?v=50';
-import { schutzFilter } from './dt-schutz.js?v=50';
-import { startStage } from './dt-buehne.js?v=50';
-import { sperren, entsperren } from './dt-sperre.js?v=50';
-import { einpacken, auspacken } from './dt-versionen.js?v=50';
+import { buildPattern } from './dt-pattern.js?v=53';
+import { renderPiece, layoutPieces } from './dt-render.js?v=53';
+import { generateDesign, changeDesign } from './dt-ai.js?v=53';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=53';
+import { MODEL, txt } from './dt-model.js?v=53';
+import { schutzFilter } from './dt-schutz.js?v=53';
+import { startStage } from './dt-buehne.js?v=53';
+import { sperren, entsperren } from './dt-sperre.js?v=53';
+import { einpacken, auspacken } from './dt-versionen.js?v=53';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1 };
@@ -43,8 +43,49 @@ function refreshButtons() {
   $('restart').disabled = state.busy;
   $('restart2').disabled = state.busy;
   for (const id of ['mobilAendern', 'mobilBestellen', 'mobilMengen', 'restart3']) $(id).disabled = state.busy;
+  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = state.design?.source !== 'ai'; $(id).disabled = state.busy; }
   zeigeVersionen();
   zeigeMengen();
+}
+
+// ---------- Motive mit dem Finger verschieben ----------
+async function onSchieben() {
+  if (state.busy || state.design?.source !== 'ai') return;
+  state.busy = true;
+  refreshButtons();
+  try {
+    const { fingerDesign, fingerFertig } = await import('./dt-ai-real.js?v=53');
+    const { schiebeFenster } = await import('./dt-schieben.js?v=53');
+    const vorher = state.design;
+    const melde = (t) => { status(t, 'busy'); mobilStatus(t, 'busy'); magic(true, true); };
+    const offen = await fingerDesign(vorher, melde);
+    magic(false);
+    status('');
+    mobilStatus('');
+    // Einmal getrennt, immer getrennt: nicht bei jedem Öffnen nochmals eine Minute warten
+    state.design = { ...offen, trim: vorher.trim, idea: vorher.idea };
+    const geht = offen.ai.ebenen?.some((e) => !e.voll && !e.ring && e.seite);
+    if (!geht) {
+      const t = 'Bei diesem Design lassen sich die Motive nicht einzeln verschieben. Bitte die Änderung unter „Design ändern“ schreiben.';
+      status(t, 'error');
+      mobilStatus(t, 'error');
+      return;
+    }
+    const ebenen = await schiebeFenster(state.design);
+    if (!ebenen) return;
+    state.design = fingerFertig(state.design, ebenen);
+    await merkeVersion(addHistory('Änderung', 'Motive von Hand verschoben')).catch((e) => console.error(e));
+    status('Geändert! Die Motive sitzen jetzt genau dort, wo Sie sie hingeschoben haben.');
+    await showResult();
+  } catch (e) {
+    console.error(e);
+    status(`Das hat leider nicht geklappt: ${e.message}`, 'error');
+    mobilStatus(`Das hat leider nicht geklappt: ${e.message}`, 'error');
+  } finally {
+    magic(false);
+    state.busy = false;
+    refreshButtons();
+  }
 }
 
 const sperrText = () => txt(state.busy
@@ -304,7 +345,7 @@ async function onGenerate(nochmals) {
     status(
       isChange
         ? `Geändert!${demo}${state.design.hinweis ? ` ${state.design.hinweis}` : ''} Noch etwas anders? Einfach wieder oben hinschreiben oder sprechen.`
-        : `Fertig!${demo} Drehen Sie Ihr Polo unten mit Maus oder Finger. Etwas anders? Einfach oben hinschreiben oder sprechen.`,
+        : `Fertig!${demo}${state.design.hinweis ? ` ${state.design.hinweis}` : ''} Drehen Sie Ihr Polo unten mit Maus oder Finger. Etwas anders? Einfach oben hinschreiben oder sprechen.`,
     );
     if (ohne) status(`${$('status').textContent}${ohne}`);
     mobilStatus(`${state.design.hinweis || ''}${ohne}`.trim());
@@ -406,7 +447,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./dt-viewer3d.js?v=50');
+  const { openViewer } = await import('./dt-viewer3d.js?v=53');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -416,7 +457,7 @@ async function showResult() {
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
   if ($('patternDetails').open) drawPattern(); // vor der 3D-Ansicht, damit das Muster auch ohne sie stimmt
-  const { openViewer } = await import('./dt-viewer3d.js?v=50');
+  const { openViewer } = await import('./dt-viewer3d.js?v=53');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
@@ -513,6 +554,7 @@ async function start() {
   $('mengenPlus').addEventListener('change', (e) => { if (e.target.value) { state.mengen[e.target.value] = 1; zeigeMengen(); } });
   // Mit „Zurück“ von der Bestellseite: Das Design liegt schon in der Bestellung, hier frisch beginnen
   window.addEventListener('pageshow', (e) => { if (e.persisted && state.busy) location.reload(); });
+  for (const id of ['schieben', 'mobilSchieben']) $(id).addEventListener('click', onSchieben);
   for (const id of ['zurueck', 'mobilZurueck']) $(id).addEventListener('click', () => holeVersion(state.version - 1));
   for (const id of ['vor', 'mobilVor']) $(id).addEventListener('click', () => holeVersion(state.version + 1));
   for (const id of ['restart', 'restart2', 'restart3']) $(id).addEventListener('click', restart);

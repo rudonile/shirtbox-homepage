@@ -11,17 +11,22 @@
 // Änderungen (pd-erhalt.js): Neue Motive entstehen als eigene Ebene, die vorhandenen bleiben unberührt.
 //   Bei allen anderen Änderungen wird nur die geänderte Stelle aus dem KI-Bild übernommen.
 //   state.ebenen = [{ text, worte, bild (Canvas mit Durchsicht), hinten, original, voll }] von hinten nach vorne,
+//   Jedes Motiv ist schon ab dem ersten Bild eine eigene Ebene (dt-motive.js). Bei Mustern und Szenen trennt die KI einmal
+//   Hintergrund und Motive, sobald das erste Mal etwas geändert wird. Verschieben, Grösse und Löschen rechnet das Programm.
+//   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=50';
-import { buildPattern } from './dt-pattern.js?v=50';
-import { parseIdea } from './dt-ai.js?v=50';
-import { MODEL, txt } from './dt-model.js?v=50';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=50';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=50';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=50';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, welcheEbene, ganzeEbene, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=50';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=50';
+import { CONFIG } from './dt-config.js?v=53';
+import { buildPattern } from './dt-pattern.js?v=53';
+import { parseIdea } from './dt-ai.js?v=53';
+import { MODEL, txt } from './dt-model.js?v=53';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=53';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=53';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=53';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=53';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=53';
+import { RING, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=53';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=53';
 
 const W = 1536;
 const H = 1024;
@@ -1276,59 +1281,70 @@ function bewege(ctx, t, pattern, size, op, hinten = false) {
   let info = null;
   for (const pl of seitenPls(pattern, op)) {
     const R = rechteck(pl);
-    let x0 = W, y0 = H, x1 = -1, y1 = -1;
-    for (let y = R.y; y < R.y + R.h; y++) for (let x = R.x; x < R.x + R.w; x++) if (t.alpha[y * W + x] > 0.3) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    if (x1 < 0) continue;
-    x1++; y1++;
-    const w = x1 - x0;
-    const h = y1 - y0;
-    const cx = x0 + w / 2;
-    const cy = y0 + h / 2;
-    let f = op.faktor || 1;
-    if (op.breite) f = (op.breite * px) / w;
-    if (op.hoehe) f = (op.hoehe * px) / h;
-    if (op.plus) f = Math.max(0.1, (w + op.plus * px) / w);
-    let zx = cx + (op.dx || 0) * px;
-    let zy = cy + (op.dy || 0) * px;
-    const abstand = 15 * px; // 1,5 cm Sicherheit zur Schnittkante
-    if (op.mitte) zx = pl.ox + pl.w / 2;
-    if (op.ziel) zy = pl.oy + pl.h * op.ziel;
-    for (const r of op.rand || []) {
-      if (r === 'unten') zy = pl.oy + pl.h - abstand - (h * f) / 2;
-      if (r === 'oben') zy = pl.oy + pl.h * 0.16 + (h * f) / 2;
-      if (r === 'links') zx = pl.ox + abstand + (w * f) / 2;
-      if (r === 'rechts') zx = pl.ox + pl.w - abstand - (w * f) / 2;
-    }
-    // Nichts darf über den Zuschnitt hinaus: Stützpunkte des Motivs gegen das Schnittteil prüfen
-    const form = pieceMask(pattern, [pl]);
-    const pts = [];
-    const schritt = Math.max(2, Math.round(Math.min(w, h) / 40));
-    for (let y = y0; y < y1; y += schritt) for (let x = x0; x < x1; x += schritt) if (t.alpha[y * W + x] > 0.4) pts.push([x - cx, y - cy]);
-    const rand = 4;
-    const aussen = (X, Y, F) => { let n = 0; for (const [a, b] of pts) { const x = Math.round(X + a * F); const y = Math.round(Y + b * F); const ok = (qx, qy) => qx >= 0 && qy >= 0 && qx < W && qy < H && form[(qy * W + qx) * 4] >= 128; if (!ok(x - rand, y) || !ok(x + rand, y) || !ok(x, y + rand) || !ok(x, y - rand)) n++; } return n / pts.length; };
-    const erlaubt = Math.max(0.004, aussen(cx, cy, 1));
-    let q = 1;
-    while (!hinten && q > 0 && aussen(cx + (zx - cx) * q, cy + (zy - cy) * q, 1 + (f - 1) * q) > erlaubt) q = Math.max(0, q - 0.02);
-    const X = cx + (zx - cx) * q;
-    const Y = cy + (zy - cy) * q;
-    const F = 1 + (f - 1) * q;
+    const r = plane(t.alpha, pl, pattern, px, op, hinten);
+    if (!r) continue;
+    const { x0, y0, w, h, X, Y, F } = r;
     ctx.save();
     ctx.beginPath();
     ctx.rect(R.x, R.y, R.w, R.h); // nie auf das andere Teil oder den grauen Rand
     ctx.clip();
     ctx.drawImage(sp, x0 - 3, y0 - 3, w + 6, h + 6, X - (w / 2 + 3) * F, Y - (h / 2 + 3) * F, (w + 6) * F, (h + 6) * F);
     ctx.restore();
-    if (!info || q < info.q) info = { q, dx: (X - cx) / px / 10, dy: (Y - cy) / px / 10, F };
+    if (!info || r.q < info.q) info = r;
   }
-  if (!info) return null;
+  return info ? { text: bewegText(info, op.was) } : null;
+}
+
+// Neue Lage eines Motivs auf einem Teil ausrechnen (Mitte X/Y, Faktor F). Nichts rutscht über den Zuschnitt hinaus.
+function plane(alpha, pl, pattern, px, op, hinten = false) {
+  const R = rechteck(pl);
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = R.y; y < R.y + R.h; y++) for (let x = R.x; x < R.x + R.w; x++) if (alpha[y * W + x] > 0.3) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  x1++; y1++;
+  const w = x1 - x0;
+  const h = y1 - y0;
+  const cx = x0 + w / 2;
+  const cy = y0 + h / 2;
+  let f = op.faktor || 1;
+  if (op.breite) f = (op.breite * px) / w;
+  if (op.hoehe) f = (op.hoehe * px) / h;
+  if (op.plus) f = Math.max(0.1, (w + op.plus * px) / w);
+  let zx = cx + (op.dx || 0) * px;
+  let zy = cy + (op.dy || 0) * px;
+  const abstand = 15 * px; // 1,5 cm Sicherheit zur Schnittkante
+  if (op.mitte) zx = pl.ox + pl.w / 2;
+  if (op.ziel) zy = pl.oy + pl.h * op.ziel;
+  for (const r of op.rand || []) {
+    if (r === 'unten') zy = pl.oy + pl.h - abstand - (h * f) / 2;
+    if (r === 'oben') zy = pl.oy + pl.h * 0.16 + (h * f) / 2;
+    if (r === 'links') zx = pl.ox + abstand + (w * f) / 2;
+    if (r === 'rechts') zx = pl.ox + pl.w - abstand - (w * f) / 2;
+  }
+  // Nichts darf über den Zuschnitt hinaus: Stützpunkte des Motivs gegen das Schnittteil prüfen
+  const form = pieceMask(pattern, [pl]);
+  const pts = [];
+  const schritt = Math.max(2, Math.round(Math.min(w, h) / 40));
+  for (let y = y0; y < y1; y += schritt) for (let x = x0; x < x1; x += schritt) if (alpha[y * W + x] > 0.4) pts.push([x - cx, y - cy]);
+  const rand = 4;
+  const aussen = (X, Y, F) => { let n = 0; for (const [a, b] of pts) { const x = Math.round(X + a * F); const y = Math.round(Y + b * F); const ok = (qx, qy) => qx >= 0 && qy >= 0 && qx < W && qy < H && form[(qy * W + qx) * 4] >= 128; if (!ok(x - rand, y) || !ok(x + rand, y) || !ok(x, y + rand) || !ok(x, y - rand)) n++; } return n / pts.length; };
+  const erlaubt = Math.max(0.004, aussen(cx, cy, 1));
+  let q = 1;
+  while (!hinten && q > 0 && aussen(cx + (zx - cx) * q, cy + (zy - cy) * q, 1 + (f - 1) * q) > erlaubt) q = Math.max(0, q - 0.02);
+  const X = cx + (zx - cx) * q;
+  const Y = cy + (zy - cy) * q;
+  const F = 1 + (f - 1) * q;
+  return { x0, y0, w, h, cx, cy, X, Y, F, q, dx: (X - cx) / px / 10, dy: (Y - cy) / px / 10 };
+}
+function bewegText(info, name) {
   const cm = (v) => String(Math.round(Math.abs(v) * 10) / 10).replace('.', ',');
-  const was = istAlles(op.was) ? 'Motiv' : op.was;
+  const was = istAlles(name) ? 'Motiv' : name;
   const taten = [];
   if (Math.abs(info.dy) >= 0.1) taten.push(`${cm(info.dy)} cm nach ${info.dy > 0 ? 'unten' : 'oben'}`);
   if (Math.abs(info.dx) >= 0.1) taten.push(`${cm(info.dx)} cm nach ${info.dx > 0 ? 'rechts' : 'links'}`);
   if (Math.abs(info.F - 1) >= 0.02) taten.push(info.F > 1 ? `${Math.round((info.F - 1) * 100)} % grösser` : `${Math.round((1 - info.F) * 100)} % kleiner`);
   const text = !taten.length ? `„${was}“ ist schon am Rand des Shirts und kann nicht weiter.` : `„${was}“: ${taten.join(', ')}.${info.q < 0.985 ? ' Mehr geht nicht, sonst wird es am Rand des Shirts abgeschnitten.' : ''}`;
-  return { text };
+  return text;
 }
 
 // ---------- KI-Aufruf ----------
@@ -1456,7 +1472,7 @@ export function sleevePrompt(rf, wish, change = null) {
 const bandAuftrag = (w) => `Das Band am Bund („${rundum(w).text}“) hat Lücken. Vervollständige es: lückenlos über die ganze Breite von Vorder- UND Rückenteil, von Kante zu Kante, gleicher Stil, gleiche Farbe, gleiche Höhe wie das schon vorhandene Stück.`;
 
 // Neues Design
-export async function aiNewDesign({ prompt, logoImg, size = '', onStep = () => {} }) {
+async function neuesDesign({ prompt, logoImg, size = '', onStep = () => {} }) {
   const pattern = buildPattern('M');
   const logoNote = logoImg ? photoNote(prompt) : '';
   const bodyPls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
@@ -1585,19 +1601,22 @@ async function fuegeHinzu({ design, neu, size, onStep }) {
   onStep(neu.hinten ? 'Die KI malt das neue Motiv für den Hintergrund … (ca. 1 Min.)' : 'Die KI malt das neue Motiv dazu … (ca. 1 Min.)');
   let bild = null;
   let voll = false;
-  for (let versuch = 0; versuch < 2 && !bild; versuch++) {
+  let allein = neu.hinten; // true = die KI malt nur das Neue auf ein leeres Shirt
+  for (let versuch = 0; versuch < 3 && !bild; versuch++) {
+    if (neu.hinten && versuch > 1) break;
     const nochmals = versuch ? 'ACHTUNG: Beim letzten Versuch fehlte das verlangte Motiv. Es MUSS gross und deutlich sichtbar sein.\n\n' : '';
-    if (neu.hinten) {
+    if (allein) {
       // Die vorhandenen Motive sieht die KI gar nicht: Sie malt nur das Neue auf ein leeres Shirt
       const lage = ebenen.filter((e) => !e.hinten).flatMap((e) => motivLage(e.bild, rects));
       const p = `${nochmals}${EXAKT}\n\nAUFTRAG: Male auf das leere Shirt NUR dieses neue Motiv, sonst nichts: ${koerperSeiten(neu.text)}${seitenText(nur)}\n` +
-        (neu.grund ? 'Es ist der HINTERGRUND des ganzen Shirts: fülle beide Rechtecke vollständig damit.\n' : `Es ist ein einzelnes, sauber freigestelltes Hintergrundmotiv auf der glatten Shirtfarbe ${farbe}. Der Grund darum herum bleibt überall genau diese eine Farbe: kein Verlauf, kein Nebel, kein Muster, keine Umgebung. Ist keine Seite genannt, gehört es auf beide Rechtecke. Gross zeichnen; es darf bis nahe an die Kanten reichen.\n`) +
-        (lage.length ? `Davor werden später vom Programm die schon fertigen Motive gelegt, in diesen Bereichen: ${lage.join('; ')}. Zeichne diese Motive NICHT. Kopf und wichtigste Teile des neuen Motivs sollen möglichst neben oder über diesen Bereichen liegen.\n` : '') +
+        (!neu.hinten ? `Es ist ein einzelnes, sauber freigestelltes Motiv auf der glatten Shirtfarbe ${farbe}. Der Grund darum herum bleibt überall genau diese eine Farbe: kein Verlauf, kein Nebel, kein Muster, keine Umgebung. Zeichne es genau EINMAL, an der verlangten Stelle und in der verlangten Grösse.${nur ? '' : ' Ist keine Seite genannt, kommt es auf das Vorderteil.'}\n` : neu.grund ? 'Es ist der HINTERGRUND des ganzen Shirts: fülle beide Rechtecke vollständig damit.\n' : `Es ist ein einzelnes, sauber freigestelltes Hintergrundmotiv auf der glatten Shirtfarbe ${farbe}. Der Grund darum herum bleibt überall genau diese eine Farbe: kein Verlauf, kein Nebel, kein Muster, keine Umgebung. Ist keine Seite genannt, gehört es auf beide Rechtecke. Gross zeichnen; es darf bis nahe an die Kanten reichen.\n`) +
+        (lage.length && !neu.hinten ? `Auf dem Shirt liegen schon fertige Motive in diesen Bereichen: ${lage.join('; ')}. Zeichne sie NICHT. Das neue Motiv liegt später davor: Nennt der Kunde keine Stelle, dann an eine freie Stelle daneben.\n` : lage.length ? `Davor werden später vom Programm die schon fertigen Motive gelegt, in diesen Bereichen: ${lage.join('; ')}. Zeichne diese Motive NICHT. Kopf und wichtigste Teile des neuen Motivs sollen möglichst neben oder über diesen Bereichen liegen.\n` : '') +
         `Im Shirt gibt es schon (nur damit der Zeichenstil passt, NICHT zeichnen): ${ohneAermel(prev.wish).slice(0, 1500)}\n\nTECHNIK DER VORLAGE:\n${BODY_RULES_LEER}${technikText(pattern, size, neu.text)}${mitFiguren(neu.text) ? FIGUREN_REGEL : ''}`;
       const img = await callChecked(p, await bodyTemplate(pattern, null, '', grund), pattern, bodyPls, null, wishTest);
       const d = pixel(img).data;
       const g = gemalterGrund(d, form, grund);
-      voll = neu.grund || g.anteil < 0.12;
+      voll = neu.grund || (neu.hinten && g.anteil < 0.12);
+      if (!neu.hinten && g.anteil < 0.15) continue;
       if (voll) { const s = new Uint8ClampedArray(d); for (let p2 = 0; p2 < form.length; p2++) s[p2 * 4 + 3] = form[p2] ? 255 : 0; bild = alsCanvas(s); } else bild = alsCanvas(innenDeckend(freistellen(d, g.farbe, form), d, W, H, mitSchrift));
     } else {
       const p = `${nochmals}${bodyAuftrag(prev.wish, '', neu.text, technikText(pattern, size, neu.text))}\n\nDas neue Motiv kommt an eine FREIE Stelle neben die vorhandenen Motive und überdeckt sie nicht. Der Grund bleibt glatt ${farbe}.${seitenText(nur)}`;
@@ -1608,14 +1627,15 @@ async function fuegeHinzu({ design, neu, size, onStep }) {
       for (const e of vordere) { const a = pixel(e.bild).data; for (let q = 0; q < da.length; q++) if (a[q * 4 + 3] > 60) da[q] = 1; }
       const s = nurNeues(d, g.farbe, da, form, W, H);
       if (s) {
-        // Liegt das Neue teilweise AUF einem alten Motiv? Dann würde es angeschnitten: lieber als normale Änderung umsetzen
+        // Liegt das Neue teilweise AUF einem alten Motiv? Dann würde es angeschnitten
         const m = aenderungsMaske(pixel(alt).data, d, form, W, H).maske;
         let drauf = 0;
         let gesamt = 0;
         for (let q = 0; q < da.length; q++) { if (s[q * 4 + 3] > 80) gesamt++; if (da[q] && m[q] === 1) drauf++; }
-        if (drauf > gesamt * 0.08) return null;
-        bild = alsCanvas(s);
+        // Dann malt die KI es allein auf ein leeres Shirt, und das Programm legt es darüber
+        if (drauf <= gesamt * 0.08) bild = alsCanvas(s);
       }
+      if (!bild) { allein = true; continue; }
     }
     if (bild && nur) { const R = rects[bodyPls.findIndex((x) => x.id !== nur)]; bild.getContext('2d').clearRect(R.x, R.y, R.w, R.h); }
     if (bild && !motivLage(bild, rects).length) bild = null;
@@ -1682,28 +1702,236 @@ function bewahre(alt, neu, pattern, pls, fein, alteStelle = null) {
   return { body: alsCanvas(mischen(a, b, m.maske)), anteil: m.anteil };
 }
 
-// Eine einzelne Ebene ändern. Die KI sieht nur diese Ebene auf leerem Shirt, alle anderen bleiben Pixel für Pixel.
+// ---------- Jedes Motiv einzeln ----------
+let gruppenNr = 0;
+const neueGruppe = () => `g${Date.now().toString(36)}${gruppenNr++}`;
+const NAMEN = ['front', 'back'];
+const maskiert = (sprite, maske) => { const s = new Uint8ClampedArray(sprite); for (let p = 0; p < maske.length; p++) if (!maske[p]) s[p * 4 + 3] = 0; return alsCanvas(s); };
+const rgbVon = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+
+// Ein zusammengelegtes Motivbild → eine Ebene pro Motiv. wunsch liefert die Namen dazu.
+function motivEbenen(sprite, rects, wunsch) {
+  ohneHaare(sprite, W, H);
+  const m = einzelneMotive(sprite, W, H, rects, NAMEN);
+  return m.map((x) => {
+    const w = seitenWorte(wunsch, x.seite, m.filter((y) => y.seite === x.seite).length);
+    return { ...w, seite: x.seite, gruppe: neueGruppe(), bild: maskiert(sprite, x.maske) };
+  });
+}
+// Ein neu dazugemaltes Motiv: bleibt ganz, nur vorne und hinten werden getrennt beweglich (Gruppe = gehört zusammen)
+function seitenEbenen(e, rects) {
+  const gruppe = e.gruppe || neueGruppe();
+  const d = ohneHaare(pixel(e.bild).data, W, H);
+  return rects.map((R, i) => {
+    const m = new Uint8Array(W * H);
+    let n = 0;
+    for (let y = R.y; y < R.y + R.h; y++) for (let x = R.x; x < R.x + R.w; x++) if (d[(y * W + x) * 4 + 3]) { m[y * W + x] = 1; n++; }
+    return n > 60 ? { ...e, gruppe, seite: NAMEN[i], quelle: null, m: null, bild: maskiert(d, m) } : null;
+  }).filter(Boolean);
+}
+
+// Design in einzelne Motive zerlegen. Einfarbiges Shirt: ohne KI, sofort. Muster/Szene: nur mit ki=true (ein KI-Aufruf,
+// danach ist es für alle weiteren Änderungen erledigt). Das Aussehen ändert sich dabei nicht.
+async function inEbenen(design, { ki = false, onStep = () => {} } = {}) {
+  const st = design.ai;
+  if (!st || (st.ebenen && !st.ebenen.some((e) => e.original || e.roh))) return design;
+  const pattern = buildPattern('M');
+  const rects = bodyRects(pattern);
+  const roh = st.ebenen?.find((e) => e.roh);
+  const glatt = roh ? null : alsEbenen(st, pattern);
+  // Sanfter Verlauf (Himmel, Abendrot) sieht am Rand einfarbig aus, ist es aber nicht: viel Halbdurchsichtiges verrät ihn
+  const verlauf = glatt && !st.ebenen && (() => { const d = pixel(glatt.ebenen[0].bild).data; const form = formMaske(Object.values(bodyLayout(pattern)).filter((p) => p.id)); let n = 0; let all = 0; for (let p = 0; p < form.length; p += 3) if (form[p]) { all++; const a = d[p * 4 + 3]; if (a > 12 && a < 170) n++; } return n / all > 0.08; })();
+  if (glatt && !verlauf) {
+    const ebenen = glatt.ebenen.flatMap((e) => (e.original ? motivEbenen(pixel(e.bild).data, rects, st.wish) : [e]));
+    return buildDesign({ ...st, grund: glatt.grund, ebenen, zuletzt: -1 }, pattern, st.wish);
+  }
+  if (!ki || st.untrennbar) return design;
+  const bild = roh ? roh.bild : st.body;
+  onStep('Hintergrund und Motive werden einmalig getrennt … (ca. 1 Min.)');
+  const t = await trenneSzene(bild, pattern).catch((e) => { console.error(e); return null; });
+  if (!t) return { ...design, ai: { ...st, untrennbar: true } };
+  const hinter = { text: 'Hintergrund', worte: ['hintergrund'], bild: t.platte, hinten: true, voll: true };
+  const motive = motivEbenen(t.sprite, rects, roh ? roh.text : st.wish);
+  const grund = st.grund || rgbVon(design.background);
+  const ebenen = roh ? st.ebenen.flatMap((e) => (e === roh ? [hinter, ...motive] : [e])) : [hinter, ...motive];
+  return buildDesign({ ...st, grund, ebenen, zuletzt: -1 }, pattern, st.wish);
+}
+
+// Bild mit Muster oder Szene: Die KI malt es einmal ohne Motive. Der Unterschied sind die Motive, und die werden aus dem
+// ORIGINAL ausgeschnitten, nicht neu gemalt. → { platte, sprite } oder null
+async function trenneSzene(bild, pattern) {
+  const pls = Object.values(bodyLayout(pattern)).filter((p) => p.id);
+  const form = formMaske(pls);
+  const alt = imgCanvas(bild);
+  const d = pixel(alt).data;
+  const neu = normalize(await callAI(`RETUSCHE: Entferne aus dem Bild ALLE Motive im Vordergrund vollständig: Tiere, Menschen, Figuren, Gegenstände, Schriften, Nummern, Logos. Übrig bleibt NUR der Hintergrund (Farbe, Muster, Himmel, Landschaft). Male ihn an diesen Stellen nahtlos weiter, so als wären die Motive nie da gewesen.
+Nichts Neues hinzufügen. Der Hintergrund bleibt sonst exakt gleich: gleiche Farben, gleiche Lage, gleiche Grösse. Die zwei Rechtecke und das Grau ausserhalb bleiben genau, wie sie sind.`, await toBlob(mitGrauemRand(alt, pattern))), pls, pattern, true);
+  const e = richteAus(alt, neu, pls.map(rechteck));
+  const N = W * H;
+  let m = new Uint8Array(N);
+  for (let p = 0; p < N; p++) if (form[p] && abst(d, p * 4, [e[p * 4], e[p * 4 + 1], e[p * 4 + 2]]) > 90) m[p] = 1;
+  // Nur kräftige Flächen sind Motive. Leicht anders nachgemalte Wolken oder Linien geben dünne Säume.
+  const { lab, boxen } = flaechen(m, W, H);
+  // Ausnahme Schrift: schmal, aber mit sehr klarem Kontrast.
+  const kern = new Int32Array(boxen.length);
+  const fein = new Int32Array(boxen.length);
+  const kraft = new Float64Array(boxen.length);
+  for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) {
+    const p = y * W + x;
+    if (!lab[p]) continue;
+    kraft[lab[p]] += abst(d, p * 4, [e[p * 4], e[p * 4 + 1], e[p * 4 + 2]]);
+    if (m[p - 1] && m[p + 1] && m[p - W] && m[p + W]) fein[lab[p]]++;
+    if (m[p - 3] && m[p + 3] && m[p - 3 * W] && m[p + 3 * W]) kern[lab[p]]++;
+  }
+  const gross = Math.max(0, ...kern);
+  const gut = boxen.map((b, i) => !!b && (kern[i] >= Math.max(40, gross * 0.01) || (fein[i] >= 40 && kraft[i] / b.n > 190)));
+  if (gross < 300 && !gut.some(Boolean)) return null; // keine Motive gefunden
+  for (let p = 0; p < N; p++) if (lab[p] && !gut[lab[p]]) m[p] = 0;
+  // Löcher im Motiv gehören dazu
+  const aussen = new Uint8Array(N);
+  const zu = dicker(m, W, H, 2);
+  const st = [0];
+  aussen[0] = 1;
+  while (st.length) { const p = st.pop(); const x = p % W; for (const q of [x ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) if (q >= 0 && q < N && !aussen[q] && !zu[q]) { aussen[q] = 1; st.push(q); } }
+  const rand = dicker(aussen, W, H, 3);
+  // … ausser dort scheint wirklich der Hintergrund durch (das Loch in „0“ oder „A“)
+  const loch = new Uint8Array(N);
+  for (let p = 0; p < N; p++) if (!m[p] && !rand[p]) loch[p] = 1;
+  const L = flaechen(loch, W, H);
+  const diff = new Float64Array(L.boxen.length);
+  for (let p = 0; p < N; p++) if (L.lab[p]) diff[L.lab[p]] += abst(d, p * 4, [e[p * 4], e[p * 4 + 1], e[p * 4 + 2]]);
+  const offen = L.boxen.map((q, i) => !!q && q.n < 2500 && diff[i] / q.n < 30);
+  let n = 0;
+  let all = 0;
+  for (let p = 0; p < N; p++) { if (loch[p] && !offen[L.lab[p]]) m[p] = 1; if (form[p]) { all++; if (m[p]) n++; } }
+  if (n > all * 0.7) return null; // alles wurde neu gemalt: nicht trennbar
+  const sprite = new Uint8ClampedArray(d);
+  const saum = dicker(m, W, H, 1);
+  for (let p = 0; p < N; p++) sprite[p * 4 + 3] = m[p] ? 255 : saum[p] ? 120 : 0;
+  // Darunter: überall das Original, nur unter den Motiven der nachgemalte Hintergrund
+  const platte = new Uint8ClampedArray(d);
+  let ring = dicker(m, W, H, 3);
+  const weich = new Float32Array(N);
+  for (let p = 0; p < N; p++) if (ring[p]) weich[p] = 1;
+  for (let k = 1; k <= 4; k++) { const g = dicker(ring, W, H, 1); for (let p = 0; p < N; p++) if (g[p] && !ring[p]) weich[p] = 1 - k / 5; ring = g; }
+  for (let p = 0; p < N; p++) { for (let k = 0; k < 3; k++) platte[p * 4 + k] = d[p * 4 + k] * (1 - weich[p]) + e[p * 4 + k] * weich[p]; platte[p * 4 + 3] = form[p] ? 255 : 0; }
+  return { platte: alsCanvas(platte), sprite };
+}
+
+// ---------- Lage einer Ebene ----------
+// quelle = { bild, x, y }: unverändertes Original (zugeschnitten), m = [a,b,c,d,e,f]: Lage im Vorlagenbild
+const GLEICH = [1, 0, 0, 1, 0, 0];
+const mal = (p, q) => [p[0] * q[0] + p[2] * q[1], p[1] * q[0] + p[3] * q[1], p[0] * q[2] + p[2] * q[3], p[1] * q[2] + p[3] * q[3], p[0] * q[4] + p[2] * q[5] + p[4], p[1] * q[4] + p[3] * q[5] + p[5]];
+function kasten(bild) {
+  const d = pixel(bild).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+function mitQuelle(e) {
+  if (e.quelle) return e;
+  const k = kasten(e.bild);
+  if (!k) return e;
+  const c = document.createElement('canvas');
+  c.width = k.w + 4;
+  c.height = k.h + 4;
+  c.getContext('2d').drawImage(imgCanvas(e.bild), 2 - k.x, 2 - k.y);
+  return { ...e, quelle: { bild: c, x: k.x - 2, y: k.y - 2 }, m: GLEICH };
+}
+// Ebene an der Lage m aus dem Original neu zeichnen (nie aus einer schon bewegten Kopie)
+function zeichneEbene(e, m, pattern) {
+  const c = canvas();
+  const ctx = c.getContext('2d');
+  const i = NAMEN.indexOf(e.seite);
+  if (i >= 0) { const R = bodyRects(pattern)[i]; ctx.beginPath(); ctx.rect(R.x, R.y, R.w, R.h); ctx.clip(); }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.setTransform(...m);
+  ctx.drawImage(e.quelle.bild, e.quelle.x, e.quelle.y);
+  return { ...e, m, bild: c };
+}
+const deckkraft = (ebenen) => {
+  const a = new Float32Array(W * H);
+  for (const e of ebenen) { const d = pixel(e.bild).data; for (let p = 0; p < a.length; p++) a[p] = Math.max(a[p], d[p * 4 + 3] / 255); }
+  return a;
+};
+const nachher = (P) => [P.F, 0, 0, P.F, P.X - P.cx * P.F, P.Y - P.cy * P.F];
+
+// Motive nr gemeinsam verschieben/vergrössern. → { design, text } oder null
+function schiebe(st, nr, op, pattern, size, name) {
+  const px = pxProMm(pattern, size);
+  const ebenen = [...st.ebenen];
+  let info = null;
+  for (const pl of Object.values(bodyLayout(pattern)).filter((p) => p.id)) {
+    const hier = nr.filter((i) => ebenen[i].seite === pl.id);
+    if (!hier.length) continue;
+    const P = plane(deckkraft(hier.map((i) => ebenen[i])), pl, pattern, px, op, hier.every((i) => ebenen[i].hinten));
+    if (!P) continue;
+    for (const i of hier) { const e = mitQuelle(ebenen[i]); if (e.quelle) ebenen[i] = zeichneEbene(e, mal(nachher(P), e.m), pattern); }
+    if (!info || P.q < info.q) info = P;
+  }
+  if (!info) return null;
+  return { design: ausEbenen({ ...st, ebenen, zuletzt: nr[nr.length - 1] }, pattern), text: bewegText(info, name) };
+}
+
+// Mehrere Motive kämen infrage ("Löwe" bei Löwe, Berg und Schrift): Die KI zeigt einmal, welches es ist. Danach ist der Name bekannt.
+async function erkenne(design, was, nr, op, pattern) {
+  const st = design.ai;
+  const maske = await findeMotiv(st.body, pattern, { ...op, was });
+  if (!maske) return null;
+  const treffer = [];
+  let teil = { n: 0, i: -1 };
+  for (const i of nr) {
+    const d = pixel(st.ebenen[i].bild).data;
+    let n = 0;
+    let drin = 0;
+    for (let p = 0; p < maske.length; p++) if (d[p * 4 + 3] > 90) { n++; if (maske[p]) drin++; }
+    if (n && drin > n * 0.6) treffer.push(i);
+    else if (drin > teil.n) teil = { n: drin, i };
+  }
+  if (!treffer.length) return teil.i >= 0 ? { design, nr: [teil.i], ganz: false, maske } : { maske };
+  const w = nomen(was);
+  const gruppe = neueGruppe();
+  const ebenen = st.ebenen.map((e, i) => (treffer.includes(i) ? { ...e, worte: w, kopf: w, text: was, unsicher: false, gruppe } : nr.includes(i) ? { ...e, worte: e.worte.filter((x) => !gemeinsam([x], w).length) } : e));
+  // Bleibt für ein einziges Motiv noch ein Name übrig, ist auch das klar
+  return { design: { ...design, ai: { ...st, ebenen } }, nr: treffer, ganz: true };
+}
+// Das Wort aus der Anweisung, das ein Motiv meint ("mach den Löwen blau" → "Löwen")
+const motivWort = (text, ebenen) => { const alle = ebenen.flatMap((e) => e.worte); return String(text).split(/[^\wäöüÄÖÜß-]+/).filter((w) => gemeinsam(nomen(w), alle).length).join(' ') || ''; };
+
+async function suche(design, was, op, pattern, opts = {}) {
+  const st = design.ai;
+  if (!st.ebenen) return null;
+  const g = gemeint(was, st.ebenen, { zuletzt: st.zuletzt ?? -1, seiten: op.seiten || [], ...opts });
+  if (!g?.unsicher) return g ? { design, ...g } : null;
+  return erkenne(design, motivWort(was, st.ebenen) || was, g.unsicher, { seiten: [], ...op }, pattern);
+}
+
+// ---------- Ein Motiv ändern ----------
+// Die KI sieht nur dieses Motiv auf leerem Shirt, alle anderen bleiben Pixel für Pixel.
 async function aendereEbene({ design, nr, change, size, onStep }) {
   const pattern = buildPattern('M');
   const st = design.ai;
-  const e = st.ebenen[nr];
   const wish = `${st.wish}\nÄnderung: ${change}`;
-  const ebenen = [...st.ebenen];
-  if (nurWeg(change, e)) {
-    ebenen.splice(nr, 1);
-    const fertig = ausEbenen({ ...st, ebenen, zuletzt: -1, letzte: change, wish }, pattern);
-    if (!e.voll) return fertig;
-    const sleeves = await macheAermel({ body: fertig.ai.body, pattern, wish, rf: !!st.rf, grund: st.grund, onStep });
-    return buildDesign({ ...fertig.ai, sleeves }, pattern, wish);
-  }
-  const allein = buildDesign({ body: legeZusammen(st.grund, [e], pattern), sleeves: st.sleeves, wish: e.text, rf: st.rf, logo: st.logo }, pattern, e.text);
+  const teile = nr.map((i) => st.ebenen[i]);
+  const e = teile[0];
+  if (!e.voll && nurWeg(change, teile.flatMap((t) => t.worte))) return ausEbenen({ ...st, ebenen: st.ebenen.filter((_, i) => !nr.includes(i)), zuletzt: -1, letzte: change, wish }, pattern);
+  if (e.ring) return ringDazu({ design, text: e.text, aendern: change, ersetzt: nr, size, onStep });
+  const allein = buildDesign({ body: legeZusammen(st.grund, teile, pattern), sleeves: st.sleeves, wish: e.text, rf: st.rf, logo: st.logo }, pattern, e.text);
   const neu = await kiAenderung({ design: allein, change, size, bezug: e.text, onStep });
-  const d = pixel(neu.ai.body).data;
-  let bild;
-  if (e.voll) bild = (() => { const s = new Uint8ClampedArray(d); const form = formMaske(Object.values(bodyLayout(pattern)).filter((p) => p.id)); for (let p = 0; p < form.length; p++) s[p * 4 + 3] = form[p] ? 255 : 0; return alsCanvas(s); })();
-  else bild = alsEbene(neu.ai.body, st.grund, pattern, druckTexte(`${e.text}\n${change}`).length > 0);
-  ebenen[nr] = { ...e, bild, text: `${e.text}. ${change}`, worte: [...new Set([...e.worte, ...ebenenWorte(change)])] };
-  return { ...ausEbenen({ ...st, ebenen, zuletzt: nr, letzte: change, wish }, pattern), hinweis: neu.hinweis };
+  let ersatz;
+  if (e.voll) {
+    const s = new Uint8ClampedArray(pixel(neu.ai.body).data);
+    const form = formMaske(Object.values(bodyLayout(pattern)).filter((p) => p.id));
+    for (let p = 0; p < form.length; p++) s[p * 4 + 3] = form[p] ? 255 : 0;
+    ersatz = [{ ...e, bild: alsCanvas(s), text: `${e.text}. ${change}` }];
+  } else {
+    const bild = alsEbene(neu.ai.body, st.grund, pattern, druckTexte(`${e.text}\n${change}`).length > 0);
+    ersatz = seitenEbenen({ ...e, bild, text: `${e.text}. ${change}`, worte: [...new Set([...teile.flatMap((t) => t.worte), ...ebenenWorte(change)])] }, bodyRects(pattern));
+  }
+  const ebenen = st.ebenen.flatMap((x, i) => (i === nr[0] ? ersatz : nr.includes(i) ? [] : [x]));
+  const zuletzt = ersatz.length ? ebenen.indexOf(ersatz[ersatz.length - 1]) : -1;
+  return { ...ausEbenen({ ...st, ...(e.voll ? { sleeves: neu.ai.sleeves } : {}), ebenen, zuletzt, letzte: change, wish }, pattern), hinweis: neu.hinweis };
 }
 
 // Was ist schon auf dem Shirt?
@@ -1711,54 +1939,210 @@ const motivWorte = (st) => (st.ebenen ? st.ebenen.flatMap((e) => e.worte) : nome
 
 // Eine Anweisung ohne Masse: neue Ebene, einzelne Ebene oder allgemeine Änderung
 async function einSchritt({ design, change, size, onStep }) {
+  const pattern = buildPattern('M');
   const st = design.ai;
-  const vorhanden = motivWorte(st);
-  const neu = hinzu(change, vorhanden);
-  if (neu && !neu.ganz) { const r = await fuegeHinzu({ design, neu, size, onStep }); if (r) return r; }
+  const neu = hinzu(change, motivWorte(st));
+  if (neu && !neu.ganz) {
+    const r = await fuegeHinzu({ design, neu, size, onStep });
+    if (r) {
+      // Vorder- und Rückseite einzeln beweglich
+      const e = r.ai.ebenen[r.ai.zuletzt];
+      if (!e || e.voll) return r;
+      const s = seitenEbenen({ ...e, kopf: kopfWorte(e.text.replace(/^.*?(?=(?:^|\s)(?:ein|eine|einen|zwei|drei|vier|fünf|mehrere|viele)\s)/i, '')) }, bodyRects(pattern));
+      const ebenen = r.ai.ebenen.flatMap((x) => (x === e ? s : [x]));
+      return { ...r, ai: { ...r.ai, ebenen, zuletzt: ebenen.indexOf(s[s.length - 1]) } };
+    }
+  }
   const orte = auftraege(change).flatMap((a) => a.orte);
-  if (st.ebenen && !neu && !orte.includes('sleeve') && !orte.includes('trim') && !farbAenderung(change) && !betrifftAlles(change)) {
-    const nr = /hintergrund/i.test(change) ? st.ebenen.findIndex((e) => e.voll) : welcheEbene(change, st.ebenen, st.zuletzt);
-    if (nr >= 0) return aendereEbene({ design, nr, change, size, onStep });
+  const voll = st.ebenen ? st.ebenen.findIndex((e) => e.voll) : -1;
+  if (st.ebenen && !neu && !orte.includes('sleeve') && !orte.includes('trim') && !farbAenderung(change)) {
+    if (/hintergrund/i.test(change)) { if (voll >= 0 && !/im hintergrund/i.test(change)) return aendereEbene({ design, nr: [voll], change, size, onStep }); }
+    else if (!betrifftAlles(change)) {
+      const g = await suche(design, change, { seiten: orte.filter((o) => NAMEN.includes(o)) }, pattern);
+      if (g?.nr?.length) return aendereEbene({ design: g.design, nr: g.nr, change, size, onStep });
+    }
   }
   return kiAenderung({ design, change, size, bezug: nurBezug(change) ? st.letzte || '' : '', schuetzen: !!neu?.hinten, onStep });
 }
 
 // Liegt das Motiv hinter anderen, ohne eigene Ebene zu sein (Shirt voller Figuren, Drache in den Lücken)?
-const inLuecken = (st, was) => !st.ebenen && nomen(was).length > 0 && st.wish.split('\nÄnderung: ').some((t, i) => t.split(/[.!?\n]+/).some((s) => (i ? /hintergrund|hinter\s/i : /^\s*(?:im hintergrund|hinter\s)/i).test(s) && gemeinsam(nomen(was), nomen(s)).length > 0));
+const inLuecken = (st, was) => !(st.ebenen || []).some((e) => (e.hinten || !e.unsicher) && gemeinsam(nomen(was), e.worte).length) && nomen(was).length > 0 && st.wish.split('\nÄnderung: ').some((t, i) => t.split(/[.!?\n]+/).some((s) => (i ? /hintergrund|hinter\s/i : /^\s*(?:im hintergrund|hinter\s)/i).test(s) && gemeinsam(nomen(was), nomen(s)).length > 0));
 
-// Verschieben/Grösse: auf der passenden Ebene, sonst Motiv im Bild suchen. null = nicht sicher erkannt
+// Verschieben/Grösse: rechnet das Programm am gemeinten Motiv. null = nicht sicher erkannt
 async function bewegung(design, pattern, size, op) {
-  const st = design.ai;
   const was = op.was || '';
-  const nr = st.ebenen && !/^(alles|alle\s+motive)/i.test(was) ? welcheEbene(was, st.ebenen, st.zuletzt) : -1;
-  if (nr >= 0) {
-    const e = st.ebenen[nr];
-    const ebenen = [...st.ebenen];
-    if (ganzeEbene(was, e) && !e.voll) {
-      const sprite = pixel(e.bild);
-      // nur auf der genannten Seite bewegen, die andere bleibt
-      const bild = canvas();
-      const ctx = bild.getContext('2d');
-      const alpha = new Float32Array(W * H);
-      for (let p = 0; p < alpha.length; p++) alpha[p] = sprite.data[p * 4 + 3] / 255;
-      for (const pl of Object.values(bodyLayout(pattern)).filter((p) => p.id && op.seiten.length && !op.seiten.includes(p.id))) kopiere(bild, e.bild, rechteck(pl));
-      const r = bewege(ctx, { sprite, alpha }, pattern, size, { ...op, was: was || e.worte[0] || 'Motiv' }, !!e.hinten);
-      if (!r) return null;
-      ebenen[nr] = { ...e, bild };
-      return { design: ausEbenen({ ...st, ebenen, zuletzt: nr }, pattern), text: nomen(was).length ? r.text : '' };
-    }
-    if (!e.voll) {
-      // Nur ein Teil der Ebene ("der Löwe" im ersten Entwurf): allein suchen, die anderen Ebenen stören nicht
-      const r = await nachMass(legeZusammen(st.grund, [e], pattern), pattern, size, op);
-      if (!r?.body) return r;
-      ebenen[nr] = { ...e, bild: alsEbene(r.body, st.grund, pattern, druckTexte(e.text).length > 0) };
-      return { design: ausEbenen({ ...st, ebenen, zuletzt: nr }, pattern), text: r.text };
-    }
+  const g = await suche(design, was, op, pattern, { alles: !!was && istAlles(was) });
+  if (g?.nr?.length) {
+    const st = g.design.ai;
+    const e = st.ebenen[g.nr[0]];
+    const name = nomen(was).length ? was : '';
+    if (e.ring) return schiebeRing(st, g.nr[0], op, pattern, name);
+    if (g.ganz) return schiebe(st, g.nr, op, pattern, size, name);
+    // Nur ein Teil des Motivs ("die Krone"): allein suchen, die anderen Motive stören nicht
+    const r = await nachMass(legeZusammen(st.grund, [e], pattern), pattern, size, op);
+    if (!r?.body) return r;
+    const s = seitenEbenen({ ...e, bild: alsEbene(r.body, st.grund, pattern, druckTexte(e.text).length > 0) }, bodyRects(pattern));
+    const ebenen = st.ebenen.flatMap((x) => (x === e ? s : [x]));
+    return { design: ausEbenen({ ...st, ebenen, zuletzt: g.nr[0] }, pattern), text: r.text };
   }
+  if (g?.maske) return { maske: g.maske };
+  const st = design.ai;
   const r = await nachMass(st.body, pattern, size, op);
   if (!r?.body) return r;
   const { ebenen, grund, zuletzt, ...rest } = st; // im ganzen Bild bewegt: die Ebenen stimmen nicht mehr
   return { design: buildDesign({ ...rest, body: r.body }, pattern, st.wish), text: r.text };
+}
+
+// ---------- Rund um den Hals ----------
+const ringTeile = (pattern) => { const L = bodyLayout(pattern); return NAMEN.map((id) => ({ piece: pattern.pieces.find((p) => p.id === id), pl: L[id] })); };
+// Ring aus der KI-Zeichnung auf Vorder- und Rückenteil legen
+function legeRing(e, pattern) {
+  const d = pixel(e.ring.bild).data;
+  const { daten } = ringAufTeile(d, W, H, e.ring.mass, ringTeile(pattern), W, H, { breite: e.ring.breite, abstand: e.ring.abstand });
+  return { ...e, bild: alsCanvas(daten) };
+}
+function ringVorlage(farbe, bild = null) {
+  const c = canvas();
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = `rgb(${farbe.join(',')})`;
+  ctx.fillRect(0, 0, W, H);
+  if (bild) ctx.drawImage(bild, 0, 0);
+  ctx.fillStyle = GREY;
+  ctx.beginPath();
+  ctx.arc(RING.cx, RING.cy, RING.loch - 12, 0, 2 * Math.PI);
+  ctx.fill();
+  return c;
+}
+async function maleRing({ text, aendern = '', vorher = null, farbe, stil = '', onStep }) {
+  const seite = MODEL.id === 'tshirt' ? 'genau unten in der Mitte' : 'unten, etwas rechts neben der Mitte';
+  const f = `rgb(${farbe.join(', ')})`;
+  let best = null;
+  for (let v = 0; v < 2; v++) {
+    onStep(v ? 'Der Ring um den Hals wird nochmals genauer gemalt … (ca. 1 Min.)' : 'Die KI malt das Motiv als ganzen Ring um den Hals … (ca. 1 Min.)');
+    const p = `${v ? 'ACHTUNG: Beim letzten Versuch war der Ring NICHT geschlossen. Er muss ohne Lücke einmal ganz um die graue Scheibe gehen.\n\n' : ''}` +
+      (aendern ? `AUFTRAG: Das Bild zeigt ein fertiges Motiv als geschlossenen Ring um eine graue Scheibe. Ändere NUR dies: ${aendern}\nAlles andere bleibt gleich (Zeichenstil, Lage, geschlossener Ring).\n`
+        : `AUFTRAG: Zeichne dieses Motiv als EINEN geschlossenen Ring rund um die graue Scheibe in der Bildmitte: ${text}\n`) +
+      `So ist das Bild gemeint: Die graue Scheibe ist die Halsöffnung eines Shirts, von oben gesehen. Unten ist vorne, oben ist der Nacken.
+DER RING: Mittelpunkt x=${RING.cx}, y=${RING.cy}. Er liegt vollständig zwischen Radius ${RING.loch + 30} und Radius ${RING.aussen - 30} Pixel, überall etwa gleich dick, und läuft 360 Grad ohne Lücke herum: unten, links, oben UND rechts.
+Ist es ein Tier mit langem Körper (Schlange, Drache), dann ist es EIN einziges Tier, dessen Körper sich einmal ganz herumwindet. Der Kopf liegt ${seite}, die Schwanzspitze schliesst direkt beim Kopf an. Kein halbes Tier, nicht zwei Tiere.
+Sind es einzelne Dinge (Blumen, Sterne, Buchstaben), dann dicht aneinandergereiht wie ein Kranz.
+Der Grund ist überall glatt und einfarbig ${f}: kein Schatten, kein Schein, kein Muster, kein Rahmen, keine Kreislinie. Die graue Scheibe bleibt leer. Sonst nichts zeichnen: kein Shirt, kein Kragen, keine Person.${stil ? `\nDer Zeichenstil soll zum übrigen Shirt passen (dessen Motive NICHT zeichnen): ${stil.slice(0, 800)}` : ''}${KI_SCHUTZREGEL}${mitFiguren(text) ? FIGUREN_REGEL : ''}`;
+    const img = await callAI(p, await toBlob(ringVorlage(farbe, vorher)));
+    const d = pixel(img).data;
+    const form = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const r = Math.hypot(x - RING.cx, y - RING.cy); if (r > RING.loch - 4 && r < RING.aussen + 28) form[y * W + x] = 1; }
+    const g = gemalterGrund(d, form, farbe);
+    const s = innenDeckend(freistellen(d, g.farbe, form), d, W, H, druckTexte(text).length > 0, [RING.cy * W + RING.cx]);
+    for (let p2 = 0; p2 < form.length; p2++) if (!form[p2]) s[p2 * 4 + 3] = 0;
+    const mass = ringMessen(s, W, H);
+    if (!best || mass.gefuellt > best.mass.gefuellt) best = { bild: alsCanvas(s), mass };
+    if (best.mass.gefuellt >= 0.95) break;
+  }
+  if (best.mass.gefuellt < 0.85) throw new Error('Der Ring um den Hals wurde nicht geschlossen. Ihr Design ist unverändert.');
+  return best;
+}
+// Motiv rund um den Hals hinzufügen oder (ersetzt) neu malen
+async function ringDazu({ design, text, aendern = '', ersetzt = null, size, onStep }) {
+  const pattern = buildPattern('M');
+  let st = design.ai;
+  // Ohne trennbare Ebenen bleibt das bisherige Bild als Ganzes darunter
+  if (!st.ebenen) {
+    const d = new Uint8ClampedArray(pixel(st.body).data);
+    const form = formMaske(Object.values(bodyLayout(pattern)).filter((p) => p.id));
+    for (let p = 0; p < form.length; p++) d[p * 4 + 3] = form[p] ? 255 : 0;
+    st = { ...st, grund: rgbVon(design.background), ebenen: [{ text: st.wish, worte: ['hintergrund'], bild: alsCanvas(d), voll: true, hinten: true, roh: true }] };
+  }
+  // "Mach DIE Schlange ganz um den Hals": die bisherige (halbe) Schlange ersetzen
+  let weg = ersetzt || [];
+  const worte = nomen(text).filter((w) => !/^(hals|nack|krag|ausschnitt|rund|ring)/.test(w));
+  if (!ersetzt) {
+    const t = st.ebenen.map((e, i) => i).filter((i) => !st.ebenen[i].voll && gemeinsam(worte, st.ebenen[i].worte).length);
+    const sicher = t.filter((i) => st.ebenen[i].ring || (!st.ebenen[i].unsicher && gemeinsam(worte, st.ebenen[i].kopf || []).length));
+    if (/(?:^|\s)(?:die|den|das|diese\w?|mach(?:e|t)? sie|sie|ihn)\s/i.test(text.replace(/(?:um|an|entlang)\s+(?:den|das|die)\s/gi, ' '))) {
+      if (sicher.length) weg = sicher;
+      else if (t.length) { const r = await erkenne({ ...design, ai: st }, motivWort(text, st.ebenen), t, { seiten: [] }, pattern); if (r?.ganz) { weg = r.nr; } }
+    }
+  }
+  const alt = ersetzt ? st.ebenen[ersetzt[0]] : null;
+  const stil = ohneAermel(st.wish);
+  const { bild, mass } = await maleRing({ text, aendern, vorher: alt?.ring.bild, farbe: st.grund, stil: nomen(stil).length && !alt ? stil : '', onStep });
+  const e = legeRing({ text: aendern ? `${text}. ${aendern}` : text, worte, kopf: worte.slice(0, 1), gruppe: neueGruppe(), ring: { bild, mass, breite: alt?.ring.breite || 1, abstand: alt?.ring.abstand ?? 12 } }, pattern);
+  const ebenen = [...st.ebenen.filter((_, i) => !weg.includes(i)), e];
+  const wish = `${st.wish}\nÄnderung: ${aendern || text}`;
+  const fertig = ausEbenen({ ...st, ebenen, zuletzt: ebenen.length - 1, letzte: aendern || text, wish }, pattern);
+  return { ...fertig, hinweis: aendern || MODEL.id === 'tshirt' ? '' : txt('Vorne in der Mitte liegt die Knopfleiste über dem Ring.') };
+}
+function schiebeRing(st, i, op, pattern, name) {
+  const e = st.ebenen[i];
+  const f = op.faktor || 1;
+  const breite = Math.max(0.5, Math.min(1.8, e.ring.breite * f));
+  const abstand = Math.max(4, Math.min(90, e.ring.abstand + (op.dy || 0)));
+  const ebenen = [...st.ebenen];
+  ebenen[i] = legeRing({ ...e, ring: { ...e.ring, breite, abstand } }, pattern);
+  const was = name || 'Der Ring';
+  const text = f !== 1 ? `„${was}“ ist jetzt ${f > 1 ? 'breiter' : 'schmaler'}.` : op.dy ? `„${was}“ sitzt jetzt ${String(Math.round(abstand) / 10).replace('.', ',')} cm unter der Halsnaht.` : `„${was}“ läuft rund um den Hals und kann nur höher, tiefer, breiter oder schmaler werden.`;
+  return { design: ausEbenen({ ...st, ebenen, zuletzt: i }, pattern), text };
+}
+
+// ---------- Neues Design ----------
+export async function aiNewDesign({ prompt, logoImg, size = '', onStep = () => {} }) {
+  const { ringe, rest } = halsTeile(prompt);
+  if (!ringe.length) return inEbenen(await neuesDesign({ prompt, logoImg, size, onStep }));
+  const pattern = buildPattern('M');
+  let design;
+  if (logoImg || nomen(rest).length) design = await inEbenen(await neuesDesign({ prompt: rest || 'Motiv aus dem Foto', logoImg, size, onStep }));
+  else {
+    // Ausser dem Ring nur eine Farbe verlangt: das Shirt darunter macht das Programm
+    const rgb = shirtFarbe(rest)?.rgb || [255, 255, 255];
+    const sleeves = leereAermel(null, pattern, false, rgb, { l: false, r: false });
+    design = ausEbenen({ grund: rgb, ebenen: [], sleeves, wish: rest || 'weisses Shirt', rf: false, logo: null, zuletzt: -1 }, pattern);
+  }
+  const texte = [];
+  for (const text of ringe) {
+    design = await ringDazu({ design, text, size, onStep });
+    if (design.hinweis) texte.push(design.hinweis);
+  }
+  return { ...buildDesign({ ...design.ai, wish: prompt, letzte: prompt }, pattern, prompt), hinweis: texte.join(' ') };
+}
+
+// ---------- Motive mit dem Finger verschieben (dt-schieben.js) ----------
+export const fingerDesign = (design, onStep) => inEbenen(design, { ki: true, onStep });
+export const fingerBild = { W, H, mal, mitQuelle };
+export function fingerFlaeche(seite) {
+  const pattern = buildPattern('M');
+  const i = NAMEN.indexOf(seite);
+  const pl = bodyLayout(pattern)[seite];
+  const piece = pattern.pieces.find((p) => p.id === seite);
+  return { R: bodyRects(pattern)[i], umriss: piece.cut.map(([x, y]) => pl.place(x, y)), lm: piece.lm, pxProMm: pl.k };
+}
+// Nach dem Loslassen: Ragt das Motiv über den Zuschnitt hinaus, rückt es so weit zurück, wie nötig. alt/neu = Lage vorher/nachher
+export function fingerGrenze(e, alt, neu) {
+  const pattern = buildPattern('M');
+  const pl = bodyLayout(pattern)[e.seite];
+  const form = pieceMask(pattern, [pl]);
+  const { bild, x: qx, y: qy } = e.quelle;
+  const d = bild.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, bild.width, bild.height).data;
+  const pts = [];
+  const s = Math.max(2, Math.round(Math.min(bild.width, bild.height) / 40));
+  for (let y = 0; y < bild.height; y += s) for (let x = 0; x < bild.width; x += s) if (d[(y * bild.width + x) * 4 + 3] > 100) pts.push([x + qx, y + qy]);
+  const aussen = (m) => { let n = 0; for (const [x, y] of pts) { const X = Math.round(m[0] * x + m[2] * y + m[4]); const Y = Math.round(m[1] * x + m[3] * y + m[5]); if (X < 4 || Y < 4 || X >= W - 4 || Y >= H - 4 || form[(Y * W + X - 4) * 4] < 128 || form[(Y * W + X + 4) * 4] < 128 || form[((Y - 4) * W + X) * 4] < 128 || form[((Y + 4) * W + X) * 4] < 128) n++; } return n / (pts.length || 1); };
+  const erlaubt = e.hinten ? 1 : Math.max(0.004, aussen(alt));
+  if (aussen(neu) <= erlaubt) return neu;
+  const misch = (q) => alt.map((v, i) => v + (neu[i] - v) * q);
+  let q = 1;
+  while (q > 0 && aussen(misch(q)) > erlaubt) q -= 0.02;
+  let m = misch(Math.max(0, q));
+  // der Kante entlang weitergleiten, so nah wie möglich ans Ziel
+  const nurLage = [0, 1, 2, 3].every((i) => Math.abs(alt[i] - neu[i]) < 1e-6);
+  if (nurLage) for (const k of [4, 5]) for (let n = 0; n < 50; n++) { const v = [...m]; v[k] += (neu[k] - m[k]) * 0.1; if (Math.abs(v[k] - m[k]) < 0.3 || aussen(v) > erlaubt) break; m = v; }
+  return m;
+}
+// Fertig: aus den bewegten Motiven das Design bauen
+export function fingerFertig(design, ebenen) {
+  const pattern = buildPattern('M');
+  const st = design.ai;
+  const neu = ebenen.map(({ neu: m, ...e }) => (m && m.some((v, i) => Math.abs(v - e.m[i]) > 1e-6) ? zeichneEbene(e, m, pattern) : e));
+  return { ...ausEbenen({ ...st, ebenen: neu, zuletzt: -1 }, pattern), trim: design.trim, idea: design.idea };
 }
 
 // Änderung an einem bestehenden KI-Design: nur das Gewünschte ändern
@@ -1766,15 +2150,24 @@ export async function aiChangeDesign({ design, change, size = '', onStep = () =>
   const pattern = buildPattern('M');
   const texte = [];
   let neu = design;
+  // Zuerst jedes Motiv einzeln bereitlegen. Nur wenn das ganze Design neu werden soll oder nur Ärmel/Kragen gemeint sind, nicht.
+  const { collarOnly, sleevesOnly } = changeTargets(change);
+  if (!collarOnly && !sleevesOnly) neu = await inEbenen(neu, { ki: !betrifftAlles(change) || /hintergrund|grundfarbe/i.test(change) || !!farbAenderung(change), onStep });
   // Jede Anweisung einzeln: Neues als Ebene, Masse durch das Programm, nur der Rest geht an die Bild-KI
   const teile = [];
   for (const s of schritte(change)) {
+    if (halsRing(s)) { teile.push({ plus: true, ring: true, text: s }); continue; }
     const plus = !!hinzu(s, motivWorte(design.ai));
     const letzter = teile[teile.length - 1];
     if (!plus && letzter && !letzter.plus) letzter.text += `. ${s}`;
     else teile.push({ plus, text: s });
   }
   for (const teil of teile) {
+    if (teil.ring) {
+      neu = await ringDazu({ design: neu, text: teil.text, size, onStep });
+      if (neu.hinweis) texte.push(neu.hinweis);
+      continue;
+    }
     const { ops, rest } = teil.plus ? { ops: [], rest: teil.text } : massAuftraege(teil.text);
     if (rest || !ops.length) {
       neu = await einSchritt({ design: neu, change: rest || teil.text, size, onStep });
@@ -1830,13 +2223,16 @@ async function kiAenderung({ design, change, size = '', umgefaerbt = false, bezu
   const rf = !!prev.rf; // Lage wie im bisherigen Ärmelbild
   // "T-Shirt rot": Bei einem einfarbigen Shirt färbt das Programm um – exakt, sofort, ohne dass sich sonst etwas ändert
   const f = umgefaerbt ? null : farbAenderung(change);
-  const bisher = prev.grund || grundVon(pattern, prev.body, prev.wish);
+  const vollbild = !!prev.ebenen?.some((e) => e.voll);
+  const bisher = vollbild ? null : prev.grund || grundVon(pattern, prev.body, prev.wish);
   // Mit Ebenen: nur die Farbe darunter tauschen, jedes Motiv bleibt Pixel für Pixel
   if (f && prev.ebenen && prev.grund) {
     onStep('Die Shirtfarbe wird geändert …');
     const L = sleeveLayout(pattern, rf);
-    const sleeves = faerbe(prev.sleeves, [L.sleeve_l, L.sleeve_r].map(rechteck), prev.grund, f.rgb);
-    const neu = ausEbenen({ ...prev, grund: f.rgb, sleeves, wish }, pattern);
+    const ebenen = prev.ebenen.filter((e) => !e.voll); // einfarbig verlangt: Muster und Szene fallen weg, die Motive bleiben
+    const leer = legeZusammen(f.rgb, [], pattern);
+    const sleeves = vollbild ? await macheAermel({ body: leer, pattern, wish, rf, grund: f.rgb, onStep }) : faerbe(prev.sleeves, [L.sleeve_l, L.sleeve_r].map(rechteck), prev.grund, f.rgb);
+    const neu = ausEbenen({ ...prev, ebenen, grund: f.rgb, sleeves, wish, zuletzt: -1 }, pattern);
     return f.rest ? kiAenderung({ design: neu, change: f.rest, size, umgefaerbt: true, onStep }) : neu;
   }
   if (f && bisher) {

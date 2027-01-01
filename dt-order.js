@@ -3,9 +3,9 @@
 // Die Produktionsdateien werden hier vorbereitet, aber erst beim Absenden der Bestellung
 // von der Bestellseite an shirtbox geschickt (Mail "Zum Weiterleiten").
 
-import { buildPattern } from './dt-pattern.js?v=50';
-import { renderPiece } from './dt-render.js?v=50';
-import { MODEL, txt } from './dt-model.js?v=50';
+import { buildPattern } from './dt-pattern.js?v=53';
+import { renderPiece } from './dt-render.js?v=53';
+import { MODEL, txt } from './dt-model.js?v=53';
 
 // Bestellbare Grössen wie auf der Bestellseite ("gewohnte Grösse"). Gedruckt wird – wie bei allen
 // Modellen im Shop – genau in dieser Grösse (keine Umrechnung).
@@ -59,7 +59,7 @@ export async function addToOrder({ design, sizes, prompt, snapshot = null, onPro
   onProgress('Vorschau wird erstellt …');
   // Bild wie in der 3D-Ansicht (mit Kragen); ohne 3D: flache Schnittteile
   const preview = (snapshot && (await snapshot().catch(() => null))) || (await previewImage(design, printSize));
-  const { exportForOrder } = await import('./dt-export.js?v=50');
+  const { exportForOrder } = await import('./dt-export.js?v=53');
   // Mailgrenze: alle Druckbogen einer Bestellung müssen zusammen hineinpassen. Mit 1–2 Grössen bleibt es bei
   // höchstens 11 MB je Bogen; erst wenn es eng wird, wird stärker komprimiert.
   const belegt = existing.reduce((n, it) => n + 2 * MB + (it.produktion || []).reduce((m, f) => m + (f.size || 0), 0), 0);
