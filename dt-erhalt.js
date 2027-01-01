@@ -3,9 +3,9 @@
 //   1. Neues Motiv  → eigene Ebene. Die vorhandenen Motive gehen nicht durch die KI, sie werden nur darüber/darunter gelegt.
 //   2. Andere Änderung → nur die wirklich geänderte Stelle wird übernommen, der Rest kommt aus dem bisherigen Design.
 // Diese Datei enthält nur Textauswertung und Pixelrechnung (ohne Browser testbar, siehe tests/designer-aenderungen).
-import { auftraege, rundum, druckTexte } from './dt-wunsch.js?v=55';
-import { flaechen, dicker, istSchrift } from './dt-masse.js?v=55';
-import { farbAenderung } from './dt-farbe.js?v=55';
+import { auftraege, rundum, druckTexte } from './dt-wunsch.js?v=56';
+import { flaechen, dicker, istSchrift } from './dt-masse.js?v=56';
+import { farbAenderung } from './dt-farbe.js?v=56';
 
 // ---------- Text: wovon ist die Rede? ----------
 const FARBE = /^(?:hell|dunkel|neon|knall)?(?:rot|blau|gr(?:ü|ue)n|gelb|gold|orange|lila|violett|pink|rosa|schwarz|wei(?:ss|ß)|grau|silber|t(?:ü|ue)rkis|braun|beige|marine|navy|mint|creme|neon|bunt|bordeaux|weinrot|petrol|anthrazit|oliv|khaki)(?:e[nrsm]?|ne[nrsm]?|farben\w*)?$/;
@@ -34,7 +34,13 @@ export function nomen(text) {
   }
   return out;
 }
-const gleichesWort = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+// "Löwe" und "Kopf" meinen beide den "Löwenkopf"
+const gleichesWort = (a, b) => {
+  if (a === b) return true;
+  const [k, l] = a.length < b.length ? [a, b] : [b, a];
+  if (k.length >= 4 && (l.startsWith(k) || (l.endsWith(k) && l.length >= k.length + 3))) return true;
+  return k.length === 3 && new RegExp(`^${k}(?:en|er|es|n|s|e)[a-z]{3,}`).test(l);
+};
 export const gemeinsam = (a, b) => a.filter((x) => b.some((y) => gleichesWort(x, y)));
 
 // Nur ein Fürwort oder gar nichts genannt ("mach ihn grösser", "etwas kleiner") → gemeint ist das zuletzt Geänderte

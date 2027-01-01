@@ -1,8 +1,8 @@
 // Jedes Motiv einzeln: ein fertiges Bild in seine Motive zerlegen und das gemeinte Motiv finden.
 // Nur Textauswertung und Pixelrechnung (ohne Browser testbar).
-import { auftraege, ohneAermel } from './dt-wunsch.js?v=55';
-import { flaechen, dicker, istAlles } from './dt-masse.js?v=55';
-import { nomen, gemeinsam, nurBezug, ebenenWorte } from './dt-erhalt.js?v=55';
+import { auftraege, ohneAermel } from './dt-wunsch.js?v=56';
+import { flaechen, dicker, istAlles } from './dt-masse.js?v=56';
+import { nomen, gemeinsam, nurBezug, ebenenWorte } from './dt-erhalt.js?v=56';
 
 // Hauptwort eines Auftrags: "Ein Löwe mit Krone" → Löwe (wer "Löwe" sagt, meint das ganze Motiv; "Krone" nur ein Teil)
 export function kopfWorte(text) {
@@ -64,7 +64,7 @@ export function einzelneMotive(d, w, h, rects, namen = ['front', 'back']) {
     for (const b of liste) if (zeile.has(b.id)) { const c = g[chef(b.id)]; c.n += b.n; b.n = 0; c.x0 = Math.min(c.x0, b.x0); c.x1 = Math.max(c.x1, b.x1); c.y0 = Math.min(c.y0, b.y0); c.y1 = Math.max(c.y1, b.y1); }
     liste = liste.filter((b) => b.n > 0).sort((a, b) => b.n - a.n);
     const ziel = new Map(liste.map((b) => [b.id, b.id]));
-    const gross = liste.filter((b) => b.n >= Math.max(60, liste[0].n * 0.05));
+    const gross = liste.filter((b) => b.n >= Math.min(liste[0].n, Math.max(350, liste[0].n * 0.008)));
     if (gross.length > 10) { for (const b of liste) ziel.set(b.id, liste[0].id); liste = [liste[0]]; } // Streumuster: bleibt zusammen
     else {
       for (const b of liste) if (!gross.includes(b)) {

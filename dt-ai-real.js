@@ -16,17 +16,17 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=55';
-import { buildPattern } from './dt-pattern.js?v=55';
-import { parseIdea } from './dt-ai.js?v=55';
-import { MODEL, txt } from './dt-model.js?v=55';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=55';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=55';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=55';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=55';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=55';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=55';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=55';
+import { CONFIG } from './dt-config.js?v=56';
+import { buildPattern } from './dt-pattern.js?v=56';
+import { parseIdea } from './dt-ai.js?v=56';
+import { MODEL, txt } from './dt-model.js?v=56';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=56';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=56';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=56';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=56';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=56';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=56';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=56';
 
 const W = 1536;
 const H = 1024;
@@ -2101,8 +2101,30 @@ function schiebeRing(st, i, op, pattern, name) {
 }
 
 // Platz für den Ring lassen: Motive beginnen erst darunter
+const unterRing = (pattern) => ringTeile(pattern).map(({ piece, pl }) => { const n = halsNaht(piece); const [x, y] = n.pts[n.pts.length >> 1]; return Math.round(pl.place(x, y + 90)[1]); });
+// Ragt trotzdem etwas in den Ring hinein, schiebt das Programm die Motive dieser Seite gemeinsam nach unten (und macht sie kleiner, wenn der Platz fehlt)
+function rueckeUnterRing(design, pattern) {
+  let st = design.ai;
+  if (!st.ebenen) return design;
+  unterRing(pattern).forEach((ab, i) => {
+    const pl = bodyLayout(pattern)[NAMEN[i]];
+    const nr = st.ebenen.map((e, j) => j).filter((j) => st.ebenen[j].seite === NAMEN[i] && !st.ebenen[j].hinten);
+    const k = nr.map((j) => kasten(st.ebenen[j].bild)).filter(Boolean);
+    if (!k.length) return;
+    const oben = Math.min(...k.map((q) => q.y));
+    const unten = Math.max(...k.map((q) => q.y + q.h));
+    if (oben >= ab) return;
+    const platz = pl.oy + pl.h - 15 * pl.k - ab;
+    const f = Math.min(1, platz / (unten - oben));
+    const x = (Math.min(...k.map((q) => q.x)) + Math.max(...k.map((q) => q.x + q.w))) / 2;
+    const ebenen = [...st.ebenen];
+    for (const j of nr) { const e = mitQuelle(ebenen[j]); if (e.quelle) ebenen[j] = zeichneEbene(e, mal([f, 0, 0, f, x - x * f, ab - oben * f], e.m), pattern); }
+    st = ausEbenen({ ...st, ebenen }, pattern).ai;
+  });
+  return buildDesign(st, pattern, st.wish);
+}
 function halsFrei(pattern) {
-  const [v, h] = ringTeile(pattern).map(({ piece, pl }) => { const n = halsNaht(piece); const [x, y] = n.pts[n.pts.length >> 1]; return Math.round(pl.place(x, y + 90)[1]); });
+  const [v, h] = unterRing(pattern);
   return `\n\nPLATZ AM HALS FREI LASSEN – PFLICHT: Rund um den Halsausschnitt kommt später noch etwas hin. Im linken Teil beginnt jedes Motiv erst unterhalb von y=${v}, im rechten Teil erst unterhalb von y=${h}. Darüber nur Shirtfarbe bzw. Hintergrund. Die Motive entsprechend kleiner zeichnen.`;
 }
 
@@ -2125,6 +2147,7 @@ export async function aiNewDesign({ prompt, logoImg, size = '', onStep = () => {
     try { design = await ringDazu({ design, text, size, onStep }); } catch (e) { if (!design.ai.ebenen?.length) throw e; console.error(e); texte.push('Das Motiv um den Hals ist noch nicht gelungen. Bitte als Änderung nochmals schreiben.'); continue; }
     if (design.hinweis) texte.push(design.hinweis);
   }
+  if (design.ai.ebenen?.some((e) => e.ring)) design = rueckeUnterRing(design, pattern);
   return { ...buildDesign({ ...design.ai, wish: prompt, letzte: prompt }, pattern, prompt), hinweis: texte.join(' ') };
 }
 
