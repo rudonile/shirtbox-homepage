@@ -16,17 +16,17 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './pd-config.js?v=60';
-import { buildPattern } from './pd-pattern.js?v=60';
-import { parseIdea } from './pd-ai.js?v=60';
-import { MODEL, txt } from './pd-model.js?v=60';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './pd-schutz.js?v=60';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './pd-wunsch.js?v=60';
-import { shirtFarbe, farbAenderung, leereSeite } from './pd-farbe.js?v=60';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './pd-erhalt.js?v=60';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './pd-masse.js?v=60';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './pd-hals.js?v=60';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './pd-motive.js?v=60';
+import { CONFIG } from './pd-config.js?v=61';
+import { buildPattern } from './pd-pattern.js?v=61';
+import { parseIdea } from './pd-ai.js?v=61';
+import { MODEL, txt } from './pd-model.js?v=61';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './pd-schutz.js?v=61';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './pd-wunsch.js?v=61';
+import { shirtFarbe, farbAenderung, leereSeite } from './pd-farbe.js?v=61';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './pd-erhalt.js?v=61';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './pd-masse.js?v=61';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './pd-hals.js?v=61';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './pd-motive.js?v=61';
 
 const W = 1536;
 const H = 1024;
@@ -1609,7 +1609,10 @@ async function fuegeHinzu({ design, neu, size, onStep }) {
   onStep(neu.hinten ? 'Die KI malt das neue Motiv für den Hintergrund … (ca. 1 Min.)' : 'Die KI malt das neue Motiv dazu … (ca. 1 Min.)');
   let bild = null;
   let voll = false;
-  let allein = neu.hinten; // true = die KI malt nur das Neue auf ein leeres Shirt
+  // true = die KI malt nur das Neue auf ein leeres Shirt. Auch dann, wenn die verlangte Seite vorne/hinten noch leer ist:
+  // Sieht die KI das Motiv der anderen Seite, kopiert sie es sonst gern mit hinüber ("hinten ein Berg" → Adler auch hinten).
+  const seiteLeer = !!nur && !vordere.some((e) => { const f = canvas(); const R = rects[bodyPls.findIndex((x) => x.id === nur)]; f.getContext('2d').drawImage(e.bild, R.x, R.y, R.w, R.h, R.x, R.y, R.w, R.h); return motivLage(f, rects).length; });
+  let allein = neu.hinten || seiteLeer;
   for (let versuch = 0; versuch < 3 && !bild; versuch++) {
     if (neu.hinten && versuch > 1) break;
     const nochmals = versuch ? 'ACHTUNG: Beim letzten Versuch fehlte das verlangte Motiv. Es MUSS gross und deutlich sichtbar sein.\n\n' : '';

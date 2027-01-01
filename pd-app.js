@@ -4,15 +4,15 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=60';
-import { renderPiece, layoutPieces } from './pd-render.js?v=60';
-import { generateDesign, changeDesign } from './pd-ai.js?v=60';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=60';
-import { MODEL, txt } from './pd-model.js?v=60';
-import { schutzFilter } from './pd-schutz.js?v=60';
-import { startStage } from './pd-buehne.js?v=60';
-import { sperren, entsperren } from './pd-sperre.js?v=60';
-import { einpacken, auspacken } from './pd-versionen.js?v=60';
+import { buildPattern } from './pd-pattern.js?v=61';
+import { renderPiece, layoutPieces } from './pd-render.js?v=61';
+import { generateDesign, changeDesign } from './pd-ai.js?v=61';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=61';
+import { MODEL, txt } from './pd-model.js?v=61';
+import { schutzFilter } from './pd-schutz.js?v=61';
+import { startStage } from './pd-buehne.js?v=61';
+import { sperren, entsperren } from './pd-sperre.js?v=61';
+import { einpacken, auspacken } from './pd-versionen.js?v=61';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1, mitFoto: false };
@@ -54,8 +54,8 @@ async function onSchieben() {
   state.busy = true;
   refreshButtons();
   try {
-    const { fingerDesign, fingerFertig } = await import('./pd-ai-real.js?v=60');
-    const { schiebeFenster } = await import('./pd-schieben.js?v=60');
+    const { fingerDesign, fingerFertig } = await import('./pd-ai-real.js?v=61');
+    const { schiebeFenster } = await import('./pd-schieben.js?v=61');
     const vorher = state.design;
     const melde = (t) => { status(t, 'busy'); mobilStatus(t, 'busy'); magic(true, true); };
     const offen = await fingerDesign(vorher, melde);
@@ -451,7 +451,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=60');
+  const { openViewer } = await import('./pd-viewer3d.js?v=61');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -461,7 +461,7 @@ async function showResult() {
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
   if ($('patternDetails').open) drawPattern(); // vor der 3D-Ansicht, damit das Muster auch ohne sie stimmt
-  const { openViewer } = await import('./pd-viewer3d.js?v=60');
+  const { openViewer } = await import('./pd-viewer3d.js?v=61');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
