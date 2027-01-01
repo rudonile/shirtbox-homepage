@@ -239,8 +239,8 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
   .patternDetails { display: none !important; scroll-margin-top: 112px; }
   body.fertig.musterOffen .patternDetails:not([hidden]) { display: block !important; margin-top: 12px; }
   .patternDetails > summary, .patternDetails #measureInfo { display: none; }
-  .mobilMuster { display: grid; place-items: center; width: 48px; height: 48px; margin: 12px auto 0; padding: 0 0 3px; border: 2px solid var(--accent); border-radius: 50%; background: #10121a; color: var(--text); font-size: 28px; font-weight: 700; line-height: 1; transition: transform 0.2s; }
-  .mobilMuster[aria-expanded="true"] { transform: rotate(45deg); }
+  /* absichtlich unauffällig: kleines, blasses „+“ ganz rechts, Tippfläche grösser als das Zeichen */
+  .mobilMuster { display: block; width: 44px; height: 32px; margin: 2px 0 0 auto; padding: 0 4px 0 0; border: 0; background: none; color: var(--muted); opacity: 0.38; font-size: 15px; font-weight: 400; line-height: 32px; text-align: right; -webkit-tap-highlight-color: transparent; }
   .viewer { height: clamp(260px, calc(100svh - 275px), 125vw); }
   #result, #stepDesign, #stepOrder { scroll-margin-top: 112px; }
   .mobilBar:not([hidden]) { display: block; }

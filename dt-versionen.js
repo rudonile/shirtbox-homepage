@@ -48,7 +48,7 @@ export async function einpacken(design) {
 }
 export async function auspacken(p) {
   if (p.design) return p.design;
-  const { baueAus } = await import('./dt-ai-real.js?v=46');
+  const { baueAus } = await import('./dt-ai-real.js?v=47');
   const ai = { ...p.ai, body: await alsBild(p.body), sleeves: await alsBild(p.sleeves) };
   if (p.ebenen) ai.ebenen = await Promise.all(p.ebenen.map(async ({ blob, ...e }) => ({ ...e, bild: await alsBild(blob) })));
   return { ...baueAus(ai), trim: p.trim, idea: p.idea };
