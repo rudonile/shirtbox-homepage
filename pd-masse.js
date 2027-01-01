@@ -1,7 +1,7 @@
 // Verschieben und Vergrössern nach Mass ("Schrift 15 cm runter", "Löwe 20 cm breit", "Logo doppelt so gross").
 // Eine Bild-KI kann keine Zentimeter abmessen. Deshalb rechnet hier das Programm: Die KI zeigt nur noch, WO das Motiv ist,
 // verschoben wird es auf den Pixel genau – alles andere bleibt unverändert.
-import { auftraege } from './pd-wunsch.js?v=48';
+import { auftraege } from './pd-wunsch.js?v=60';
 
 const ZAHLWORT = { ein: 1, einen: 1, eins: 1, zwei: 2, drei: 3, vier: 4, 'fünf': 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, 'zwölf': 12, 'fünfzehn': 15, zwanzig: 20, 'fünfundzwanzig': 25, 'dreissig': 30 };
 const ENDE = '(?![\\wäöüß])';
@@ -11,19 +11,33 @@ const MASS = `(\\d+(?:[.,]\\d+)?|${Object.keys(ZAHLWORT).join('|')})\\s*(cm|zent
 const RICHTUNG = {
   unten: '(?:weiter\\s+|ganz\\s+)?(?:nach\\s+)?(?:runter|hinunter|herunter|nach\\s+unten|abwärts|tiefer|weiter\\s+unten|ganz\\s+unten)',
   oben: '(?:weiter\\s+|ganz\\s+)?(?:nach\\s+)?(?:rauf|hinauf|herauf|nach\\s+oben|aufwärts|höher|weiter\\s+oben|ganz\\s+oben)',
-  links: '(?:weiter\\s+|ganz\\s+)?(?:nach\\s+links|weiter\\s+links|ganz\\s+links)',
-  rechts: '(?:weiter\\s+|ganz\\s+)?(?:nach\\s+rechts|weiter\\s+rechts|ganz\\s+rechts)',
+  links: '(?:weiter\\s+|ganz\\s+|mehr\\s+)?(?:nach\\s+links|weiter\\s+links|mehr\\s+links|ganz\\s+links)',
+  rechts: '(?:weiter\\s+|ganz\\s+|mehr\\s+)?(?:nach\\s+rechts|weiter\\s+rechts|mehr\\s+rechts|ganz\\s+rechts)',
 };
 const GROESSER = 'gr(?:ö|oe)(?:ss|ß)er|vergr(?:ö|oe)(?:ss|ß)ern?|breiter';
 const KLEINER = 'kleiner|verkleinern?|schmaler';
 const mm = (z, e) => (ZAHLWORT[z.toLowerCase()] ?? Number(z.replace(',', '.'))) * (/^m/i.test(e) ? 1 : 10);
 
+// "in die Bauchmitte", "auf die Brust" = Zielhöhe auf dem Vorderteil (Anteil der Höhe von oben, Mitte des Motivs).
+// "der Löwe auf dem Bauch" beschreibt nur, welcher Löwe gemeint ist, und ist kein Ziel – ausser mit "soll … sein".
+const ZONEN = { bauch: 0.62, brust: 0.36 };
+const TEIL = '(bauch|brust)(?:\\s*-?\\s*(?:mitte|bereich|höhe))?';
+const ZU = `(?:(?:genau|ganz|direkt|mitten|mittig)\\s+)*(?:(?:in|auf|an)\\s+(?:die|den)\\s+(?:mitte\\s+(?:(?:vom|von|des|der|am|auf|dem)\\s+)+)?|(?:zum|zur)\\s+)${TEIL}(?:e?s)?`;
+const IST = `(?:(?:genau|ganz|direkt|mitten|mittig)\\s+)*(?:(?:in|auf|an)\\s+(?:der|dem)\\s+(?:mitte\\s+(?:(?:vom|von|des|der|am|auf|dem)\\s+)+)?|(?:im|am)\\s+)${TEIL}(?:e?s)?`;
+const SOLL = /(?<![\wäöü])(?:soll(?:te|en)?|muss|gehört|platzier\w*)(?![\wäöü])/i;
+const zielTreffer = (s) => s.match(re(ZU)) || ((SOLL.test(s) && !re(`${GROESSER}|${KLEINER}|breit|hoch`).test(s)) || /sondern/i.test(s) ? s.match(re(IST)) : null);
+export const zielZone = (text) => { const m = zielTreffer(String(text || '')); return m ? { name: m[1].toLowerCase(), hoehe: ZONEN[m[1].toLowerCase()] } : null; };
+// "nicht im Kragen, sondern in die Bauchmitte": die alte Lage ist kein Auftrag für den Kragen
+const ohneAlteLage = (t) => (zielZone(t) ? t.replace(/(?:^|\s)(?:(?:nicht(?:\s+mehr)?|statt|anstatt)\s+(?:oben\s+)?(?:im|am|beim|unter dem)|vom|aus dem|weg vom)\s+(?:hals\w*|kragen\w*)\s*,?\s*(?:sondern\s+)?(?:weg\s+)?/gi, (m) => (/sondern/i.test(m) ? ' soll ' : ' ')).trim() : t);
+
 // Ein Textstück → { dx, dy (mm), rand, mitte, faktor, breite, hoehe, plus } oder null
 function lies(t) {
   const op = {};
   let s = ` ${t} `;
+  const ziel = zielTreffer(s);
+  if (ziel) { op.ziel = ZONEN[ziel[1].toLowerCase()]; op.mitte = true; s = s.replace(ziel[0], ' '); }
   const nimm = (muster) => { const m = s.match(re(muster)); if (m) s = s.replace(m[0], ' '); return m; };
-  const wieViel = () => (nimm('ein\\s+(?:kleines\\s+|klein\\s+)?(?:bisschen|bisschen|wenig|stückchen)|etwas|leicht|minim(?:al)?') ? 30 : nimm('viel|deutlich|weit|ein\\s+gutes\\s+stück|stark') ? 100 : 0);
+  const wieViel = () => (nimm('(?:noch\\s+)?(?:ein\\s+(?:kleines\\s+|klein\\s+)?(?:bisschen|wenig|stückchen)|etwas)|leicht|minim(?:al)?') ? 30 : nimm('viel|deutlich|weit|ein\\s+gutes\\s+stück|stark') ? 100 : 0);
   // Grösse
   let m;
   if ((m = nimm(`(\\d+)\\s*(?:%|prozent)\\s*(${GROESSER}|${KLEINER})`))) op.faktor = re(GROESSER).test(m[2]) ? 1 + m[1] / 100 : Math.max(0.1, 1 - m[1] / 100);
@@ -39,7 +53,7 @@ function lies(t) {
     const v = r === 'unten' || r === 'links' ? 1 : -1;
     const ach = r === 'unten' || r === 'oben' ? 'dy' : 'dx';
     const vz = r === 'links' ? -1 : r === 'rechts' ? 1 : v;
-    if ((m = nimm(`(?:um\\s+)?${MASS}\\s+(?:${wort})`)) || (m = nimm(`(?:${wort})\\s+(?:um\\s+)?${MASS}`))) op[ach] = vz * mm(m[1], m[2]);
+    if ((m = nimm(`(?:um\\s+)?${MASS}\\s+(?:(?:mehr|weiter)\\s+)?(?:${wort}${r === 'links' || r === 'rechts' ? `|${r}` : ''})`)) || (m = nimm(`(?:${wort})\\s+(?:um\\s+)?${MASS}`))) op[ach] = vz * mm(m[1], m[2]);
     else if (re(wort).test(s)) {
       const w = wieViel();
       const g = nimm(wort)[0];
@@ -50,8 +64,9 @@ function lies(t) {
   if (nimm('(?:genau\\s+)?in\\s+die\\s+mitte|mittiger|mittig|zentrier(?:t|en|e)|in\\s+der\\s+mitte')) op.mitte = true;
   if (!Object.keys(op).length) return null;
   op.was = s
-    .replace(re('mach|mache|machen|bitte|setz|setze|setzen|schieb|schiebe|schieben|verschieb|verschiebe|verschieben|versetz|versetze|versetzen|rück|rücke|rücken|tu|tue|soll|sollte|sollen|muss|müssen|kann|kannst|du|mir|ich|will|möchte|um|nach|noch|nochmals|weiter|sein|werden|platziere|platzieren|jetzt|auch|es|doch|mal|einfach|genau|ganz|zum|bis|mit|vorne?|hinten|auf|an|am|bei|vom|von|der|die|das|den|dem|vorderseite|rückseite|vorderteil|rückenteil|rücken|brust|shirts?', 'gi'), ' ')
+    .replace(re('mach|mache|machen|bitte|setz|setze|setzen|schieb|schiebe|schieben|verschieb|verschiebe|verschieben|versetz|versetze|versetzen|rück|rücke|rücken|tu|tue|soll|sollte|sollen|muss|müssen|kann|kannst|du|mir|ich|will|möchte|um|nach|noch|nochmals|weiter|sein|werden|platziere|platzieren|jetzt|auch|mehr|es|doch|mal|einfach|genau|ganz|zum|bis|mit|vorne?|hinten|auf|an|am|bei|vom|von|der|die|das|den|dem|vorderseite|rückseite|vorderteil|rückenteil|rücken|brust|shirts?', 'gi'), ' ')
     .replace(/[.,;:!?]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (op.ziel && MEHR.test(op.was)) return null; // noch mehr verlangt (Farbe, Neues): das macht die KI in einem Zug
   return op;
 }
 
@@ -61,7 +76,7 @@ const MEHR = /rot|blau|gr(ü|ue)n|gelb|gold|orange|lila|violett|pink|rosa|schwar
 export function massAuftraege(change) {
   const ops = [];
   const rest = [];
-  for (const a of auftraege(change)) {
+  for (const a of auftraege(ohneAlteLage(String(change || '')))) {
     if (a.orte.includes('sleeve') || a.orte.includes('trim') || /streif|hintergrund|muster|(ä|ae)rmel|saum|bund\b/i.test(a.text) && !/(ganz|cm|zentimeter)/i.test(a.text)) { rest.push(a.text); continue; }
     const seiten = a.orte.filter((o) => o === 'front' || o === 'back');
     const teile = a.text.split(/\s*,\s+|\s+(?:und|sowie|aber|dann)\s+/i).filter(Boolean);

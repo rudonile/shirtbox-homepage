@@ -4,17 +4,18 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=48';
-import { renderPiece, layoutPieces } from './pd-render.js?v=48';
-import { generateDesign, changeDesign } from './pd-ai.js?v=48';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=48';
-import { MODEL, txt } from './pd-model.js?v=48';
-import { schutzFilter } from './pd-schutz.js?v=48';
-import { startStage } from './pd-buehne.js?v=48';
-import { sperren, entsperren } from './pd-sperre.js?v=48';
+import { buildPattern } from './pd-pattern.js?v=60';
+import { renderPiece, layoutPieces } from './pd-render.js?v=60';
+import { generateDesign, changeDesign } from './pd-ai.js?v=60';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=60';
+import { MODEL, txt } from './pd-model.js?v=60';
+import { schutzFilter } from './pd-schutz.js?v=60';
+import { startStage } from './pd-buehne.js?v=60';
+import { sperren, entsperren } from './pd-sperre.js?v=60';
+import { einpacken, auspacken } from './pd-versionen.js?v=60';
 
 const $ = (id) => document.getElementById(id);
-const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {} };
+const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1, mitFoto: false };
 window.__polo = { state, ready: false };
 
 // ---------- Hilfen ----------
@@ -42,7 +43,49 @@ function refreshButtons() {
   $('restart').disabled = state.busy;
   $('restart2').disabled = state.busy;
   for (const id of ['mobilAendern', 'mobilBestellen', 'mobilMengen', 'restart3']) $(id).disabled = state.busy;
+  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = !state.mitFoto || state.design?.source !== 'ai'; $(id).disabled = state.busy; }
+  zeigeVersionen();
   zeigeMengen();
+}
+
+// ---------- Motive mit dem Finger verschieben ----------
+async function onSchieben() {
+  if (state.busy || state.design?.source !== 'ai') return;
+  state.busy = true;
+  refreshButtons();
+  try {
+    const { fingerDesign, fingerFertig } = await import('./pd-ai-real.js?v=60');
+    const { schiebeFenster } = await import('./pd-schieben.js?v=60');
+    const vorher = state.design;
+    const melde = (t) => { status(t, 'busy'); mobilStatus(t, 'busy'); magic(true, true); };
+    const offen = await fingerDesign(vorher, melde);
+    magic(false);
+    status('');
+    mobilStatus('');
+    // Einmal getrennt, immer getrennt: nicht bei jedem Öffnen nochmals eine Minute warten
+    state.design = { ...offen, trim: vorher.trim, idea: vorher.idea };
+    const geht = offen.ai.ebenen?.some((e) => !e.voll && !e.ring && e.seite);
+    if (!geht) {
+      const t = 'Bei diesem Design lassen sich die Motive nicht einzeln verschieben. Bitte die Änderung unter „Design ändern“ schreiben.';
+      status(t, 'error');
+      mobilStatus(t, 'error');
+      return;
+    }
+    const ebenen = await schiebeFenster(state.design);
+    if (!ebenen) return;
+    state.design = fingerFertig(state.design, ebenen);
+    await merkeVersion(addHistory('Änderung', 'Motive von Hand verschoben')).catch((e) => console.error(e));
+    status('Geändert! Die Motive sitzen jetzt genau dort, wo Sie sie hingeschoben haben.');
+    await showResult();
+  } catch (e) {
+    console.error(e);
+    status(`Das hat leider nicht geklappt: ${e.message}`, 'error');
+    mobilStatus(`Das hat leider nicht geklappt: ${e.message}`, 'error');
+  } finally {
+    magic(false);
+    state.busy = false;
+    refreshButtons();
+  }
 }
 
 const sperrText = () => txt(state.busy
@@ -122,6 +165,62 @@ function addHistory(kind, text) {
   li.innerHTML = `<b>${kind}:</b> `;
   li.append(document.createTextNode(text));
   ul.append(li);
+  return li;
+}
+
+// ---------- Versionen: jeder fertige Stand lässt sich zurückholen ----------
+const MAX_VERSIONEN = 20;
+async function merkeVersion(li) {
+  // Nach „Rückgängig“ neu geändert: die verworfenen Stände fallen weg (wie in jedem Programm)
+  for (const v of state.versionen.splice(state.version + 1)) v.li?.classList.add('verworfen');
+  state.versionen.push({ paket: await einpacken(state.design), prompt: state.prompt, li });
+  // Ganz alte Stände freigeben, der erste Entwurf bleibt immer
+  if (state.versionen.length > MAX_VERSIONEN) state.versionen.splice(1, 1)[0].li?.classList.add('verworfen');
+  state.version = state.versionen.length - 1;
+}
+function zeigeVersionen() {
+  const n = state.versionen.length;
+  // „Motive verschieben“, „Rückgängig“ und „Wiederholen“ gibt es nur, wenn der Kunde ein eigenes Foto oder Logo verwendet.
+  // Sonst holt man frühere Stände in der Liste mit „Zeigen“ zurück.
+  const aus = !state.mitFoto || n < 2;
+  for (const id of ['zurueck', 'mobilZurueck']) { $(id).hidden = aus; $(id).disabled = state.busy || state.version <= 0; }
+  for (const id of ['vor', 'mobilVor']) { $(id).hidden = aus; $(id).disabled = state.busy || state.version >= n - 1; }
+  $('versionen').hidden = aus;
+  state.versionen.forEach((v, i) => {
+    if (!v.li) return;
+    v.li.classList.toggle('jetzt', n > 1 && i === state.version);
+    if (!v.knopf) {
+      v.knopf = document.createElement('button');
+      v.knopf.type = 'button';
+      v.knopf.className = 'ghost holen';
+      v.knopf.textContent = 'Zeigen';
+      v.knopf.addEventListener('click', () => holeVersion(state.versionen.indexOf(v)));
+      v.li.append(v.knopf);
+    }
+    v.knopf.hidden = n < 2 || i === state.version;
+    v.knopf.disabled = state.busy;
+  });
+}
+async function holeVersion(i) {
+  const v = state.versionen[i];
+  if (!v || state.busy || i === state.version) return;
+  state.busy = true;
+  refreshButtons();
+  try {
+    state.design = await auspacken(v.paket);
+    state.prompt = v.prompt;
+    state.version = i;
+    const text = i ? `Stand ${i + 1} von ${state.versionen.length} wird gezeigt.` : 'Der erste Entwurf wird gezeigt.';
+    status(text);
+    mobilStatus(text);
+    await showResult();
+  } catch (e) {
+    console.error(e);
+    status('Dieser Stand konnte nicht geladen werden.', 'error');
+  } finally {
+    state.busy = false;
+    refreshButtons();
+  }
 }
 
 function switchToChangeMode() {
@@ -225,7 +324,7 @@ async function onGenerate(nochmals) {
   sperren(sperrText);
   refreshButtons();
   const isChange = !!state.design;
-  addHistory(isChange ? 'Änderung' : 'Ihr Wunsch', text || '(Foto/Logo)');
+  const eintrag = addHistory(isChange ? 'Änderung' : 'Ihr Wunsch', text || '(Foto/Logo)');
   mobilBereich('');
   mobilStatus(isChange ? 'Ihre Änderung wird umgesetzt …' : '', 'busy');
   magic(true, isChange);
@@ -239,6 +338,7 @@ async function onGenerate(nochmals) {
     if (!isChange) {
       state.design = await generateDesign({ prompt: text, imageFile: file, size: state.printSize, onStep: (t) => status(t, 'busy') });
       state.prompt = text;
+      state.mitFoto = !!file;
       switchToChangeMode();
     } else {
       const fullPrompt = `${state.prompt}\n${text}`;
@@ -249,12 +349,13 @@ async function onGenerate(nochmals) {
     status(
       isChange
         ? `Geändert!${demo}${state.design.hinweis ? ` ${state.design.hinweis}` : ''} Noch etwas anders? Einfach wieder oben hinschreiben oder sprechen.`
-        : `Fertig!${demo} Drehen Sie Ihr Polo unten mit Maus oder Finger. Etwas anders? Einfach oben hinschreiben oder sprechen.`,
+        : `Fertig!${demo}${state.design.hinweis ? ` ${state.design.hinweis}` : ''} Drehen Sie Ihr Polo unten mit Maus oder Finger. Etwas anders? Einfach oben hinschreiben oder sprechen.`,
     );
     if (ohne) status(`${$('status').textContent}${ohne}`);
     mobilStatus(`${state.design.hinweis || ''}${ohne}`.trim());
     $('mobilBar').hidden = false;
     document.body.classList.add('fertig');
+    await merkeVersion(eintrag).catch((e) => console.error(e)); // ohne Version geht alles andere trotzdem weiter
     showResult();
     setStep('stepOrder', 'active');
     $('restart2').hidden = false;
@@ -350,7 +451,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=48');
+  const { openViewer } = await import('./pd-viewer3d.js?v=60');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -360,7 +461,7 @@ async function showResult() {
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
   if ($('patternDetails').open) drawPattern(); // vor der 3D-Ansicht, damit das Muster auch ohne sie stimmt
-  const { openViewer } = await import('./pd-viewer3d.js?v=48');
+  const { openViewer } = await import('./pd-viewer3d.js?v=60');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
@@ -457,6 +558,9 @@ async function start() {
   $('mengenPlus').addEventListener('change', (e) => { if (e.target.value) { state.mengen[e.target.value] = 1; zeigeMengen(); } });
   // Mit „Zurück“ von der Bestellseite: Das Design liegt schon in der Bestellung, hier frisch beginnen
   window.addEventListener('pageshow', (e) => { if (e.persisted && state.busy) location.reload(); });
+  for (const id of ['schieben', 'mobilSchieben']) $(id).addEventListener('click', onSchieben);
+  for (const id of ['zurueck', 'mobilZurueck']) $(id).addEventListener('click', () => holeVersion(state.version - 1));
+  for (const id of ['vor', 'mobilVor']) $(id).addEventListener('click', () => holeVersion(state.version + 1));
   for (const id of ['restart', 'restart2', 'restart3']) $(id).addEventListener('click', restart);
   document.querySelector('.patternDetails').addEventListener('toggle', (e) => e.target.open && drawPattern());
   window.addEventListener('resize', () => document.querySelector('.patternDetails').open && drawPattern());

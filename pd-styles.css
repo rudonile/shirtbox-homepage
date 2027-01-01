@@ -221,6 +221,35 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
 .mengen select { width: 100%; }
 .mengen .mengenTotal { margin: 10px 0 0; color: var(--text); font-weight: 700; }
 
+/* Versionen: Rückgängig, Wiederholen, frühere Stände */
+.versionen { display: flex; gap: 8px; margin-top: 10px; }
+.versionen[hidden] { display: none; }
+.versionen button { flex: 1; min-height: 44px; padding: 8px 10px; font-size: 15px; font-weight: 700; }
+.history .holen { float: right; min-height: 34px; margin: -3px 0 0 8px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.history li { overflow: hidden; flex: none; }
+.history li.jetzt { box-shadow: 0 0 0 1px var(--accent) inset; }
+.history li.verworfen { opacity: 0.5; text-decoration: line-through; }
+.history li.verworfen .holen { display: none; }
+.versionen button, .mobilVersionen button { border: 2px solid var(--accent); background: #10121a; color: var(--text); opacity: 1; }
+.versionen button:disabled, .mobilVersionen button:disabled { border-color: currentColor; color: var(--muted); opacity: 0.45; }
+.mobilVersionen { display: none; }
+
+/* Motive mit dem Finger verschieben (pd-schieben.js) */
+.schieben { width: 100%; min-height: 50px; margin-top: 10px; padding: 8px 12px; border: 2px solid var(--accent2); border-radius: 16px; background: #10121a; color: var(--text); font-size: 17px; font-weight: 800; }
+.schieben[hidden] { display: none; }
+.schiebeFenster { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); background: #0b0e16; color: var(--text); touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
+.schiebeFenster button { min-height: 46px; padding: 8px 12px; border-radius: 14px; font-size: 16px; font-weight: 800; }
+.schiebeFenster .oben, .schiebeFenster .unten { display: flex; gap: 8px; width: 100%; max-width: 620px; margin: 0 auto; }
+.schiebeFenster .oben button, .schiebeFenster .unten button { flex: 1; border: 2px solid var(--line); background: #10121a; color: var(--text); }
+.schiebeFenster button[aria-pressed="true"] { border-color: var(--accent); }
+.schiebeFenster .unten .fertig { border-color: var(--accent); background: var(--accent); color: #141414; }
+.schiebeFenster button:disabled { opacity: 0.4; }
+.schiebeFenster .text { margin: 0; min-height: 22px; text-align: center; font-size: 15px; line-height: 1.4; }
+.schiebeFenster .flaeche { flex: 1; min-height: 0; position: relative; }
+.schiebeFenster canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.schiebeFenster .groesse { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 620px; margin: 0 auto; font-weight: 700; }
+.schiebeFenster .groesse input { flex: 1; height: 36px; touch-action: none; accent-color: var(--accent); }
+
 /* ===== Handy und Tablet (unter 1000px): Das fertige Shirt steht im Mittelpunkt ===== */
 .mobilBar { display: none; }
 @media (max-width: 999px) {
@@ -242,9 +271,13 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
   .mobilKnoepfe { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
   .mobilKnoepfe button { min-height: 60px; padding: 10px 8px; border-radius: 16px; font-size: 18px; font-weight: 800; }
   .mobilAendern { border: 2px solid var(--accent); background: #10121a; color: var(--text); }
+  .mobilVersionen { display: flex; gap: 10px; margin-top: 10px; }
+  .mobilVersionen button { flex: 1; min-height: 54px; padding: 8px; border-radius: 16px; font-size: 17px; font-weight: 800; }
+  .mobilVersionen button[hidden], .mobilVersionen #mobilVor:disabled { display: none; }
   .mobilBar .status { min-height: 0; margin: 10px 2px 0; text-align: center; }
   .mobilBar .status:empty { display: none; }
   .mobilLinks { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; }
+  .mobilLinks { flex-wrap: wrap; }
   .mobilLinks button { min-height: 46px; padding: 8px 6px; border: 0; color: var(--muted); font-size: 15px; font-weight: 700; text-align: left; }
 
   /* „Änderungen“: Eingabefeld klappt darunter auf */

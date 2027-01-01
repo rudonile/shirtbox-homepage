@@ -7,7 +7,7 @@
   <link href="shirtbox-icon.svg" rel="icon" type="image/svg+xml"/>
   <link href="shirtbox.css?v=20261025-raster" rel="stylesheet"/>
   <link href="marke.css?v=20261025-raster" rel="stylesheet"/>
-  <link rel="stylesheet" href="pd-styles.css?v=48" />
+  <link rel="stylesheet" href="pd-styles.css?v=60" />
   <link rel="stylesheet" href="shirtbox-catch.css?v=5" />
   <script type="importmap">
     {
@@ -86,6 +86,11 @@
       <p class="hint small" id="trimHint">Kragen und Knopfleiste sind automatisch in der Grundfarbe. Anders gewünscht? Einfach dazuschreiben, z. B. „roter Kragen“.</p>
       <button id="generate" class="primary big" type="button">✨ Design erstellen</button>
       <div id="status" class="status" role="status" aria-live="polite"></div>
+      <button id="schieben" class="ghost schieben" type="button" hidden>✋ Motive verschieben</button>
+      <div id="versionen" class="versionen" hidden>
+        <button id="zurueck" class="ghost" type="button">↶ Rückgängig</button>
+        <button id="vor" class="ghost" type="button">↷ Wiederholen</button>
+      </div>
       <ul id="history" class="history" hidden></ul>
     </section>
 
@@ -104,6 +109,11 @@
         <div class="mobilKnoepfe">
           <button id="mobilAendern" class="mobilAendern" type="button" aria-expanded="false" aria-controls="stepDesign">Änderungen</button>
           <button id="mobilBestellen" class="primary" type="button">Bestellung</button>
+        </div>
+        <button id="mobilSchieben" class="schieben" type="button" hidden>✋ Motive verschieben</button>
+        <div class="mobilVersionen">
+          <button id="mobilZurueck" type="button" hidden>↶ Rückgängig</button>
+          <button id="mobilVor" type="button" hidden>↷ Wiederholen</button>
         </div>
         <button id="mobilMuster" class="mobilMuster" type="button" aria-label="Schnittmuster ansehen" aria-expanded="false" aria-controls="patternDetails">+</button>
         <div id="mobilStatus" class="status" role="status" aria-live="polite"></div>
@@ -140,8 +150,8 @@
 
   <script defer src="design-uebernahme.js?v=20270101-groessen"></script>
   <script defer src="navigation.js?v=20261114-hochformat-2"></script>
-  <script defer src="language.js?v=g2-20270101-mobil"></script>
+  <script defer src="language.js?v=g2-20270101-live"></script>
   <script defer src="shirtbox-catch.js?v=6"></script>
-  <script type="module" src="pd-app.js?v=48"></script>
+  <script type="module" src="pd-app.js?v=60"></script>
 </body>
 </html>
