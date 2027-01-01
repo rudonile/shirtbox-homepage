@@ -13,15 +13,15 @@
 //   state.ebenen = [{ text, worte, bild (Canvas mit Durchsicht), hinten, original, voll }] von hinten nach vorne,
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=49';
-import { buildPattern } from './dt-pattern.js?v=49';
-import { parseIdea } from './dt-ai.js?v=49';
-import { MODEL, txt } from './dt-model.js?v=49';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=49';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=49';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=49';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, welcheEbene, ganzeEbene, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=49';
-import { massAuftraege, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=49';
+import { CONFIG } from './dt-config.js?v=50';
+import { buildPattern } from './dt-pattern.js?v=50';
+import { parseIdea } from './dt-ai.js?v=50';
+import { MODEL, txt } from './dt-model.js?v=50';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=50';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=50';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=50';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, welcheEbene, ganzeEbene, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=50';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=50';
 
 const W = 1536;
 const H = 1024;
@@ -838,6 +838,11 @@ function technikText(pattern, size, wish) {
   const px = pxProMm(pattern, size) * 10;
   let t = '';
   if (/\d\s*(cm|zentimeter|centimeter|mm)/i.test(wish)) t += `\n\nMASSSTAB: 1 cm auf dem Shirt = ${px.toFixed(1)} Pixel in diesem Bild (Bild 1536 × 1024). Rechne alle cm-Angaben des Kunden damit um und halte sie genau ein.`;
+  const ziel = zielZone(wish);
+  if (ziel) {
+    const v = bodyLayout(pattern).front;
+    t += `\n\nZIELPUNKT: „${ziel.name === 'bauch' ? 'Bauch' : 'Brust'}“ liegt im LINKEN Rechteck. Die Mitte des genannten Motivs kommt genau auf x=${Math.round(v.ox + v.w / 2)}, y=${Math.round(v.oy + v.h * ziel.hoehe)}.`;
+  }
   const rd = rundum(wish);
   if (rd) {
     const [a, b] = Object.values(bodyLayout(pattern)).filter((p) => p.id).map(rechteck);
@@ -1152,6 +1157,21 @@ Kein Verlauf, kein Rand, keine Transparenz, keine Beschriftung. ALLES andere im 
   return n ? maske : null;
 }
 
+// Reicht die gefundene Fläche bis an den Rand der Markierung? Ein freistehendes Motiv hat dort rundherum Luft.
+export function angeschnitten(roh, maske, w, h) {
+  let rand = 0;
+  let zu = 0;
+  for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+    const p = y * w + x;
+    if (!maske[p] || (maske[p - 1] && maske[p + 1] && maske[p - w] && maske[p + w])) continue;
+    rand++;
+    let t = 0;
+    for (let b = -2; b <= 2 && !t; b++) for (let a = -2; a <= 2; a++) if (roh[p + b * w + a]) { t = 1; break; }
+    zu += t;
+  }
+  return rand > 0 && zu / rand > 0.08;
+}
+
 // Motiv ausschneiden: { plate = Shirt ohne Motiv, alpha, farbe[] }
 async function trenneMotiv(body, pattern, op, maske) {
   const id = pixel(body);
@@ -1208,6 +1228,9 @@ async function trenneMotiv(body, pattern, op, maske) {
   if (n < 150) return null;
   const { lab, boxen } = flaechen(roh, W, H);
   for (let p = 0; p < N; p++) if (lab[p] && boxen[lab[p]].n < 25) roh[p] = 0;
+  // Hängt das Motiv am Rest des Bildes (Drachenkopf am Körper, Figuren davor)? Dann wäre der Ausschnitt ein Viereck mit
+  // harten Kanten. So etwas nie verschieben, sondern von der KI neu malen lassen.
+  if (angeschnitten(roh, maske, W, H)) return null;
   // Innere Flächen eines Motivs gehören dazu (bei Schrift nicht: dort scheint der Hintergrund durch)
   if (!istSchrift(op.was)) {
     const frei = new Uint8Array(N);
@@ -1235,12 +1258,12 @@ async function nachMass(body, pattern, size, op) {
   const maske = await findeMotiv(body, pattern, op);
   if (!maske) return null;
   const t = await trenneMotiv(body, pattern, op, maske);
-  if (!t) return null;
+  if (!t) return { maske }; // gefunden, aber nicht sauber ausschneidbar
   const out = canvas();
   const ctx = out.getContext('2d');
   ctx.putImageData(t.plate, 0, 0);
   const r = bewege(ctx, t, pattern, size, op);
-  return r && { body: out, text: r.text };
+  return r ? { body: out, text: r.text } : { maske };
 }
 
 // Freigestelltes Motiv verschoben/vergrössert auf ctx zeichnen. hinten = Hintergrundmotiv: darf über den Zuschnitt hinauslaufen.
@@ -1269,6 +1292,7 @@ function bewege(ctx, t, pattern, size, op, hinten = false) {
     let zy = cy + (op.dy || 0) * px;
     const abstand = 15 * px; // 1,5 cm Sicherheit zur Schnittkante
     if (op.mitte) zx = pl.ox + pl.w / 2;
+    if (op.ziel) zy = pl.oy + pl.h * op.ziel;
     for (const r of op.rand || []) {
       if (r === 'unten') zy = pl.oy + pl.h - abstand - (h * f) / 2;
       if (r === 'oben') zy = pl.oy + pl.h * 0.16 + (h * f) / 2;
@@ -1642,13 +1666,19 @@ function richteAus(alt, neu, rects) {
 }
 
 // Bisheriges Design behalten und nur die geänderten Stellen aus dem KI-Bild nehmen
-function bewahre(alt, neu, pattern, pls, fein) {
+// alteStelle: Hier lag ein verschobenes Motiv – dort gilt immer das neue Bild, sonst bleibt ein Schatten davon stehen.
+function bewahre(alt, neu, pattern, pls, fein, alteStelle = null) {
   const a = pixel(alt).data;
   const b = richteAus(alt, neu, pls.map(rechteck));
   const form = formMaske(pls);
   let m = aenderungsMaske(a, b, form, W, H, fein);
   // Nur etwas ganz Feines geändert: genauer hinsehen, damit der Wunsch nicht verloren geht
   if (!fein && m.anteil < 0.002) m = aenderungsMaske(a, b, form, W, H, true);
+  if (alteStelle) {
+    let ring = alteStelle;
+    for (let p = 0; p < W * H; p++) if (ring[p] && form[p]) m.maske[p] = 1;
+    for (let n = 1; n <= 12; n++) { const g = dicker(ring, W, H, 1); for (let p = 0; p < W * H; p++) if (g[p] && !ring[p] && form[p]) m.maske[p] = Math.max(m.maske[p], 1 - n / 13); ring = g; }
+  }
   return { body: alsCanvas(mischen(a, b, m.maske)), anteil: m.anteil };
 }
 
@@ -1720,13 +1750,13 @@ async function bewegung(design, pattern, size, op) {
     if (!e.voll) {
       // Nur ein Teil der Ebene ("der Löwe" im ersten Entwurf): allein suchen, die anderen Ebenen stören nicht
       const r = await nachMass(legeZusammen(st.grund, [e], pattern), pattern, size, op);
-      if (!r) return null;
+      if (!r?.body) return r;
       ebenen[nr] = { ...e, bild: alsEbene(r.body, st.grund, pattern, druckTexte(e.text).length > 0) };
       return { design: ausEbenen({ ...st, ebenen, zuletzt: nr }, pattern), text: r.text };
     }
   }
   const r = await nachMass(st.body, pattern, size, op);
-  if (!r) return null;
+  if (!r?.body) return r;
   const { ebenen, grund, zuletzt, ...rest } = st; // im ganzen Bild bewegt: die Ebenen stimmen nicht mehr
   return { design: buildDesign({ ...rest, body: r.body }, pattern, st.wish), text: r.text };
 }
@@ -1763,11 +1793,18 @@ export async function aiChangeDesign({ design, change, size = '', onStep = () =>
         continue;
       }
       const r = await bewegung(neu, pattern, size, op);
-      if (!r) {
+      if (!r?.design) {
         // Motiv nicht sicher erkannt: Bild-KI mit genauen Massen
         const px = pxProMm(pattern, size);
+        const was = op.was || 'das Motiv';
+        if (op.ziel || op.mitte) {
+          // Zusammenhängendes Bild: als Ganzes an der neuen Stelle malen, ohne sichtbare Schnittkanten
+          neu = await kiAenderung({ design: neu, change: `${teil.text}. VERSCHIEBEN: Zeichne „${was}“ vollständig an der neuen Stelle, gleich gross, genauso gezeichnet wie bisher und gut sichtbar VOR den anderen Motiven. Es gibt „${was}“ danach nur noch EINMAL: An der alten Stelle geht die Umgebung natürlich weiter. Was daran hängt (Hals, Körper, Mähne), führt in einem Schwung zur neuen Stelle. KEIN viereckiger Ausschnitt, keine geraden Schnittkanten. Die übrigen Motive bleiben, wo sie nicht verdeckt werden, unverändert`, size, bezug: neu.ai.letzte, schuetzen: true, alteStelle: r?.maske, onStep });
+          if (neu.hinweis) texte.push(neu.hinweis);
+          continue;
+        }
         const wo = [op.dy ? `${Math.round(Math.abs(op.dy) * px)} Pixel nach ${op.dy > 0 ? 'unten' : 'oben'}` : '', op.dx ? `${Math.round(Math.abs(op.dx) * px)} Pixel nach ${op.dx > 0 ? 'rechts' : 'links'}` : ''].filter(Boolean).join(' und ');
-        neu = await kiAenderung({ design: neu, change: wo ? `${teil.text} (verschiebe „${op.was || 'das Motiv'}“ im Bild um genau ${wo}; an der alten Stelle bleibt nur der Hintergrund)` : teil.text, size, bezug: neu.ai.letzte, onStep });
+        neu = await kiAenderung({ design: neu, change: wo ? `${teil.text} (verschiebe „${op.was || 'das Motiv'}“ im Bild um genau ${wo}; an der alten Stelle bleibt nur der Hintergrund)` : teil.text, size, bezug: neu.ai.letzte, schuetzen: true, alteStelle: r?.maske, onStep });
         if (neu.hinweis) texte.push(neu.hinweis);
         continue;
       }
@@ -1779,7 +1816,7 @@ export async function aiChangeDesign({ design, change, size = '', onStep = () =>
   return { ...buildDesign({ ...neu.ai, wish }, pattern, wish), trim: neu.trim, idea: neu.idea, hinweis: [...new Set(texte)].join(' ') };
 }
 
-async function kiAenderung({ design, change, size = '', umgefaerbt = false, bezug = '', schuetzen = false, onStep = () => {} }) {
+async function kiAenderung({ design, change, size = '', umgefaerbt = false, bezug = '', schuetzen = false, alteStelle = null, onStep = () => {} }) {
   const pattern = buildPattern('M');
   const prev = design.ai;
   const wish = `${prev.wish}\nÄnderung: ${change}`;
@@ -1827,11 +1864,11 @@ async function kiAenderung({ design, change, size = '', umgefaerbt = false, bezu
     // Die KI hat das ganze Bild neu gemalt: nur die geänderte Stelle übernehmen, alles andere bleibt Pixel für Pixel
     const fein = /kontur|umriss|rand|linie|dicker|dünner|schärfer|feiner/i.test(change);
     if (!f && (schuetzen || !betrifftAlles(change))) {
-      let r = bewahre(prev.body, body, pattern, bodyPls, fein);
+      let r = bewahre(prev.body, body, pattern, bodyPls, fein, alteStelle);
       if (r.anteil > 0.45) {
         onStep('Die KI versucht es nochmals genauer … (ca. 1 Min.)');
         const p3 = `ACHTUNG: Beim letzten Versuch wurde viel zu viel neu gemalt. Kopiere das Bild unverändert und ändere AUSSCHLIESSLICH: ${change}\n\n${p}`;
-        const r2 = bewahre(prev.body, await callChecked(p3, alt, pattern, bodyPls, null, wish, !!prev.logo), pattern, bodyPls, fein);
+        const r2 = bewahre(prev.body, await callChecked(p3, alt, pattern, bodyPls, null, wish, !!prev.logo), pattern, bodyPls, fein, alteStelle);
         if (r2.anteil > 0.002 && r2.anteil < r.anteil) r = r2;
       }
       body = r.body;

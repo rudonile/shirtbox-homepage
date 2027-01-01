@@ -11,11 +11,11 @@
 // Verhältnis Armkugel / Armloch (Mehrweite) wie beim Original bleibt, und der
 // Kragen so, dass er genau so viel länger wird wie der Halsausschnitt.
 
-import { BASE as POLO_BASE, BASE_SIZE } from './dt-base-m.js?v=49';
-import { BASE as TSHIRT_BASE } from './dt-base-tshirt-m.js?v=49';
-import { MODEL_ID } from './dt-model.js?v=49';
-import { ALL_SIZES } from './dt-sizes.js?v=49';
-import { bbox, offsetPolygon } from './dt-geometry.js?v=49';
+import { BASE as POLO_BASE, BASE_SIZE } from './dt-base-m.js?v=50';
+import { BASE as TSHIRT_BASE } from './dt-base-tshirt-m.js?v=50';
+import { MODEL_ID } from './dt-model.js?v=50';
+import { ALL_SIZES } from './dt-sizes.js?v=50';
+import { bbox, offsetPolygon } from './dt-geometry.js?v=50';
 
 export const BLEED = 5; // Druck-Überstand über die Schnittlinie hinaus (mm)
 export const SEAM = 10; // Nahtzugabe im Herstellerschnitt (mm)
