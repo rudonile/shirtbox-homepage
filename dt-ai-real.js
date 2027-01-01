@@ -16,17 +16,17 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=53';
-import { buildPattern } from './dt-pattern.js?v=53';
-import { parseIdea } from './dt-ai.js?v=53';
-import { MODEL, txt } from './dt-model.js?v=53';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=53';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=53';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=53';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=53';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=53';
-import { RING, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=53';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=53';
+import { CONFIG } from './dt-config.js?v=54';
+import { buildPattern } from './dt-pattern.js?v=54';
+import { parseIdea } from './dt-ai.js?v=54';
+import { MODEL, txt } from './dt-model.js?v=54';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=54';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=54';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=54';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=54';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=54';
+import { RING, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=54';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=54';
 
 const W = 1536;
 const H = 1024;
@@ -2001,44 +2001,61 @@ function legeRing(e, pattern) {
   const { daten } = ringAufTeile(d, W, H, e.ring.mass, ringTeile(pattern), W, H, { breite: e.ring.breite, abstand: e.ring.abstand });
   return { ...e, bild: alsCanvas(daten) };
 }
+// Vorlage: nur ein Stoffring in der Shirtfarbe auf Grau. Kein Shirt zu sehen, sonst malt die KI eines hinein.
 function ringVorlage(farbe, bild = null) {
   const c = canvas();
   const ctx = c.getContext('2d');
-  ctx.fillStyle = `rgb(${farbe.join(',')})`;
-  ctx.fillRect(0, 0, W, H);
-  if (bild) ctx.drawImage(bild, 0, 0);
   ctx.fillStyle = GREY;
+  ctx.fillRect(0, 0, W, H);
   ctx.beginPath();
-  ctx.arc(RING.cx, RING.cy, RING.loch - 12, 0, 2 * Math.PI);
+  ctx.arc(RING.cx, RING.cy, RING.aussen, 0, 2 * Math.PI);
+  ctx.arc(RING.cx, RING.cy, RING.loch, 0, 2 * Math.PI, true);
+  ctx.fillStyle = `rgb(${farbe.join(',')})`;
   ctx.fill();
+  if (bild) ctx.drawImage(bild, 0, 0);
   return c;
 }
-async function maleRing({ text, aendern = '', vorher = null, farbe, stil = '', onStep }) {
-  const seite = MODEL.id === 'tshirt' ? 'genau unten in der Mitte' : 'unten, etwas rechts neben der Mitte';
+async function maleRing({ text, aendern = '', vorher = null, farbe, onStep }) {
   const f = `rgb(${farbe.join(', ')})`;
+  const seite = MODEL.id === 'tshirt' ? 'genau unten in der Mitte (6 Uhr)' : 'unten, etwas rechts neben der Mitte (5 Uhr)';
+  const was = text.replace(/rund\s*(?:her)?um|rings\s*(?:her)?um/gi, 'um').replace(/(?:um|entlang|am|beim)\s+(?:(?:den|dem|des)\s+)?(?:ganzen\s+)?(?:hals\w*|kragen|nacken|ausschnitt)/gi, ' ').replace(/^\s*(?:bitte\s+)?(?:mach\w*|setz\w*|mal\w*|zeichne\w*|ich\s+(?:will|möchte|hätte\s+gerne?))\s+/i, '').replace(/\s+/g, ' ').trim() || text;
   let best = null;
-  for (let v = 0; v < 2; v++) {
+  for (let v = 0; v < 3; v++) {
     onStep(v ? 'Der Ring um den Hals wird nochmals genauer gemalt … (ca. 1 Min.)' : 'Die KI malt das Motiv als ganzen Ring um den Hals … (ca. 1 Min.)');
-    const p = `${v ? 'ACHTUNG: Beim letzten Versuch war der Ring NICHT geschlossen. Er muss ohne Lücke einmal ganz um die graue Scheibe gehen.\n\n' : ''}` +
-      (aendern ? `AUFTRAG: Das Bild zeigt ein fertiges Motiv als geschlossenen Ring um eine graue Scheibe. Ändere NUR dies: ${aendern}\nAlles andere bleibt gleich (Zeichenstil, Lage, geschlossener Ring).\n`
-        : `AUFTRAG: Zeichne dieses Motiv als EINEN geschlossenen Ring rund um die graue Scheibe in der Bildmitte: ${text}\n`) +
-      `So ist das Bild gemeint: Die graue Scheibe ist die Halsöffnung eines Shirts, von oben gesehen. Unten ist vorne, oben ist der Nacken.
-DER RING: Mittelpunkt x=${RING.cx}, y=${RING.cy}. Er liegt vollständig zwischen Radius ${RING.loch + 30} und Radius ${RING.aussen - 30} Pixel, überall etwa gleich dick, und läuft 360 Grad ohne Lücke herum: unten, links, oben UND rechts.
-Ist es ein Tier mit langem Körper (Schlange, Drache), dann ist es EIN einziges Tier, dessen Körper sich einmal ganz herumwindet. Der Kopf liegt ${seite}, die Schwanzspitze schliesst direkt beim Kopf an. Kein halbes Tier, nicht zwei Tiere.
-Sind es einzelne Dinge (Blumen, Sterne, Buchstaben), dann dicht aneinandergereiht wie ein Kranz.
-Der Grund ist überall glatt und einfarbig ${f}: kein Schatten, kein Schein, kein Muster, kein Rahmen, keine Kreislinie. Die graue Scheibe bleibt leer. Sonst nichts zeichnen: kein Shirt, kein Kragen, keine Person.${stil ? `\nDer Zeichenstil soll zum übrigen Shirt passen (dessen Motive NICHT zeichnen): ${stil.slice(0, 800)}` : ''}${KI_SCHUTZREGEL}${mitFiguren(text) ? FIGUREN_REGEL : ''}`;
+    const p = `WICHTIG: Dieses Bild zeigt KEIN Shirt. Alles, was oben über Shirts, Vorderseite, Rückseite, Kragen, Ärmel und Silhouette steht, gilt für dieses Bild NICHT. Zeichne kein Shirt und kein Kleidungsstück.
+${v ? 'ACHTUNG: Der letzte Versuch war falsch. Es darf NUR der geschlossene Ring zu sehen sein, ohne Lücke, und sonst gar nichts.\n' : ''}DIE VORLAGE: ein flacher, runder Ring (wie ein Kranz oder ein Donut von oben) in der Farbe ${f} auf hellgrauem Grund. Mittelpunkt x=${RING.cx}, y=${RING.cy}, innerer Radius ${RING.loch}, äusserer Radius ${RING.aussen} Pixel. Form, Grösse und Lage des Rings bleiben genau so. Das Loch in der Mitte und alles ausserhalb bleiben leer und hellgrau.
+
+` +
+      (aendern ? `AUFTRAG: Auf dem Ring liegt schon ein fertiges Motiv. Ändere NUR dies: ${aendern}\nAlles andere bleibt gleich (Zeichenstil, Lage, geschlossener Ring).\n`
+        : `AUFTRAG: Zeichne auf den Ring als EINEN geschlossenen Ring: ${was}\n`) +
+      `- Das Motiv folgt dem Kreis und läuft volle 360 Grad ohne Lücke herum: unten, links, oben UND rechts. Überall etwa gleich dick, rund 110 bis 150 Pixel, auf der Mitte des Ringbands (Radius etwa 340). Abstand zu beiden Ringkanten mindestens 30 Pixel.
+- Ein Tier mit langem Körper (Schlange, Drache) ist EIN einziges Tier, dessen Körper sich genau einmal im Kreis herumlegt. Der Kopf liegt ${seite}, die Schwanzspitze schliesst direkt beim Kopf an. Kein halbes Tier, keine zwei Tiere.
+- Einzelne Dinge (Blumen, Sterne, Buchstaben) liegen dicht aneinandergereiht wie ein Kranz.
+- Der Stoff des Rings bleibt dort, wo kein Motiv ist, glatt und einfarbig ${f}: kein Schatten, kein Schein, kein Muster, keine Linie.
+- NUR dieses eine Motiv. Keine anderen Tiere, Figuren, Gegenstände oder Texte.${KI_SCHUTZREGEL}${mitFiguren(text) ? FIGUREN_REGEL : ''}`;
     const img = await callAI(p, await toBlob(ringVorlage(farbe, vorher)));
     const d = pixel(img).data;
     const form = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const r = Math.hypot(x - RING.cx, y - RING.cy); if (r > RING.loch - 4 && r < RING.aussen + 28) form[y * W + x] = 1; }
+    let fremd = 0;
+    let grau = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const r = Math.hypot(x - RING.cx, y - RING.cy);
+      const q = y * W + x;
+      if (r > RING.loch + 9 && r < RING.aussen - 9) form[q] = 1;
+      else if (r < RING.loch - 25 || r > RING.aussen + 25) { grau++; if (abst(d, q * 4, [200, 200, 200]) > 90) fremd++; }
+    }
     const g = gemalterGrund(d, form, farbe);
-    const s = innenDeckend(freistellen(d, g.farbe, form), d, W, H, druckTexte(text).length > 0, [RING.cy * W + RING.cx]);
-    for (let p2 = 0; p2 < form.length; p2++) if (!form[p2]) s[p2 * 4 + 3] = 0;
+    const s = ohneHaare(innenDeckend(freistellen(d, g.farbe, form), d, W, H, druckTexte(text).length > 0, [RING.cy * W + RING.cx]), W, H);
+    for (let q = 0; q < form.length; q++) if (!form[q]) s[q * 4 + 3] = 0;
     const mass = ringMessen(s, W, H);
-    if (!best || mass.gefuellt > best.mass.gefuellt) best = { bild: alsCanvas(s), mass };
-    if (best.mass.gefuellt >= 0.95) break;
+    // Gut = geschlossen, nichts daneben gemalt, und der Stoff ist noch zu sehen (sonst wurde das ganze Bild übermalt)
+    const ok = fremd / grau < 0.05 && g.anteil > 0.15;
+    const note = ok ? mass.gefuellt : 0;
+    if (!best || note > best.note) best = { bild: alsCanvas(s), mass, note };
+    if (best.note >= 0.95) break;
+    if (v === 1 && best.note >= 0.85) break;
   }
-  if (best.mass.gefuellt < 0.85) throw new Error('Der Ring um den Hals wurde nicht geschlossen. Ihr Design ist unverändert.');
+  if (best.note < 0.85) throw new Error('Der Ring um den Hals ist der KI nicht gelungen. Ihr Design ist unverändert.');
   return best;
 }
 // Motiv rund um den Hals hinzufügen oder (ersetzt) neu malen
@@ -2064,8 +2081,7 @@ async function ringDazu({ design, text, aendern = '', ersetzt = null, size, onSt
     }
   }
   const alt = ersetzt ? st.ebenen[ersetzt[0]] : null;
-  const stil = ohneAermel(st.wish);
-  const { bild, mass } = await maleRing({ text, aendern, vorher: alt?.ring.bild, farbe: st.grund, stil: nomen(stil).length && !alt ? stil : '', onStep });
+  const { bild, mass } = await maleRing({ text, aendern, vorher: alt?.ring.bild, farbe: st.grund, onStep });
   const e = legeRing({ text: aendern ? `${text}. ${aendern}` : text, worte, kopf: worte.slice(0, 1), gruppe: neueGruppe(), ring: { bild, mass, breite: alt?.ring.breite || 1, abstand: alt?.ring.abstand ?? 12 } }, pattern);
   const ebenen = [...st.ebenen.filter((_, i) => !weg.includes(i)), e];
   const wish = `${st.wish}\nÄnderung: ${aendern || text}`;
@@ -2099,7 +2115,8 @@ export async function aiNewDesign({ prompt, logoImg, size = '', onStep = () => {
   }
   const texte = [];
   for (const text of ringe) {
-    design = await ringDazu({ design, text, size, onStep });
+    // Misslingt nur der Ring, geht das übrige Design nicht verloren
+    try { design = await ringDazu({ design, text, size, onStep }); } catch (e) { if (!design.ai.ebenen?.length) throw e; console.error(e); texte.push('Das Motiv um den Hals ist noch nicht gelungen. Bitte als Änderung nochmals schreiben.'); continue; }
     if (design.hinweis) texte.push(design.hinweis);
   }
   return { ...buildDesign({ ...design.ai, wish: prompt, letzte: prompt }, pattern, prompt), hinweis: texte.join(' ') };

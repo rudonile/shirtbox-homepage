@@ -4,15 +4,15 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './dt-pattern.js?v=53';
-import { renderPiece, layoutPieces } from './dt-render.js?v=53';
-import { generateDesign, changeDesign } from './dt-ai.js?v=53';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=53';
-import { MODEL, txt } from './dt-model.js?v=53';
-import { schutzFilter } from './dt-schutz.js?v=53';
-import { startStage } from './dt-buehne.js?v=53';
-import { sperren, entsperren } from './dt-sperre.js?v=53';
-import { einpacken, auspacken } from './dt-versionen.js?v=53';
+import { buildPattern } from './dt-pattern.js?v=54';
+import { renderPiece, layoutPieces } from './dt-render.js?v=54';
+import { generateDesign, changeDesign } from './dt-ai.js?v=54';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=54';
+import { MODEL, txt } from './dt-model.js?v=54';
+import { schutzFilter } from './dt-schutz.js?v=54';
+import { startStage } from './dt-buehne.js?v=54';
+import { sperren, entsperren } from './dt-sperre.js?v=54';
+import { einpacken, auspacken } from './dt-versionen.js?v=54';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1 };
@@ -54,8 +54,8 @@ async function onSchieben() {
   state.busy = true;
   refreshButtons();
   try {
-    const { fingerDesign, fingerFertig } = await import('./dt-ai-real.js?v=53');
-    const { schiebeFenster } = await import('./dt-schieben.js?v=53');
+    const { fingerDesign, fingerFertig } = await import('./dt-ai-real.js?v=54');
+    const { schiebeFenster } = await import('./dt-schieben.js?v=54');
     const vorher = state.design;
     const melde = (t) => { status(t, 'busy'); mobilStatus(t, 'busy'); magic(true, true); };
     const offen = await fingerDesign(vorher, melde);
@@ -447,7 +447,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./dt-viewer3d.js?v=53');
+  const { openViewer } = await import('./dt-viewer3d.js?v=54');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -457,7 +457,7 @@ async function showResult() {
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
   if ($('patternDetails').open) drawPattern(); // vor der 3D-Ansicht, damit das Muster auch ohne sie stimmt
-  const { openViewer } = await import('./dt-viewer3d.js?v=53');
+  const { openViewer } = await import('./dt-viewer3d.js?v=54');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');

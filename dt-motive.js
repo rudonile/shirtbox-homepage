@@ -1,8 +1,8 @@
 // Jedes Motiv einzeln: ein fertiges Bild in seine Motive zerlegen und das gemeinte Motiv finden.
 // Nur Textauswertung und Pixelrechnung (ohne Browser testbar).
-import { auftraege, ohneAermel } from './dt-wunsch.js?v=53';
-import { flaechen, dicker, istAlles } from './dt-masse.js?v=53';
-import { nomen, gemeinsam, nurBezug, ebenenWorte } from './dt-erhalt.js?v=53';
+import { auftraege, ohneAermel } from './dt-wunsch.js?v=54';
+import { flaechen, dicker, istAlles } from './dt-masse.js?v=54';
+import { nomen, gemeinsam, nurBezug, ebenenWorte } from './dt-erhalt.js?v=54';
 
 // Hauptwort eines Auftrags: "Ein Löwe mit Krone" → Löwe (wer "Löwe" sagt, meint das ganze Motiv; "Krone" nur ein Teil)
 export function kopfWorte(text) {
