@@ -220,3 +220,34 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
 .mengen li button { width: 46px; min-height: 46px; padding: 0; font-size: 21px; font-weight: 800; }
 .mengen select { width: 100%; }
 .mengen .mengenTotal { margin: 10px 0 0; color: var(--text); font-weight: 700; }
+
+/* ===== Handy und Tablet (unter 1000px): Das fertige Shirt steht im Mittelpunkt ===== */
+.mobilBar { display: none; }
+@media (max-width: 999px) {
+  .patternDetails { display: none !important; } /* technische Ansicht nur am Computer */
+  .viewer { height: clamp(260px, calc(100svh - 275px), 125vw); }
+  #result, #stepDesign, #stepOrder { scroll-margin-top: 112px; }
+  .mobilBar:not([hidden]) { display: block; }
+
+  /* Design fertig: nur noch Shirt und zwei Schaltflächen */
+  body.fertig :is(#again, #stepModel, #stepSize, #stepDesign, #stepOrder) { display: none; }
+  body.fertig #result { order: 1; padding: 0; border: 0; background: none; }
+  body.fertig #result > h2 { display: none; }
+  body.fertig .viewerWrap { border-radius: 18px; }
+  .mobilKnoepfe { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .mobilKnoepfe button { min-height: 60px; padding: 10px 8px; border-radius: 16px; font-size: 18px; font-weight: 800; }
+  .mobilAendern { border: 2px solid var(--accent); background: #10121a; color: var(--text); }
+  .mobilBar .status { min-height: 0; margin: 10px 2px 0; text-align: center; }
+  .mobilBar .status:empty { display: none; }
+  .mobilLinks { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; }
+  .mobilLinks button { min-height: 46px; padding: 8px 6px; border: 0; color: var(--muted); font-size: 15px; font-weight: 700; text-align: left; }
+
+  /* „Änderungen“: Eingabefeld klappt darunter auf */
+  body.fertig.aendernOffen #stepDesign { display: block; order: 2; }
+  body.fertig #stepDesign .num { display: none; }
+  /* Grösse und Stückzahl: klappt darunter auf */
+  body.fertig.mengenOffen #stepOrder { display: block; order: 2; }
+  body.fertig #stepOrder > :not(#mengen) { display: none; }
+  body.fertig #stepOrder { padding: 0; border: 0; background: none; box-shadow: none; }
+  body.fertig #mengen { margin: 0; }
+}

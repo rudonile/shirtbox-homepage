@@ -7,7 +7,7 @@
   <link href="shirtbox-icon.svg" rel="icon" type="image/svg+xml"/>
   <link href="shirtbox.css?v=20261025-raster" rel="stylesheet"/>
   <link href="marke.css?v=20261025-raster" rel="stylesheet"/>
-  <link rel="stylesheet" href="pd-styles.css?v=43" />
+  <link rel="stylesheet" href="pd-styles.css?v=44" />
   <link rel="stylesheet" href="shirtbox-catch.css?v=5" />
   <script type="importmap">
     {
@@ -99,6 +99,18 @@
         <div class="magic" id="magic" hidden><span class="spark s1">✦</span><span class="spark s2">✦</span><span class="spark s3">✦</span><span class="spark s4">✦</span><div class="magicText" id="magicText">✨ Ihr Polo wird gestaltet …</div></div>
         <div class="turnHint" id="turnHint">↻ Mit Maus oder Finger drehen – so weit Sie wollen</div>
       </div>
+      <!-- Nur Handy/Tablet: direkt unter dem fertigen Shirt (am Computer ausgeblendet) -->
+      <div class="mobilBar" id="mobilBar" hidden>
+        <div class="mobilKnoepfe">
+          <button id="mobilAendern" class="mobilAendern" type="button" aria-expanded="false" aria-controls="stepDesign">Änderungen</button>
+          <button id="mobilBestellen" class="primary" type="button">Bestellung</button>
+        </div>
+        <div id="mobilStatus" class="status" role="status" aria-live="polite"></div>
+        <div class="mobilLinks">
+          <button id="mobilMengen" type="button" aria-expanded="false" aria-controls="stepOrder"></button>
+          <button id="restart3" type="button">↺ Neu starten</button>
+        </div>
+      </div>
       <details class="patternDetails" id="patternDetails">
         <summary>Schnittmuster ansehen</summary>
         <div class="canvasBox"><canvas id="patternCanvas"></canvas></div>
@@ -127,8 +139,8 @@
 
   <script defer src="design-uebernahme.js?v=20270101-groessen"></script>
   <script defer src="navigation.js?v=20261114-hochformat-2"></script>
-  <script defer src="language.js?v=g2-20261213"></script>
+  <script defer src="language.js?v=g2-20270101-mobil"></script>
   <script defer src="shirtbox-catch.js?v=6"></script>
-  <script type="module" src="pd-app.js?v=43"></script>
+  <script type="module" src="pd-app.js?v=44"></script>
 </body>
 </html>

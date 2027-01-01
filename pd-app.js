@@ -4,14 +4,14 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=43';
-import { renderPiece, layoutPieces } from './pd-render.js?v=43';
-import { generateDesign, changeDesign } from './pd-ai.js?v=43';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=43';
-import { MODEL, txt } from './pd-model.js?v=43';
-import { schutzFilter } from './pd-schutz.js?v=43';
-import { startStage } from './pd-buehne.js?v=43';
-import { sperren, entsperren } from './pd-sperre.js?v=43';
+import { buildPattern } from './pd-pattern.js?v=44';
+import { renderPiece, layoutPieces } from './pd-render.js?v=44';
+import { generateDesign, changeDesign } from './pd-ai.js?v=44';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=44';
+import { MODEL, txt } from './pd-model.js?v=44';
+import { schutzFilter } from './pd-schutz.js?v=44';
+import { startStage } from './pd-buehne.js?v=44';
+import { sperren, entsperren } from './pd-sperre.js?v=44';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {} };
@@ -24,6 +24,8 @@ function setStatus(el, text, kind = '') {
   el.classList.toggle('busy', kind === 'busy');
 }
 const status = (t, k) => setStatus($('status'), t, k);
+// Handy: dieselbe Meldung kurz direkt unter dem Shirt
+const mobilStatus = (t, k) => setStatus($('mobilStatus'), t, k);
 
 function setStep(id, mode) {
   const s = $(id);
@@ -39,6 +41,7 @@ function refreshButtons() {
   $('mic2').disabled = state.busy;
   $('restart').disabled = state.busy;
   $('restart2').disabled = state.busy;
+  for (const id of ['mobilAendern', 'mobilBestellen', 'mobilMengen', 'restart3']) $(id).disabled = state.busy;
   zeigeMengen();
 }
 
@@ -83,6 +86,7 @@ function zeigeMengen() {
   plus.hidden = !frei.length;
   plus.disabled = state.busy;
   const n = liste.reduce((sum, r) => sum + r.quantity, 0);
+  $('mobilMengen').textContent = `Grösse: ${liste.map((r) => `${r.quantity} × ${r.size}`).join(', ')} ${document.body.classList.contains('mengenOffen') ? '▴' : '▾'}`;
   $('mengenTotal').textContent = `${n === 1 ? '1 Shirt' : `${n} Shirts`}: ${liste.map((r) => `${r.quantity} × ${r.size}`).join(', ')}`;
 }
 
@@ -129,6 +133,34 @@ function switchToChangeMode() {
   $('trimHint').hidden = true;
 }
 
+// ---------- Handy: fertiges Shirt gross, darunter „Änderungen“ und „Bestellung“ ----------
+// Die Klassen am <body> wirken nur im Handy-Teil von pd-styles.css; am Computer bleibt alles wie bisher.
+function mobilBereich(name) {
+  const b = document.body.classList;
+  b.toggle('aendernOffen', name === 'aendern');
+  b.toggle('mengenOffen', name === 'mengen');
+  $('mobilAendern').setAttribute('aria-expanded', String(name === 'aendern'));
+  $('mobilMengen').setAttribute('aria-expanded', String(name === 'mengen'));
+  zeigeMengen();
+}
+function setupMobil() {
+  $('mobilAendern').addEventListener('click', () => {
+    if (document.body.classList.contains('aendernOffen')) return mobilBereich('');
+    mobilBereich('aendern');
+    mobilStatus('');
+    if (!$('status').classList.contains('error')) status(''); // alte „Fertig!“-Meldung nicht nochmals zeigen
+    $('prompt').focus({ preventScroll: true }); // direkt im Tipp, sonst öffnet das iPhone die Tastatur nicht
+    $('stepDesign').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('mobilMengen').addEventListener('click', () => {
+    const auf = !document.body.classList.contains('mengenOffen');
+    mobilBereich(auf ? 'mengen' : '');
+    if (auf) $('stepOrder').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+  $('mobilBestellen').addEventListener('click', () => { mobilBereich(''); onOrder(); });
+  if (!wide()) $('turnHint').textContent = '↻ Mit dem Finger drehen';
+}
+
 // Animation über dem Polo, solange die KI arbeitet – damit man sieht: jetzt entsteht das Design.
 let magicTimer = 0;
 function magic(on, isChange) {
@@ -140,6 +172,7 @@ function magic(on, isChange) {
   const texts = isChange
     ? ["✨ Ihre Änderung wird umgesetzt …", "🎨 Farben und Motive werden angepasst …", "✂️ Alles wird aufs Schnittmuster gelegt …", "🧵 Gleich fertig …"]
     : ["✨ Ihr Polo wird gestaltet …", "🎨 Farben werden gemischt …", "🖌️ Motive werden gezeichnet …", "✂️ Alles wird aufs Schnittmuster gelegt …", "🧵 Gleich fertig …"];
+  if (!wide()) texts.forEach((t, k) => (texts[k] = t.replace('aufs Schnittmuster', 'aufs Shirt')));
   let i = 0;
   $("magicText").textContent = txt(texts[0]);
   magicTimer = setInterval(() => { i = Math.min(i + 1, texts.length - 1); $("magicText").textContent = txt(texts[i]); }, 9000);
@@ -184,6 +217,8 @@ async function onGenerate(nochmals) {
   refreshButtons();
   const isChange = !!state.design;
   addHistory(isChange ? 'Änderung' : 'Ihr Wunsch', text || '(Foto/Logo)');
+  mobilBereich('');
+  mobilStatus(isChange ? 'Ihre Änderung wird umgesetzt …' : '', 'busy');
   magic(true, isChange);
   // Handy: das drehende Shirt mit den Sternchen mitten auf dem Bildschirm zeigen, solange die KI arbeitet
   if (!wide()) {
@@ -208,6 +243,9 @@ async function onGenerate(nochmals) {
         : `Fertig!${demo} Drehen Sie Ihr Polo unten mit Maus oder Finger. Etwas anders? Einfach oben hinschreiben oder sprechen.`,
     );
     if (ohne) status(`${$('status').textContent}${ohne}`);
+    mobilStatus(`${state.design.hinweis || ''}${ohne}`.trim());
+    $('mobilBar').hidden = false;
+    document.body.classList.add('fertig');
     showResult();
     setStep('stepOrder', 'active');
     $('restart2').hidden = false;
@@ -225,6 +263,8 @@ async function onGenerate(nochmals) {
       b.addEventListener('click', () => { if (state.busy) return; li.remove(); onGenerate(roh); });
       li.append(b);
     }
+    mobilStatus('');
+    if (isChange) mobilBereich('aendern'); // dort stehen Meldung und „Nochmals senden“
     status(`Das hat leider nicht geklappt: ${e.message} Mit „Nochmals senden“ versuchen Sie es erneut.`, 'error');
   } finally {
     magic(false);
@@ -301,7 +341,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=43');
+  const { openViewer } = await import('./pd-viewer3d.js?v=44');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -310,7 +350,7 @@ async function showResult() {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
-  const { openViewer } = await import('./pd-viewer3d.js?v=43');
+  const { openViewer } = await import('./pd-viewer3d.js?v=44');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
@@ -354,13 +394,15 @@ async function onOrder() {
   prog.removeAttribute('value');
   const os = $('orderStatus');
   try {
-    await addToOrder({ design: state.design, sizes: gewaehlt(), prompt: state.prompt, snapshot: state.viewer ? () => state.viewer.snapshot() : null, onProgress: (t) => setStatus(os, t, 'busy') });
+    await addToOrder({ design: state.design, sizes: gewaehlt(), prompt: state.prompt, snapshot: state.viewer ? () => state.viewer.snapshot() : null, onProgress: (t) => { setStatus(os, t, 'busy'); mobilStatus('Ihre Bestellung wird vorbereitet …', 'busy'); } });
     setStatus(os, 'Ihr Polo ist in der Bestellung – Sie werden weitergeleitet …', 'busy');
+    mobilStatus('Sie werden zur Bestellung weitergeleitet …', 'busy');
     entsperren();
     location.href = 'bestellen.html';
   } catch (e) {
     console.error(e);
     setStatus(os, `Das hat leider nicht geklappt: ${e.message}`, 'error');
+    mobilStatus(`Das hat leider nicht geklappt: ${e.message}`, 'error');
     state.busy = false;
     refreshButtons();
     prog.hidden = true;
@@ -400,12 +442,13 @@ async function start() {
   startStage(document.querySelector('.viewerWrap'));
   setupSize();
   setupInput();
+  setupMobil();
   $('generate').addEventListener('click', onGenerate);
   $('order').addEventListener('click', onOrder);
   $('mengenPlus').addEventListener('change', (e) => { if (e.target.value) { state.mengen[e.target.value] = 1; zeigeMengen(); } });
   // Mit „Zurück“ von der Bestellseite: Das Design liegt schon in der Bestellung, hier frisch beginnen
   window.addEventListener('pageshow', (e) => { if (e.persisted && state.busy) location.reload(); });
-  for (const id of ['restart', 'restart2']) $(id).addEventListener('click', restart);
+  for (const id of ['restart', 'restart2', 'restart3']) $(id).addEventListener('click', restart);
   document.querySelector('.patternDetails').addEventListener('toggle', (e) => e.target.open && drawPattern());
   window.addEventListener('resize', () => document.querySelector('.patternDetails').open && drawPattern());
   refreshButtons();

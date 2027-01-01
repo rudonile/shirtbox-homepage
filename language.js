@@ -94,8 +94,12 @@ Object.assign(dict,{
 'Bestellbestätigung':'Order confirmation','Empfänger: ShirtBOX, 079 915 48 24':'Recipient: ShirtBOX, 079 915 48 24','Nach Zahlungseingang wird Ihr Shirt für Sie angefertigt.':'Once payment is received, your shirt will be made for you.','In ca. 14 Tagen ist Ihr Shirt bei Ihnen.':'Your shirt will be with you in approx. 14 days.','✨ Noch ein Shirt designen':'✨ Design another shirt'
 });
 // Texte mit Zahlen, die per JavaScript erzeugt werden.
+// Designer am Handy: Schaltflächen unter dem fertigen Shirt
+Object.assign(dict,{
+'Änderungen':'Changes','Bestellung':'Order','↺ Neu starten':'↺ Start over','↻ Mit dem Finger drehen':'↻ Turn with your finger','Ihre Änderung wird umgesetzt …':'Applying your change …','Ihre Bestellung wird vorbereitet …':'Preparing your order …','Sie werden zur Bestellung weitergeleitet …':'Taking you to checkout …'});
 const plural=(n,one,many)=>Number(n)===1?one:many;
 const patterns=[
+[/^Grösse: (\d+ × .+)$/,'Size: $1'],
 [/^(\d+) Designs?$/,(m,n)=>`${n} ${plural(n,'design','designs')}`],
 [/^(\d+) T-Shirts? ausgewählt · (?:ab )?(.+)$/,(m,n,p)=>`${n} ${plural(n,'T-shirt','T-shirts')} selected · ${p}`],
 [/^(\d+) T-Shirts zur Bestellung →$/,'Add $1 T-shirts to order →'],

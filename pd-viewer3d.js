@@ -4,8 +4,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { renderPiece } from './pd-render.js?v=43';
-import { buildGarment, createSim } from './pd-sim3d.js?v=43';
+import { renderPiece } from './pd-render.js?v=44';
+import { buildGarment, createSim } from './pd-sim3d.js?v=44';
 
 function pieceTexture(piece, design, extra = null, maxPx = 4096) {
   const b = piece.bounds;
@@ -302,6 +302,26 @@ export function openViewer(container, pattern, design) {
   controls.autoRotateSpeed = 1.4;
   renderer.domElement.addEventListener('pointerdown', () => (controls.autoRotate = false));
 
+  // Handy und Tablet: Das Shirt füllt die Ansicht so gross wie möglich und steht genau in der Mitte.
+  // Dreht oder zoomt der Kunde selbst, bleibt seine Ansicht stehen.
+  const mobil = !window.matchMedia('(min-width: 1000px)').matches;
+  let box = null;
+  let selbst = false;
+  if (mobil) {
+    renderer.domElement.style.touchAction = 'pan-y'; // senkrecht wischen scrollt die Seite, seitlich dreht das Shirt
+    controls.addEventListener('start', () => (selbst = true));
+  }
+  const einpassen = () => {
+    if (!mobil || !box || selbst) return;
+    const mitte = box.getCenter(new THREE.Vector3());
+    const mass = box.getSize(new THREE.Vector3());
+    const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const abstand = Math.max((mass.y * 1.16) / 2 / t, (mass.x * 1.05) / 2 / (t * camera.aspect)) + mass.z * 0.3;
+    controls.target.set(0, mitte.y - mass.y * 0.02, 0);
+    controls.maxDistance = Math.max(4, abstand * 1.5);
+    camera.position.sub(controls.target).setY(0).setLength(abstand).add(controls.target);
+  };
+
   const resize = () => {
     const w = container.clientWidth || 600;
     const h = container.clientHeight || 600;
@@ -310,6 +330,7 @@ export function openViewer(container, pattern, design) {
     renderer.domElement.style.height = '100%';
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    einpassen();
   };
   resize();
   const ro = new ResizeObserver(resize);
@@ -321,6 +342,8 @@ export function openViewer(container, pattern, design) {
       sewing = !model.sim.step(40);
       if (!sewing) {
         model.update();
+        box = new THREE.Box3().setFromObject(model.group);
+        einpassen();
         shadow = floorShadow(scene, model.group);
         model.group.visible = true;
       }
