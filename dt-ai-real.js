@@ -16,17 +16,17 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=56';
-import { buildPattern } from './dt-pattern.js?v=56';
-import { parseIdea } from './dt-ai.js?v=56';
-import { MODEL, txt } from './dt-model.js?v=56';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=56';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=56';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=56';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=56';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=56';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=56';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=56';
+import { CONFIG } from './dt-config.js?v=57';
+import { buildPattern } from './dt-pattern.js?v=57';
+import { parseIdea } from './dt-ai.js?v=57';
+import { MODEL, txt } from './dt-model.js?v=57';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=57';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=57';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=57';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=57';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=57';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=57';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=57';
 
 const W = 1536;
 const H = 1024;
@@ -1550,9 +1550,17 @@ function alsEbenen(state, pattern) {
   if (!grund) return null;
   return { grund, ebenen: [{ text: state.wish, worte: ebenenWorte(ohneAermel(state.wish)), bild: alsEbene(state.body, grund, pattern, druckTexte(state.wish).length > 0), original: true }] };
 }
+function zuschnitt(pattern) {
+  const md = pieceMask(pattern, Object.values(bodyLayout(pattern)).filter((p) => p.id));
+  const innen = new Uint8Array(W * H);
+  for (let p = 0; p < innen.length; p++) if (md[p * 4] >= 128) innen[p] = 1;
+  return innen;
+}
 function alsEbene(img, grund, pattern, mitSchrift) {
   const d = pixel(img).data;
-  return alsCanvas(innenDeckend(freistellen(d, grund, formMaske(Object.values(bodyLayout(pattern)).filter((p) => p.id))), d, W, H, mitSchrift));
+  // Zuerst Rahmen und Reste ausserhalb des Zuschnitts weg, sonst gilt alles innerhalb eines Rahmens als gefülltes Motiv
+  const s = ohneHaare(freistellen(d, grund, formMaske(Object.values(bodyLayout(pattern)).filter((p) => p.id))), W, H, zuschnitt(pattern));
+  return alsCanvas(innenDeckend(s, d, W, H, mitSchrift));
 }
 // Shirtfarbe, wie die KI sie zurückgemalt hat (sie trifft sie selten auf den Punkt genau) und wie viel davon noch zu sehen ist
 function gemalterGrund(d, form, farbe) {
@@ -1711,7 +1719,7 @@ const rgbVon = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
 
 // Ein zusammengelegtes Motivbild → eine Ebene pro Motiv. wunsch liefert die Namen dazu.
 function motivEbenen(sprite, rects, wunsch) {
-  ohneHaare(sprite, W, H);
+  ohneHaare(sprite, W, H, zuschnitt(buildPattern('M')));
   const m = einzelneMotive(sprite, W, H, rects, NAMEN);
   return m.map((x) => {
     const w = seitenWorte(wunsch, x.seite, m.filter((y) => y.seite === x.seite).length);

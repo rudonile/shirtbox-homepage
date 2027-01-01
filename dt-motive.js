@@ -1,8 +1,8 @@
 // Jedes Motiv einzeln: ein fertiges Bild in seine Motive zerlegen und das gemeinte Motiv finden.
 // Nur Textauswertung und Pixelrechnung (ohne Browser testbar).
-import { auftraege, ohneAermel } from './dt-wunsch.js?v=56';
-import { flaechen, dicker, istAlles } from './dt-masse.js?v=56';
-import { nomen, gemeinsam, nurBezug, ebenenWorte } from './dt-erhalt.js?v=56';
+import { auftraege, ohneAermel } from './dt-wunsch.js?v=57';
+import { flaechen, dicker, istAlles } from './dt-masse.js?v=57';
+import { nomen, gemeinsam, nurBezug, ebenenWorte } from './dt-erhalt.js?v=57';
 
 // Hauptwort eines Auftrags: "Ein Löwe mit Krone" → Löwe (wer "Löwe" sagt, meint das ganze Motiv; "Krone" nur ein Teil)
 export function kopfWorte(text) {
@@ -25,11 +25,16 @@ export function seitenWorte(wunsch, seite, anzahl) {
 }
 
 // Haarlinien quer über das Teil (die KI trifft Kanten oft um 1–2 Pixel nicht) sind kein Motiv: durchsichtig machen. Ändert d.
-export function ohneHaare(d, w, h) {
+// innen (Uint8, 1 = im Zuschnitt): Auch was überwiegend ausserhalb liegt (Rahmen, grauer Halsausschnitt), fällt weg – sonst
+// käme es beim Verschieben zum Vorschein.
+export function ohneHaare(d, w, h, innen = null) {
   const m = new Uint8Array(w * h);
-  for (let p = 0; p < m.length; p++) if (d[p * 4 + 3] > 8) m[p] = 1;
+  for (let p = 0; p < m.length; p++) if (d[p * 4 + 3] > (innen ? 24 : 8)) m[p] = 1;
   const { lab, boxen } = flaechen(m, w, h);
+  const drin = new Int32Array(boxen.length);
+  if (innen) for (let p = 0; p < m.length; p++) { if (!m[p]) { if (!innen[p]) d[p * 4 + 3] = 0; } else if (innen[p]) drin[lab[p]]++; }
   const haar = boxen.map((b) => !!b && Math.min(b.x1 - b.x0, b.y1 - b.y0) < 4 && (Math.max(b.x1 - b.x0, b.y1 - b.y0) > 60 || b.n < 12));
+  if (innen) boxen.forEach((b, i) => { if (b && drin[i] < b.n * 0.5) haar[i] = true; });
   for (let p = 0; p < m.length; p++) if (lab[p] && haar[lab[p]]) d[p * 4 + 3] = 0;
   return d;
 }
