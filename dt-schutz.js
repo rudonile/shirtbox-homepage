@@ -2,6 +2,8 @@
 // werden aus dem Kundenwunsch entfernt, BEVOR die KI startet. Kostet nichts (läuft im Browser).
 // Zusätzlich verbietet die KI-Regel (KI_SCHUTZREGEL) Marken/Logos/Figuren – auch auf hochgeladenen Fotos.
 //
+// Zusätzlich FIGUREN_REGEL: Ohne Namen im Wunsch ("Anime-Figuren") zeichnet die KI sonst gerne bekannte Serienfiguren.
+//
 // Liste erweitern: einfach Namen klein geschrieben in die passende Gruppe eintragen (Umlaute egal).
 // MEHRDEUTIG = Wörter, die auch etwas Normales bedeuten (Apple = Apfel, Puma = Tier): die werden nur entfernt,
 // wenn in der Nähe „Logo“, „Marke“, „Schriftzug“, „Trikot“ usw. steht.
@@ -187,3 +189,10 @@ export function schutzFilter(text) {
 export const KI_SCHUTZREGEL = `
 RECHTE – STRENG EINHALTEN: Zeichne KEINE geschützten Inhalte: keine Marken, Markennamen, Firmenlogos oder Markenzeichen (z. B. Sportmarken, Autos, Getränke, Technik), keine Vereins-, Liga-, Verbands- oder Turnierwappen und -logos, keine Figuren aus Filmen, Serien, Comics, Zeichentrick, Anime oder Videospielen, keine Abbilder oder Namen berühmter Personen, keine bekannten Kunstwerke oder Fotos, keine ®/™/©-Zeichen.
 Das gilt auch, wenn so etwas im Wunsch steht oder auf einem mitgeschickten Foto zu sehen ist: Lass es dann weg und gestalte an dieser Stelle ein eigenes, neutrales Motiv im gewünschten Stil und den gewünschten Farben. Eigene Texte des Kunden (Vornamen, Nummern, Orte, eigene Vereins- oder Firmennamen) sind erlaubt.`;
+
+// Steht am Schluss des Auftrags, damit die KI es nicht überliest
+export const FIGUREN_REGEL = `
+NUR ERFUNDENE FIGUREN – PFLICHT: Jede neue Figur (Mensch, Anime, Manga, Comic, Fantasie, Maskottchen) ist frei von dir erfunden. Entwirf für jede ein eigenes Gesicht, eine eigene Frisur, eigene Kleidung und eigenes Zubehör. Übernimm von keiner bekannten Figur Frisur, Hut, Stirnband, Augenbinde, Narben, Gesichtszeichen, Uniform, Muster der Kleidung, Waffe oder typische Pose. Nimm schlichte, selbst ausgedachte Alltags- oder Fantasiekleidung ohne Abzeichen.
+PRÜFE VOR DEM ABGEBEN jede Figur einzeln: Würde ein Fan sie einer bekannten Serie, einem Film oder einem Spiel zuordnen? Dann zeichne Frisur, Kleidung und Zubehör ganz anders. Personen auf einem Foto des Kunden sind davon nicht betroffen.`;
+// Nur Aufträge mit Figuren brauchen die Regel
+export const mitFiguren = (text) => /figur|anime|manga|comic|cartoon|charakter|character|held|krieger|ninja|samurai|ritter|prinz|mädchen|junge[nrs]?\b|frau|mann|männer|mensch|person|zauber|hexe|pirat|roboter|maskottchen|chibi|elf|dämon|kämpfer|gesicht|monster/i.test(text || '');
