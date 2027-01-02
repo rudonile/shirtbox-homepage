@@ -16,17 +16,18 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=61';
-import { buildPattern } from './dt-pattern.js?v=61';
-import { parseIdea } from './dt-ai.js?v=61';
-import { MODEL, txt } from './dt-model.js?v=61';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=61';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=61';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=61';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=61';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=61';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=61';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=61';
+import { CONFIG } from './dt-config.js?v=62';
+import { buildPattern } from './dt-pattern.js?v=62';
+import { parseIdea } from './dt-ai.js?v=62';
+import { MODEL, txt } from './dt-model.js?v=62';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=62';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=62';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=62';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=62';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=62';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=62';
+import { schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=62';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=62';
 
 const W = 1536;
 const H = 1024;
@@ -848,6 +849,12 @@ function technikText(pattern, size, wish) {
     const v = bodyLayout(pattern).front;
     t += `\n\nZIELPUNKT: „${ziel.name === 'bauch' ? 'Bauch' : 'Brust'}“ liegt im LINKEN Rechteck. Die Mitte des genannten Motivs kommt genau auf x=${Math.round(v.ox + v.w / 2)}, y=${Math.round(v.oy + v.h * ziel.hoehe)}.`;
   }
+  // Kleines Logo/Motiv auf einer Brustseite: genauer Kasten, sonst ragt es ins Armloch
+  const brust = brustSeite(wish);
+  if (brust) {
+    const k = schriftKasten(pattern, 'front', { zone: 'brust', lr: brust.lr }, 1.4);
+    t += `\n\nPLATZ: „${brust.lr === 'r' ? 'rechte' : 'linke'} Brust“ ist im LINKEN Rechteck der Kasten x=${Math.round(k.x - k.w / 2)} bis ${Math.round(k.x + k.w / 2)}, y=${Math.round(k.y - k.h / 2)} bis ${Math.round(k.y + k.h / 2)}. Was der Kunde dort wünscht, liegt VOLLSTÄNDIG in diesem Kasten, genau in seiner Mitte. Nichts davon ragt hinaus.`;
+  }
   const rd = rundum(wish);
   if (rd) {
     const [a, b] = Object.values(bodyLayout(pattern)).filter((p) => p.id).map(rechteck);
@@ -1396,7 +1403,8 @@ function dominantColor(img, pls, pattern) {
 }
 
 // ---------- Ebenen: Ausschnitt je Teil, auf jede Grösse skaliert ----------
-function cropLayer(map) {
+// scharf: Schriftzüge zusätzlich direkt aus ihrem grossen Original, damit sie im Druck gestochen scharf sind
+function cropLayer(map, scharf = []) {
   return {
     draw(ctx, box, piece) {
       const src = map[piece.id];
@@ -1411,6 +1419,16 @@ function cropLayer(map) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(src.img, src.pl.ox, src.pl.oy, src.pl.w, src.pl.h, b.minX, b.minY, b.w, b.h);
+      for (const e of scharf) {
+        if (e.seite !== piece.id) continue;
+        ctx.save();
+        ctx.translate(b.minX, b.minY);
+        ctx.scale(b.w / src.pl.w, b.h / src.pl.h);
+        ctx.translate(-src.pl.ox, -src.pl.oy);
+        ctx.transform(...e.m);
+        ctx.drawImage(e.quelle.bild, e.quelle.x, e.quelle.y);
+        ctx.restore();
+      }
       ctx.restore();
     },
   };
@@ -1422,6 +1440,9 @@ function buildDesign(state, pattern, wish) {
   const idea = parseIdea(wish);
   const glatt = state.grund || grundVon(pattern, state.body, state.wish); // einfarbig: Kragen/Bündchen exakt gleiche Farbe wie das Shirt
   const background = glatt ? `#${glatt.map((v) => v.toString(16).padStart(2, '0')).join('')}` : dominantColor(state.body, [bodyL.front, bodyL.back], pattern);
+  // Nur Schriftzüge, über denen nichts anderes mehr liegt
+  const scharf = [];
+  for (let i = (state.ebenen || []).length - 1; i >= 0 && state.ebenen[i].schrift && state.ebenen[i].quelle; i--) scharf.unshift(state.ebenen[i]);
   return {
     source: 'ai',
     idea,
@@ -1429,8 +1450,8 @@ function buildDesign(state, pattern, wish) {
     trim: idea.trim, // null = Kragen & Knopfleiste in Grundfarbe
     ai: state,
     layers: {
-      front: cropLayer({ front: { img: state.body, pl: bodyL.front } }),
-      back: cropLayer({ back: { img: state.body, pl: bodyL.back } }),
+      front: cropLayer({ front: { img: state.body, pl: bodyL.front } }, scharf),
+      back: cropLayer({ back: { img: state.body, pl: bodyL.back } }, scharf),
       sleeve: cropLayer({ sleeve_l: { img: state.sleeves, pl: slL.sleeve_l }, sleeve_r: { img: state.sleeves, pl: slL.sleeve_r } }),
       collar: null,
       placket: null,
@@ -2069,17 +2090,20 @@ ${v ? 'ACHTUNG: Der letzte Versuch war falsch. Es darf NUR der geschlossene Ring
   if (best.note < 0.85) throw new Error('Der Ring um den Hals ist der KI nicht gelungen. Ihr Design ist unverändert.');
   return best;
 }
+// Bisheriges Bild als Ganzes zur untersten Ebene machen
+function mitGrundEbene(design, pattern) {
+  const st = design.ai;
+  const d = new Uint8ClampedArray(pixel(st.body).data);
+  const form = formMaske(Object.values(bodyLayout(pattern)).filter((p) => p.id));
+  for (let p = 0; p < form.length; p++) d[p * 4 + 3] = form[p] ? 255 : 0;
+  return { ...st, grund: rgbVon(design.background), ebenen: [{ text: st.wish, worte: ['hintergrund'], bild: alsCanvas(d), voll: true, hinten: true, roh: true }] };
+}
 // Motiv rund um den Hals hinzufügen oder (ersetzt) neu malen
 async function ringDazu({ design, text, aendern = '', ersetzt = null, size, onStep }) {
   const pattern = buildPattern('M');
   let st = design.ai;
   // Ohne trennbare Ebenen bleibt das bisherige Bild als Ganzes darunter
-  if (!st.ebenen) {
-    const d = new Uint8ClampedArray(pixel(st.body).data);
-    const form = formMaske(Object.values(bodyLayout(pattern)).filter((p) => p.id));
-    for (let p = 0; p < form.length; p++) d[p * 4 + 3] = form[p] ? 255 : 0;
-    st = { ...st, grund: rgbVon(design.background), ebenen: [{ text: st.wish, worte: ['hintergrund'], bild: alsCanvas(d), voll: true, hinten: true, roh: true }] };
-  }
+  if (!st.ebenen) st = mitGrundEbene(design, pattern);
   // "Mach DIE Schlange ganz um den Hals": die bisherige (halbe) Schlange ersetzen
   let weg = ersetzt || [];
   const worte = nomen(text).filter((w) => !/^(hals|nack|krag|ausschnitt|rund|ring)/.test(w));
@@ -2139,15 +2163,172 @@ function halsFrei(pattern) {
   return `\n\nPLATZ AM HALS FREI LASSEN – PFLICHT: Rund um den Halsausschnitt kommt später noch etwas hin. Im linken Teil beginnt jedes Motiv erst unterhalb von y=${v}, im rechten Teil erst unterhalb von y=${h}. Darüber nur Shirtfarbe bzw. Hintergrund. Die Motive entsprechend kleiner zeichnen.`;
 }
 
+// ---------- Schrift genau an ihrem Platz (dt-schrift.js) ----------
+// Kasten im Vorlagenbild (Pixel, x/y = Mitte)
+function schriftKasten(pattern, seite, a, aspekt, size = '') {
+  const pl = bodyLayout(pattern)[seite];
+  const k = schriftPlatz(pattern.pieces.find((p) => p.id === seite), a, aspekt, { leiste: MODEL.id !== 'tshirt', mal: pxProMm(pattern, size) / pl.k });
+  const [x, y] = pl.place(k.x, k.y);
+  return { x, y, w: k.w * pl.k, h: k.h * pl.k };
+}
+// Platz für die Schrift freihalten, solange die KI den Rest gestaltet
+function schriftFrei(pattern, texte, size) {
+  const orte = texte.flatMap((t) => t.seiten.map((s) => { const k = schriftKasten(pattern, s, t, Math.max(1.6, t.text.length * 0.62), size); return `${s === 'front' ? 'LINKES' : 'RECHTES'} Rechteck x=${Math.round(k.x - k.w / 2 - 8)} bis ${Math.round(k.x + k.w / 2 + 8)}, y=${Math.round(k.y - k.h / 2 - 8)} bis ${Math.round(k.y + k.h / 2 + 8)}`; }));
+  return `\n\nPLATZ FÜR SCHRIFT FREI LASSEN – PFLICHT: Das Programm setzt später Schriftzüge ein, und zwar hier: ${orte.join('; ')}. Dort nur Hintergrund/Muster, kein Gesicht, keine Figur und kein Hauptmotiv. Hauptmotive entsprechend daneben oder darunter zeichnen, notfalls etwas kleiner. Zeichne selbst KEINE Schrift an diese Stellen, auch keinen Rahmen und keinen leeren Kasten.`;
+}
+const hell = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+function zugeschnitten(c, rand = 2) {
+  const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const o = document.createElement('canvas');
+  o.width = x1 - x0 + 1 + 2 * rand;
+  o.height = y1 - y0 + 1 + 2 * rand;
+  o.getContext('2d').drawImage(c, rand - x0, rand - y0);
+  return { bild: o, x0, y0, x1, y1 };
+}
+// Sicherheitsnetz: Gelingt der KI der Schriftzug nicht, setzt ihn das Programm selbst
+function schriftSatz(text, grund) {
+  const c = canvas();
+  const ctx = c.getContext('2d');
+  let fs = 260;
+  const font = () => `900 ${fs}px "Arial Black", Impact, Arial, sans-serif`;
+  ctx.font = font();
+  fs = Math.min(fs, (fs * (W - 160)) / ctx.measureText(text).width);
+  ctx.font = font();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  const weiss = hell(grund) < 140;
+  ctx.lineWidth = fs * 0.12;
+  ctx.strokeStyle = weiss ? '#101010' : '#ffffff';
+  ctx.strokeText(text, W / 2, H / 2);
+  ctx.fillStyle = weiss ? '#ffffff' : '#101010';
+  ctx.fillText(text, W / 2, H / 2);
+  return zugeschnitten(c).bild;
+}
+// Die KI malt nur den Schriftzug, gross auf ein einfarbiges Blatt → freigestelltes, zugeschnittenes Bild
+async function maleSchrift({ auftrag, wunsch, grund, muster, onStep }) {
+  const { text, stil } = auftrag;
+  const f = `rgb(${grund.join(', ')})`;
+  const buchstaben = [...text].map((c) => (c === ' ' ? '(Abstand)' : c)).join('·');
+  const alle = new Uint8Array(W * H).fill(1);
+  for (let v = 0; v < 2; v++) {
+    onStep(v ? `Der Schriftzug „${text}“ wird nochmals genauer gemalt … (ca. 1 Min.)` : `Der Schriftzug „${text}“ wird gemalt … (ca. 1 Min.)`);
+    const p = `WICHTIG: Dieses Bild zeigt KEIN Shirt. Alles, was oben über Shirts, Vorderseite, Rückseite, Kragen, Ärmel und Silhouette steht, gilt für dieses Bild NICHT. Zeichne kein Shirt und kein Kleidungsstück.
+${v ? 'ACHTUNG: Der letzte Versuch war falsch. Es darf NUR der vollständige Schriftzug auf glattem Grund zu sehen sein, mit viel Abstand zum Bildrand.\n' : ''}DIE VORLAGE ist ein leeres Blatt, ganz einfarbig in ${f}.
+
+AUFTRAG: Zeichne auf dieses Blatt nur einen Schriftzug, exakt diese Zeichen, gleiche Gross-/Kleinschreibung, kein Buchstabe mehr oder weniger: „${text}“ = ${buchstaben}
+- EINE waagrechte, gerade Zeile von links nach rechts, genau in der Bildmitte. Links und rechts mindestens 120 Pixel Abstand zum Bildrand, alles vollständig sichtbar.
+- Sehr gut lesbar, auch klein gedruckt und aus einigen Metern: kräftige, breite, klare Buchstaben mit genug Abstand, starker Helligkeitsunterschied zu ${f}${muster ? ' und eine kräftige Kontur rundherum, denn der Schriftzug liegt auf einem unruhigen Muster' : ''}.
+- Farbe und Schriftstil, wie der Kunde sie nennt. Anweisung des Kunden: ${stil}${wunsch ? `\n- Sonst passend zum Shirt (nur für den Stil, NICHT zeichnen): ${wunsch.slice(0, 800)}` : ''}
+- Ortsangaben des Kunden (Brust, Schulter, Bauch …) hier NICHT beachten, den Ort setzt das Programm.
+- NUR diese Buchstaben: keine Figuren, Symbole, Linien, Spritzer oder weiteren Wörter. Der Grund bleibt überall glatt und einfarbig ${f}: kein Verlauf, kein Schein, kein Schlagschatten, kein Rahmen.${KI_SCHUTZREGEL}`;
+    const leer = canvas();
+    const lc = leer.getContext('2d');
+    lc.fillStyle = f;
+    lc.fillRect(0, 0, W, H);
+    let d;
+    try { d = pixel(await callAI(p, await toBlob(leer))).data; } catch (e) { console.error(e); continue; }
+    const g = gemalterGrund(d, alle, grund);
+    if (g.anteil < 0.35) continue;
+    const s = ohneHaare(innenDeckend(freistellen(d, g.farbe, alle), d, W, H, true), W, H);
+    const z = zugeschnitten(alsCanvas(s));
+    if (!z) continue;
+    const b = z.x1 - z.x0;
+    const h = z.y1 - z.y0;
+    // Vollständig, und die Form passt zu einer Zeile mit so vielen Zeichen
+    if (z.x0 > 6 && z.y0 > 6 && z.x1 < W - 7 && z.y1 < H - 7 && b > 200 && b / h > text.length * 0.22) return z.bild;
+  }
+  return schriftSatz(text, grund);
+}
+// Kontur in Gegenfarbe um die Buchstaben, damit die Schrift auch auf Mustern und Motiven lesbar bleibt
+function mitKontur(bild, grund) {
+  const d = bild.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, bild.width, bild.height).data;
+  let n = 0;
+  let l = 0;
+  for (let i = 0; i < d.length; i += 16) if (d[i + 3] > 200) { n++; l += hell([d[i], d[i + 1], d[i + 2]]); }
+  const schrift = n ? l / n : 0;
+  const farbe = Math.abs(hell(grund) - schrift) > 90 ? grund : schrift > 128 ? [16, 16, 16] : [255, 255, 255];
+  const r = Math.max(5, Math.round(bild.height * 0.06));
+  const c = document.createElement('canvas');
+  c.width = bild.width + 2 * r + 4;
+  c.height = bild.height + 2 * r + 4;
+  const ctx = c.getContext('2d');
+  for (let k = 0; k < 40; k++) ctx.drawImage(bild, r + 2 + Math.cos((k / 20) * Math.PI) * r * (k % 2 ? 1 : 0.6), r + 2 + Math.sin((k / 20) * Math.PI) * r * (k % 2 ? 1 : 0.6));
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = `rgb(${farbe.join(',')})`;
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(bild, r + 2, r + 2);
+  return c;
+}
+// Schriftbild als Ebene genau in die Zone setzen
+function legeSchrift(bild, seite, auftrag, pattern, size) {
+  const k = schriftKasten(pattern, seite, auftrag, bild.width / bild.height, size);
+  const f = k.w / bild.width;
+  const worte = [...new Set([...nomen('Schrift'), ...nomen(auftrag.text)])];
+  const e = { text: `Schriftzug „${auftrag.text}“`, worte, kopf: worte, seite, schrift: { text: auftrag.text }, quelle: { bild, x: 0, y: 0 } };
+  return zeichneEbene(e, [f, 0, 0, f, k.x - k.w / 2, k.y - k.h / 2], pattern);
+}
+// Neue Schriftzüge auf ein Design setzen
+async function schriftDazu({ design, texte, size, onStep }) {
+  const pattern = buildPattern('M');
+  for (const t of texte) {
+    const st = design.ai.ebenen ? design.ai : mitGrundEbene(design, pattern);
+    // Gleicher Text schon da? Dann soll er an den neuen Platz, nicht doppelt aufs Shirt
+    const noch = /(?:^|\s)(?:auch|nochmals?|zusätzlich|ebenfalls|zweites mal)(?=\s|$|[.,])/i.test(t.stil);
+    const da = st.ebenen.filter((e) => gleicherText(e.schrift?.text, t.text) && e.quelle);
+    const gleicheArt = da.length && !/schrift|farb|(?:in|mit)\s+\S*(?:rot|blau|grün|gelb|gold|weiss|schwarz|orange|silber|pink)/i.test(t.stil);
+    const unruhig = st.ebenen.some((e) => e.voll);
+    const bild = gleicheArt ? da[0].quelle.bild : await (async () => {
+      const b = await maleSchrift({ auftrag: t, wunsch: ohneAermel(st.wish), grund: st.grund, muster: unruhig, onStep });
+      // Auf einem Muster oder über einem Motiv: Kontur
+      const a = deckkraft(st.ebenen.filter((e) => !da.includes(e)));
+      const drauf = t.seiten.some((s) => { const k = schriftKasten(pattern, s, t, b.width / b.height, size); let n = 0; let all = 0; for (let y = Math.round(k.y - k.h / 2); y < k.y + k.h / 2; y += 2) for (let x = Math.round(k.x - k.w / 2); x < k.x + k.w / 2; x += 2) { all++; if (a[y * W + x] > 0.3) n++; } return n > all * 0.08; });
+      return unruhig || drauf ? mitKontur(b, st.grund) : b;
+    })();
+    const gruppe = neueGruppe();
+    const neu = t.seiten.map((s) => ({ ...legeSchrift(bild, s, t, pattern, size), gruppe }));
+    const ebenen = [...st.ebenen.filter((e) => noch || !da.includes(e)), ...neu];
+    design = { ...ausEbenen({ ...st, ebenen, zuletzt: ebenen.length - 1, letzte: t.stil }, pattern), trim: design.trim, idea: design.idea };
+  }
+  return design;
+}
+// Vorhandene Schrift an einen anderen Platz setzen (ohne KI). null = keine passende Schrift gefunden
+async function schriftVersetzen(design, schritt, pattern, size) {
+  const st = design.ai;
+  if (!st.ebenen) return null;
+  const eigene = st.ebenen.map((e, i) => i).filter((i) => st.ebenen[i].schrift);
+  const z = schriftZiel(schritt, eigene.map((i) => st.ebenen[i].schrift.text));
+  if (!z) return null;
+  let nr = z.text ? eigene.filter((i) => gleicherText(st.ebenen[i].schrift.text, z.text)) : eigene.length === 1 ? eigene : eigene.filter((i) => i === st.zuletzt);
+  if (!z.text && !eigene.length) { const g = gemeint('Schrift', st.ebenen, { zuletzt: -1 }); nr = g?.nr?.length === 1 && g.ganz ? g.nr : []; }
+  if (!nr.length) return null;
+  const alt = mitQuelle(st.ebenen[nr[0]]);
+  if (!alt.quelle) return null;
+  const neu = z.seiten.map((s) => {
+    const q = alt.quelle.bild;
+    const k = schriftKasten(pattern, s, z, q.width / q.height, size);
+    const f = k.w / q.width;
+    return zeichneEbene({ ...alt, seite: s }, [f, 0, 0, f, k.x - k.w / 2 - alt.quelle.x * f, k.y - k.h / 2 - alt.quelle.y * f], pattern);
+  });
+  const ebenen = [...st.ebenen.filter((_, i) => !nr.includes(i)), ...neu];
+  return { ...ausEbenen({ ...st, ebenen, zuletzt: ebenen.length - 1, letzte: schritt }, pattern), trim: design.trim, idea: design.idea };
+}
+
 // ---------- Neues Design ----------
 export async function aiNewDesign({ prompt, logoImg, size = '', onStep = () => {} }) {
-  const { ringe, rest } = halsTeile(prompt);
-  if (!ringe.length) return inEbenen(await neuesDesign({ prompt, logoImg, size, onStep }));
+  const { ringe, rest: ohneRing } = halsTeile(prompt);
+  const { texte: schriften, rest } = schriftTeile(ohneRing, { foto: !!logoImg });
+  if (!ringe.length && !schriften.length) return inEbenen(await neuesDesign({ prompt, logoImg, size, onStep }));
   const pattern = buildPattern('M');
+  const platz = (ringe.length ? halsFrei(pattern) : '') + (schriften.length ? schriftFrei(pattern, schriften, size) : '');
   let design;
-  if (logoImg || nomen(rest).length) design = await inEbenen(await neuesDesign({ prompt: rest || 'Motiv aus dem Foto', logoImg, size, platz: halsFrei(pattern), onStep }));
+  if (logoImg || nomen(rest).length) design = await inEbenen(await neuesDesign({ prompt: rest || 'Motiv aus dem Foto', logoImg, size, platz, onStep }));
   else {
-    // Ausser dem Ring nur eine Farbe verlangt: das Shirt darunter macht das Programm
+    // Ausser Ring und Schrift nur eine Farbe verlangt: das Shirt darunter macht das Programm
     const rgb = shirtFarbe(rest)?.rgb || [255, 255, 255];
     const sleeves = leereAermel(null, pattern, false, rgb, { l: false, r: false });
     design = ausEbenen({ grund: rgb, ebenen: [], sleeves, wish: rest || 'weisses Shirt', rf: false, logo: null, zuletzt: -1 }, pattern);
@@ -2159,6 +2340,7 @@ export async function aiNewDesign({ prompt, logoImg, size = '', onStep = () => {
     if (design.hinweis) texte.push(design.hinweis);
   }
   if (design.ai.ebenen?.some((e) => e.ring)) design = rueckeUnterRing(design, pattern);
+  if (schriften.length) design = await schriftDazu({ design, texte: schriften, size, onStep });
   return { ...buildDesign({ ...design.ai, wish: prompt, letzte: prompt }, pattern, prompt), hinweis: texte.join(' ') };
 }
 
@@ -2209,11 +2391,17 @@ export async function aiChangeDesign({ design, change, size = '', onStep = () =>
   let neu = design;
   // Zuerst jedes Motiv einzeln bereitlegen. Nur wenn das ganze Design neu werden soll oder nur Ärmel/Kragen gemeint sind, nicht.
   const { collarOnly, sleevesOnly } = changeTargets(change);
-  if (!collarOnly && !sleevesOnly) neu = await inEbenen(neu, { ki: !betrifftAlles(change) || /hintergrund|grundfarbe/i.test(change) || !!farbAenderung(change), onStep });
+  const nurSchrift = schritte(change).every((s) => { const t = schriftTeile(s); return t.texte.length && !t.rest; });
+  if (!collarOnly && !sleevesOnly && !nurSchrift) neu = await inEbenen(neu, { ki: !betrifftAlles(change) || /hintergrund|grundfarbe/i.test(change) || !!farbAenderung(change), onStep });
   // Jede Anweisung einzeln: Neues als Ebene, Masse durch das Programm, nur der Rest geht an die Bild-KI
   const teile = [];
-  for (const s of schritte(change)) {
+  for (let s of schritte(change)) {
     if (halsRing(s)) { teile.push({ plus: true, ring: true, text: s }); continue; }
+    if (schriftZiel(s, (design.ai.ebenen || []).map((e) => e.schrift?.text || ''))) { teile.push({ plus: true, versetzen: true, text: s }); continue; }
+    const t = schriftTeile(s);
+    // Nur "vorne"/"hinten" gesagt und dort ist schon etwas: dann sucht die KI einen freien Platz
+    const frei = t.texte.every((x) => x.zone !== 'mitte' || /mitt|zentrier/i.test(x.stil) || (design.ai.ebenen && !design.ai.ebenen.some((e) => e.voll || x.seiten.includes(e.seite) || !e.seite)));
+    if (t.texte.length && frei) { teile.push({ plus: true, schrift: t.texte, text: s }); if (!t.rest) continue; s = t.rest; }
     const plus = !!hinzu(s, motivWorte(design.ai));
     const letzter = teile[teile.length - 1];
     if (!plus && letzter && !letzter.plus) letzter.text += `. ${s}`;
@@ -2225,6 +2413,8 @@ export async function aiChangeDesign({ design, change, size = '', onStep = () =>
       if (neu.hinweis) texte.push(neu.hinweis);
       continue;
     }
+    if (teil.schrift) { neu = await schriftDazu({ design: neu, texte: teil.schrift, size, onStep }); continue; }
+    if (teil.versetzen) { const r = await schriftVersetzen(neu, teil.text, pattern, size); if (r) { neu = r; continue; } teil.plus = false; }
     const { ops, rest } = teil.plus ? { ops: [], rest: teil.text } : massAuftraege(teil.text);
     if (rest || !ops.length) {
       neu = await einSchritt({ design: neu, change: rest || teil.text, size, onStep });
