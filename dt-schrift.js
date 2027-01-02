@@ -2,7 +2,7 @@
 // Malt die Bild-KI den Text direkt ins Schnittteil, landet er gern am Armloch und wird beim Zuschnitt abgeschnitten. Deshalb
 // malt sie hier NUR den Schriftzug auf ein leeres Blatt, und das Programm setzt ihn zentriert, ganz und lesbar in die Zone.
 // Nur Textauswertung und Masse (ohne Browser testbar).
-import { auftraege } from './dt-wunsch.js?v=66';
+import { auftraege } from './dt-wunsch.js?v=67';
 
 const ENDE = '(?![\\wäöüßÄÖÜ])';
 const VOR = '(?<![\\wäöüßÄÖÜ])';
@@ -80,7 +80,7 @@ const sauber = (t) => t.replace(/\s+/g, ' ').replace(/^[\s,.;:–-]+|[\s,.;:–-
 // Füllwörter nur am Anfang und am Schluss weg, damit "Hopp und Ex" ganz bleibt
 function ohneFueller(t) {
   let s = sauber(t);
-  const a = new RegExp(`^(?:${TUN}|${DING}|(?:der|die|das|den|dem|oben|unten|gross|groß|klein|fett|dick|schön|auf|in)(?=\\s+[A-ZÄÖÜ0-9]))${ENDE}[\\s,:]*`);
+  const a = new RegExp(`^(?:${TUN}|${DING}|(?:der|die|das|den|dem|oben|unten|gross|groß|klein|fett|dick|schön|auf|in)(?=\\s+.*[A-ZÄÖÜ0-9]))${ENDE}[\\s,:]*`);
   const e = new RegExp(`[\\s,]*${VOR}(?:${TUN}|${DING}|oben|unten|gross|groß|klein|fett|dick|schön|auf|in)$`);
   // Nur Kleingeschriebenes zählt als Füllwort, ausser am Satzanfang
   s = s.replace(/^[A-ZÄÖÜ]\w*/, (w) => (new RegExp(`^(?:${TUN}|der|die|das|den|dem|ein|eine|einen|auf|in|mein|text|schriftzug|aufschrift|schrift|slogan|spruch|name|namen)$`, 'i').test(w) ? w.toLowerCase() : w));
@@ -126,7 +126,8 @@ function angaben(s, o) {
 // Ganzen Wunsch trennen: { texte: [...], rest: übriger Wunsch }
 const ZUSATZ = (t) => !ohneFueller(kern(ort(t)?.ohne ?? t)); // nur Ort, Farbe oder Füllwörter
 // foto = der Kunde hat ein Foto mitgeschickt (kommt ohne Ortsangabe nach vorne)
-export function schriftTeile(wunsch, { foto = false } = {}) {
+// neu = auch frei formulierte Texte erkennen (bei Änderungen nur, wenn wirklich etwas dazukommen soll)
+export function schriftTeile(wunsch, { foto = false, neu = true } = {}) {
   const texte = [];
   const rest = [];
   const SCHREIB = /^\s*(?:bitte\s+)?schreib/i;
@@ -175,11 +176,63 @@ export function schriftTeile(wunsch, { foto = false } = {}) {
   // Nur "vorne"/"hinten" gesagt, und dort ist noch ein Motiv: Wo der Text dazu passt, entscheidet die KI
   const belegt = new Set(auftraege(rest.join('. ')).flatMap((a) => a.orte));
   if (foto && !belegt.has('back')) belegt.add('front');
-  const allgemein = (t) => t.zone === 'mitte' && !/mitt|zentrier/i.test(t.stil) && t.seiten.some((x) => belegt.has(x));
-  for (const t of texte.filter(allgemein)) rest.push(t.stil);
-  const fest = texte.filter((t) => !allgemein(t));
-  return { texte: fest, rest: fest.length ? rest.join('. ') : String(wunsch || '') };
+  for (const t of texte) if (t.zone === 'mitte' && !/mitt|zentrier/i.test(t.stil) && t.seiten.some((x) => belegt.has(x))) t.zone = 'oben';
+  if (!neu) return { texte, rest: texte.length ? rest.join('. ') : String(wunsch || '') };
+  // Alles, was anders formuliert ist ("… und dem Schriftzug TreffNix", "oben TreffNix"): Jeder Text soll eine eigene Schrift
+  // werden, sonst malt ihn die KI fest ins Bild und er lässt sich nicht mehr ändern.
+  const f = freieTexte(rest.join('. '));
+  return texte.length || f.texte.length ? { texte: [...texte, ...f.texte], rest: f.rest } : { texte: [], rest: String(wunsch || '') };
 }
+
+const WORT = '[A-ZÄÖÜ0-9][\\wäöüÄÖÜß&.\'’-]*';
+const TEXTE = `${WORT}(?:\\s+(?:&\\s+)?${WORT}){0,4}`;
+const KAMEL = '(?<![\\wäöüß-])[A-ZÄÖÜ][a-zäöüß]+[A-ZÄÖÜ][\\wäöüß]*';
+const NENNWORT = '(?:[Ss]chriftzug|[Aa]ufschrift|[Bb]eschriftung|[Ss]chrift|[Tt]ext|[Ss]logan|[Ss]pruch|(?:[Vv]or|[Nn]ach|[Tt]eam|[Vv]ereins|[Ff]irmen)?[Nn]amen?)';
+const MUSTER = [
+  new RegExp(`${ANF}([^"„“”«»\\n]{1,60})${ANF}`),
+  new RegExp(`(?<![\\wäöüß])${NENNWORT}\\s*:?\\s+(${TEXTE})`),
+  new RegExp(`(?:steht|stehen|[Ss]chreibe?n?)\\s+(?:(?!(?:eine?[nrm]?|der|die|das|den|dem|mein\\w*|auf|in|im|vor|neben|hinter|am|an|bei|unter|über|mit|zwischen|aus)\\s)[a-zäöüß]+\\s+){0,4}(${TEXTE})`),
+  new RegExp(`(?<!(?:^|\\s)(?:[Dd](?:er|ie|as|en|em)|[Ee]ine?[nrm]?|[Zz]wei|[Dd]rei|[Mm]ein\\w*)\\s+(?:[a-zäöüß]+\\s+)?)(?<![\\wäöüß])(${TEXTE})\\s+(?:[a-zäöüß]+\\s+){0,5}(?:steht|stehen|schreiben|geschrieben)\\s*[.!]?$`),
+  new RegExp(`(${KAMEL})`),
+];
+const SPERRE = /(?:ä|ae)rmel|kragen|diagonal|schräg|senkrecht|rundherum|rund\s*um|bogen/i;
+const KEIN_NAME = new RegExp(`^(?:(?:T-?|Polo-?|Zip-?)?Shirts?|Polos?|ShirtBOX\\S*|[\\d.,]+|${FARBE}|Auf|Am|An|Im|In|Hinten|Vorne?|Oben|Unten|Der|Die|Das|Den|Dem|Eine?[nrm]?|Mit|Und|Er|Sie|Es|Ich|Bitte|Gross|Rücken|Rückseite|Vorderseite|Brust|Bauch|Schultern?|Schreibe?n?|Mach\\w*|Quer|Schrift\\w*|Text|Name)$`, 'i');
+const findeText = (s) => { for (const m of MUSTER) { const t = s.match(m); if (t && !KEIN_NAME.test(t[1].trim())) return { text: t[1].replace(/[.,;:]+$/, '').trim(), ganz: t[0] }; } return null; };
+function freieTexte(wunsch) {
+  const texte = [];
+  const rest = [];
+  let seite = '';
+  for (const a of auftraege(wunsch)) {
+    const eigene = a.orte.filter((o) => o === 'front' || o === 'back');
+    if (eigene.length === 1) seite = eigene[0];
+    if (SPERRE.test(a.text) || UMBAU.test(a.text.replace(ZITAT, ' ')) || !(findeText(a.text) || findeText(ort(a.text)?.ohne ?? ''))) { rest.push(a.text); continue; }
+    const z = [];
+    const stuecke = a.text.replace(ZITAT, (m) => `\u0001${z.push(m) - 1}\u0002`).split(/(,\s+(?:und\s+)?|\s+(?:und|sowie|mit)\s+)/i).map((s) => s.replace(/\u0001(\d+)\u0002/g, (_, i) => z[i]));
+    let r = '';
+    for (let i = 0; i < stuecke.length; i += 2) {
+      const s = stuecke[i];
+      const ohneOrt = /["„“”«»]/.test(s) ? s : ort(s)?.ohne ?? s;
+      const t = findeText(ohneOrt);
+      const vor = i ? stuecke[i - 1] : '';
+      if (!t) { if (s.trim()) r += (r ? vor : '') + s; continue; }
+      const o = ort(s.replace(t.text, ' ')) || { zone: '', lr: '', quer: false, hinten: false, vorne: false };
+      if (!o.hinten && !o.vorne && !o.zone && seite === 'back') o.hinten = true;
+      if (!o.hinten && !o.vorne && seite === 'back' && o.zone !== 'brust' && o.zone !== 'bauch') o.hinten = true;
+      const unten = /darunter|unten|unterhalb|(?:^|\s)unter\s/i.test(s);
+      if (!o.zone || o.zone === 'mitte' || o.zone === 'oben') o.zone = unten ? 'unten' : /mitt|zentrier/i.test(s) && !r ? 'mitte' : 'oben';
+      texte.push({ text: t.text, ...angaben(`${s}${/schrift|farbe|stil/i.test(stuecke[i + 2] || '') ? ` mit ${stuecke[i + 2]}` : ''}`, o) });
+      // Was ausser dem Text noch im Stück steht ("Löwe … King"), bleibt Auftrag für die KI
+      const mehr = sauber(ohneOrt.replace(t.ganz, ' ').replace(t.text, ' ').replace(re(QUER), ' ').replace(re('darunter|darüber|daneben|dazu|oben|unten'), ' '));
+      const k = ohneFueller(kern(ort(mehr)?.ohne ?? mehr)).replace(re('der|die|das|den|dem|ein|eine[nmr]?'), ' ').trim();
+      if (k) r += (r ? vor : '') + mehr;
+    }
+    if (r.trim()) rest.push(r.trim());
+  }
+  return { texte, rest: rest.join('. ') };
+}
+// Steht im Wunsch überhaupt etwas von einem Text? (Für ältere Designs, bei denen er fest im Bild ist)
+export const textImWunsch = (wunsch) => auftraege(wunsch).some((a) => !(a.orte.length === 1 && a.orte[0] === 'sleeve') && ((/steht|stehen/i.test(a.text) && !/(?:^|\s)(?:eine?[nrm]?|der|die|das|den|zwei|drei)\s.*steh/i.test(a.text)) || /schrift|schreib|(?:^|\s)text|(?:^|\s)\S*name|slogan|spruch|["„“”«»]/i.test(a.text) || new RegExp(KAMEL).test(a.text)));
+export const ersterText = (wunsch) => schriftTeile(wunsch).texte[0]?.text || '';
 
 // Änderung: Soll ein schon vorhandener Schriftzug an eine andere Stelle? vorhanden = [Text …]
 // → { text ('' = "die Schrift"), … Ort } oder null
@@ -232,6 +285,7 @@ export function schriftPlatz(piece, a, aspekt, { leiste = false, mal = 1 } = {})
     bauch: oben + lang * 0.62,
     oben: vorne ? oben + tief * 0.72 : oben + tief * 0.46,
     mitte: vorne ? oben + lang * 0.42 : oben + lang * 0.4,
+    unten: oben + lang * 0.82,
   };
   let y = hoehen[a.zone] ?? hoehen.mitte;
   let maxB = halb ? 150 : a.zone === 'bauch' ? 330 : 360;

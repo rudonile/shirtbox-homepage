@@ -16,18 +16,18 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=66';
-import { buildPattern } from './dt-pattern.js?v=66';
-import { parseIdea } from './dt-ai.js?v=66';
-import { MODEL, txt } from './dt-model.js?v=66';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=66';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=66';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=66';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=66';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=66';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=66';
-import { schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=66';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=66';
+import { CONFIG } from './dt-config.js?v=67';
+import { buildPattern } from './dt-pattern.js?v=67';
+import { parseIdea } from './dt-ai.js?v=67';
+import { MODEL, txt } from './dt-model.js?v=67';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=67';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=67';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=67';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=67';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=67';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=67';
+import { ersterText, schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=67';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=67';
 
 const W = 1536;
 const H = 1024;
@@ -1242,7 +1242,15 @@ async function trenneMotiv(body, pattern, op, maske) {
   for (let p = 0; p < N; p++) if (lab[p] && boxen[lab[p]].n < 25) roh[p] = 0;
   // Hängt das Motiv am Rest des Bildes (Drachenkopf am Körper, Figuren davor)? Dann wäre der Ausschnitt ein Viereck mit
   // harten Kanten. So etwas nie verschieben, sondern von der KI neu malen lassen.
-  if (angeschnitten(roh, maske, W, H)) return null;
+  if (op.nurSchrift) {
+    // Was über die Markierung hinausläuft (Pinselstriche, Linien daneben), gehört nicht zur Schrift
+    const { lab: l2, boxen: b2 } = flaechen(roh, W, H);
+    const randig = new Uint8Array(b2.length);
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const p = y * W + x; if (l2[p] && !(maske[p - 1] && maske[p + 1] && maske[p - W] && maske[p + W])) randig[l2[p]] = 1; }
+    let bleibt = 0;
+    b2.forEach((b, i) => { if (b && !randig[i]) bleibt += b.n; });
+    if (bleibt > 150 && bleibt > n * 0.4) for (let p = 0; p < N; p++) if (randig[l2[p]]) roh[p] = 0;
+  } else if (angeschnitten(roh, maske, W, H)) return null;
   // Innere Flächen eines Motivs gehören dazu (bei Schrift nicht: dort scheint der Hintergrund durch)
   if (!istSchrift(op.was)) {
     const frei = new Uint8Array(N);
@@ -2359,6 +2367,32 @@ async function schriftDazu({ design, texte, size, onStep }) {
   }
   return design;
 }
+// Schrift, die fest ins Bild gemalt ist, einmal herauslösen: Danach lässt sie sich wie jede andere Schrift ändern.
+// null = keine Schrift gefunden
+export async function schriftTrennen(design, onStep = () => {}) {
+  const pattern = buildPattern('M');
+  const rects = bodyRects(pattern);
+  const text = ersterText(design.ai.wish);
+  const fertig = (d, neu) => { const st = d.ai; const ebenen = [...st.ebenen, ...neu]; return { ...ausEbenen({ ...st, ebenen, zuletzt: ebenen.length - 1 }, pattern), trim: design.trim, idea: design.idea }; };
+  const alsSchrift = (e) => { const worte = [...new Set([...nomen('Schrift'), ...nomen(text)])]; return mitQuelle({ ...e, text: text ? `Schriftzug „${text}“` : 'Schrift', worte, kopf: worte, unsicher: false, schrift: { text } }); };
+  // Auf einfarbigem Shirt liegt sie oft schon allein auf einer Ebene
+  const da = design.ai.ebenen ? gemeint('Schrift', design.ai.ebenen, { zuletzt: -1 }) : null;
+  if (da?.ganz && da.nr?.length === 1) {
+    const i = da.nr[0];
+    return fertig({ ...design, ai: { ...design.ai, ebenen: design.ai.ebenen.filter((_, k) => k !== i) } }, [alsSchrift(design.ai.ebenen[i])]);
+  }
+  onStep('Die Schrift wird einmalig aus dem Bild gelöst … (ca. 1 Min.)');
+  const op = { was: text ? `den Schriftzug „${text}“ (nur die Buchstaben)` : 'die Schrift (alle Buchstaben und Wörter)', seiten: [], nurSchrift: true };
+  const maske = await findeMotiv(design.ai.body, pattern, op);
+  const t = maske && (await trenneMotiv(design.ai.body, pattern, op, maske));
+  if (!t) return null;
+  const { ebenen: _, grund: __, ...rest } = design.ai;
+  let ohne = buildDesign({ ...rest, body: alsCanvas(t.plate.data), zuletzt: -1 }, pattern, design.ai.wish);
+  ohne = await inEbenen(ohne);
+  if (!ohne.ai.ebenen) ohne = { ...ohne, ai: mitGrundEbene(ohne, pattern) };
+  const neu = seitenEbenen({ text: 'Schrift', worte: [], bild: alsCanvas(t.sprite.data), hinten: false }, rects).map(alsSchrift).filter((e) => e.quelle);
+  return neu.length ? fertig(ohne, neu) : null;
+}
 // Vorhandene Schrift an einen anderen Platz setzen (ohne KI). null = keine passende Schrift gefunden
 async function schriftVersetzen(design, schritt, pattern, size) {
   const st = design.ai;
@@ -2464,17 +2498,18 @@ export async function aiChangeDesign({ design, change, size = '', onStep = () =>
   let neu = design;
   // Zuerst jedes Motiv einzeln bereitlegen. Nur wenn das ganze Design neu werden soll oder nur Ärmel/Kragen gemeint sind, nicht.
   const { collarOnly, sleevesOnly } = changeTargets(change);
-  const nurSchrift = schritte(change).every((s) => { const t = schriftTeile(s); return t.texte.length && !t.rest; });
+  const neuText = (s) => schriftTeile(s, { neu: /schreib|steht|stehen|hinzu|dazu|füge|ergänz|zusätzlich|noch\s/i.test(s) && !/grösser|größer|kleiner|höher|tiefer|verschieb|schieb|rück/i.test(s) });
+  const nurSchrift = schritte(change).every((s) => { const t = neuText(s); return t.texte.length && !t.rest; });
   if (!collarOnly && !sleevesOnly && !nurSchrift) neu = await inEbenen(neu, { ki: !betrifftAlles(change) || /hintergrund|grundfarbe/i.test(change) || !!farbAenderung(change), onStep });
   // Jede Anweisung einzeln: Neues als Ebene, Masse durch das Programm, nur der Rest geht an die Bild-KI
   const teile = [];
   for (let s of schritte(change)) {
     if (halsRing(s)) { teile.push({ plus: true, ring: true, text: s }); continue; }
     if (schriftZiel(s, (design.ai.ebenen || []).map((e) => e.schrift?.text || ''))) { teile.push({ plus: true, versetzen: true, text: s }); continue; }
-    const t = schriftTeile(s);
-    // Nur "vorne"/"hinten" gesagt und dort ist schon etwas: dann sucht die KI einen freien Platz
-    const frei = t.texte.every((x) => x.zone !== 'mitte' || /mitt|zentrier/i.test(x.stil) || (design.ai.ebenen && !design.ai.ebenen.some((e) => e.voll || x.seiten.includes(e.seite) || !e.seite)));
-    if (t.texte.length && frei) { teile.push({ plus: true, schrift: t.texte, text: s }); if (!t.rest) continue; s = t.rest; }
+    const t = neuText(s);
+// Nur "vorne"/"hinten" gesagt und dort ist schon etwas: dann nach oben, von Hand lässt es sich danach verschieben
+    for (const x of t.texte) if (x.zone === 'mitte' && !/mitt|zentrier/i.test(x.stil) && !(design.ai.ebenen && !design.ai.ebenen.some((e) => e.voll || x.seiten.includes(e.seite) || !e.seite))) x.zone = 'oben';
+    if (t.texte.length) { teile.push({ plus: true, schrift: t.texte, text: s }); if (!t.rest) continue; s = t.rest; }
     const plus = !!hinzu(s, motivWorte(design.ai));
     const letzter = teile[teile.length - 1];
     if (!plus && letzter && !letzter.plus) letzter.text += `. ${s}`;
