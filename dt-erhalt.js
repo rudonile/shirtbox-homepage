@@ -3,9 +3,9 @@
 //   1. Neues Motiv  → eigene Ebene. Die vorhandenen Motive gehen nicht durch die KI, sie werden nur darüber/darunter gelegt.
 //   2. Andere Änderung → nur die wirklich geänderte Stelle wird übernommen, der Rest kommt aus dem bisherigen Design.
 // Diese Datei enthält nur Textauswertung und Pixelrechnung (ohne Browser testbar, siehe tests/designer-aenderungen).
-import { auftraege, rundum, druckTexte } from './dt-wunsch.js?v=62';
-import { flaechen, dicker, istSchrift } from './dt-masse.js?v=62';
-import { farbAenderung } from './dt-farbe.js?v=62';
+import { auftraege, rundum, druckTexte } from './dt-wunsch.js?v=63';
+import { flaechen, dicker, istSchrift } from './dt-masse.js?v=63';
+import { farbAenderung } from './dt-farbe.js?v=63';
 
 // ---------- Text: wovon ist die Rede? ----------
 const FARBE = /^(?:hell|dunkel|neon|knall)?(?:rot|blau|gr(?:ü|ue)n|gelb|gold|orange|lila|violett|pink|rosa|schwarz|wei(?:ss|ß)|grau|silber|t(?:ü|ue)rkis|braun|beige|marine|navy|mint|creme|neon|bunt|bordeaux|weinrot|petrol|anthrazit|oliv|khaki)(?:e[nrsm]?|ne[nrsm]?|farben\w*)?$/;

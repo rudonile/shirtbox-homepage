@@ -16,18 +16,18 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=62';
-import { buildPattern } from './dt-pattern.js?v=62';
-import { parseIdea } from './dt-ai.js?v=62';
-import { MODEL, txt } from './dt-model.js?v=62';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=62';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=62';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=62';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=62';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=62';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=62';
-import { schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=62';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=62';
+import { CONFIG } from './dt-config.js?v=63';
+import { buildPattern } from './dt-pattern.js?v=63';
+import { parseIdea } from './dt-ai.js?v=63';
+import { MODEL, txt } from './dt-model.js?v=63';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=63';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=63';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=63';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=63';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=63';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=63';
+import { schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=63';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=63';
 
 const W = 1536;
 const H = 1024;
@@ -2174,7 +2174,7 @@ function schriftKasten(pattern, seite, a, aspekt, size = '') {
 // Platz für die Schrift freihalten, solange die KI den Rest gestaltet
 function schriftFrei(pattern, texte, size) {
   const orte = texte.flatMap((t) => t.seiten.map((s) => { const k = schriftKasten(pattern, s, t, Math.max(1.6, t.text.length * 0.62), size); return `${s === 'front' ? 'LINKES' : 'RECHTES'} Rechteck x=${Math.round(k.x - k.w / 2 - 8)} bis ${Math.round(k.x + k.w / 2 + 8)}, y=${Math.round(k.y - k.h / 2 - 8)} bis ${Math.round(k.y + k.h / 2 + 8)}`; }));
-  return `\n\nPLATZ FÜR SCHRIFT FREI LASSEN – PFLICHT: Das Programm setzt später Schriftzüge ein, und zwar hier: ${orte.join('; ')}. Dort nur Hintergrund/Muster, kein Gesicht, keine Figur und kein Hauptmotiv. Hauptmotive entsprechend daneben oder darunter zeichnen, notfalls etwas kleiner. Zeichne selbst KEINE Schrift an diese Stellen, auch keinen Rahmen und keinen leeren Kasten.`;
+  return `\n\nSCHRIFT KOMMT SPÄTER – PFLICHT: Das Programm setzt nachher Schriftzüge über dein Bild, und zwar hier: ${orte.join('; ')}. An diesen Stellen kein Gesicht, kein Kopf und kein Hauptmotiv; solche Motive daneben oder darunter zeichnen, notfalls etwas kleiner. Muster und Hintergrund laufen dort aber GANZ NORMAL und gleich dicht weiter, genau wie überall sonst: KEINE leere, glatte oder dunklere Fläche, KEIN Kasten, KEIN Balken, KEIN Feld, KEIN Rahmen, keine Aussparung. Niemand darf sehen, dass dort etwas hinkommt. Zeichne selbst KEINE Schrift dorthin.`;
 }
 const hell = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
 function zugeschnitten(c, rand = 2) {
