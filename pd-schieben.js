@@ -1,7 +1,8 @@
 // „Motive verschieben“: Vollbild, das Shirt liegt flach da. Motiv antippen, mit dem Finger ziehen, mit zwei Fingern oder dem
 // Regler vergrössern. Alles ohne KI. Gibt die bewegten Ebenen zurück oder null bei „Abbrechen“.
-import { ARTEN, ladeArt, setzeText, rgb } from './pd-schriftart.js?v=66';
-import { fingerBild, fingerFlaeche, fingerGrenze, schriftFarbe } from './pd-ai-real.js?v=66';
+import { schutzFilter } from './pd-schutz.js?v=69';
+import { ARTEN, ladeArt, setzeText, rgb } from './pd-schriftart.js?v=69';
+import { fingerBild, fingerFlaeche, fingerGrenze, schriftFarbe } from './pd-ai-real.js?v=69';
 
 const { W, H, mal, mitQuelle } = fingerBild;
 const el = (tag, klasse, text, eltern) => { const x = document.createElement(tag); if (klasse) x.className = klasse; if (text) x.textContent = text; eltern?.append(x); return x; };
@@ -31,12 +32,15 @@ export function schiebeFenster(design, { nurSchrift = false } = {}) {
     if (!e?.schrift) return;
     const alt = e.schrift.stil || { art: '', fett: false, kursiv: false, rand: unruhig, farbe: '' };
     const stil = { ...alt, ...neu };
+    const erster = e.schrift.erster ?? e.schrift.text; // so heisst der Text im Original der KI
+    const wort = neu.art === '' ? erster : neu.text ?? e.schrift.text;
+    delete stil.text;
     if (!('art' in neu) && !('farbe' in neu) && !stil.art) { stil.art = ARTEN[0].id; stil.fett = neu.fett ?? true; } // fett/kursiv/Rand brauchen eine Schriftart
     const orig = e.orig || { bild: e.quelle.bild, rand: e.schrift.rand || 0 };
     const nr = ++auftrag;
     let b;
     try {
-      if (stil.art) b = await setzeText(e.schrift.text, { ...stil, farbe: stil.farbe || hex(schriftFarbe(orig.bild).innen) }, grund);
+      if (stil.art) b = await setzeText(wort, { ...stil, farbe: stil.farbe || hex(schriftFarbe(orig.bild).innen) }, grund);
       else if (stil.farbe) { const f = schriftFarbe(orig.bild, rgb(stil.farbe), grund); b = { bild: f.bild, rand: orig.rand + f.rand }; } else b = orig;
     } catch (err) { console.error(err); text.textContent = 'Diese Schriftart konnte nicht geladen werden. Bitte nochmals antippen.'; return; }
     if (nr !== auftrag || weg.has(e)) return; // inzwischen schon etwas anderes gewählt
@@ -48,11 +52,13 @@ export function schiebeFenster(design, { nurSchrift = false } = {}) {
     const mi = mitteVon(e);
     const bw = b.bild.width - 2 * b.rand;
     const bh = b.bild.height - 2 * b.rand;
-    const f = Math.min(Math.sqrt((soll.h / bh) * (soll.w / bw)), (soll.w * 1.12) / bw);
+    let f = Math.min(Math.sqrt((soll.h / bh) * (soll.w / bw)), (soll.w * 1.12) / bw) || soll.h / bh;
+    if ('text' in neu) f = soll.h / bh; // anderer Text: gleich hohe Buchstaben, darf länger oder kürzer werden
     e.orig = orig;
-    e.schrift = { ...e.schrift, stil, rand: b.rand };
+    e.schrift = { ...e.schrift, erster, text: wort, stil, rand: b.rand };
     e.quelle = { bild: b.bild, x: 0, y: 0 };
     e.gefaerbt = true;
+    if ('text' in neu) masse0.set(e, { w: bw * f, h: bh * f });
     lies(e);
     const m = [f, 0, 0, f, mi[0] - (b.bild.width * f) / 2, mi[1] - (b.bild.height * f) / 2];
     // Breiter als vorher? So weit verkleinern, bis alles auf dem Shirt liegt
@@ -67,6 +73,8 @@ export function schiebeFenster(design, { nurSchrift = false } = {}) {
     const stil = wahl?.schrift?.stil || {};
     const mitText = an && !!wahl.schrift.text; // ohne bekannten Text keine andere Schriftart
     farbKnoepfe.forEach((b, i) => { b.disabled = !an; b.setAttribute('aria-pressed', String(an && stil.farbe === FARBEN[i][1])); });
+    feld.disabled = !an;
+    if (document.activeElement !== feld) feld.value = wahl?.schrift?.text || '';
     eigen.disabled = !an;
     eigene.classList.toggle('aus', !an);
     artKnoepfe.forEach((b) => { b.disabled = !mitText; b.setAttribute('aria-pressed', String(mitText && (stil.art || '') === b.dataset.art)); });
@@ -88,6 +96,18 @@ export function schiebeFenster(design, { nurSchrift = false } = {}) {
   const regler = el('input', '', '', gr);
   Object.assign(regler, { type: 'range', min: 20, max: 300, value: 100 });
   const gibtSchrift = ebenen.some((e) => e.schrift && e.neu);
+  // Text
+  const tz = el('label', 'textzeile', 'Text', box);
+  tz.hidden = !gibtSchrift;
+  const feld = el('input', '', '', tz);
+  Object.assign(feld, { type: 'text', maxLength: 40, autocomplete: 'off', placeholder: 'Text eintippen', enterKeyHint: 'done' });
+  feld.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') feld.blur(); });
+  feld.addEventListener('change', async () => {
+    const neu = feld.value.replace(/\s+/g, ' ').trim();
+    if (!wahl?.schrift || !neu || neu === wahl.schrift.text) { feld.value = wahl?.schrift?.text || ''; return; }
+    if (schutzFilter(neu).entfernt.length) { feld.value = wahl.schrift.text; text.textContent = 'Diesen geschützten Namen dürfen wir leider nicht drucken.'; return; }
+    await gestalte({ text: neu });
+  });
   // Schriftart
   const az = el('div', 'arten', '', box);
   az.hidden = !gibtSchrift;
@@ -149,7 +169,7 @@ export function schiebeFenster(design, { nurSchrift = false } = {}) {
     for (const b of [bLinks, bMitte, bRechts, bWeg, regler]) b.disabled = !e;
     zeigeFarbe();
     const n = ebenen.filter((x) => beweglich(x) && x.seite === seite).length;
-    text.textContent = e ? 'Mit dem Finger ziehen. Zwei Finger machen es grösser oder kleiner.' : n ? (nurSchrift ? 'Tippen Sie die Schrift an, die Sie bearbeiten möchten.' : 'Tippen Sie das Motiv an, das Sie verschieben möchten.') : 'Auf dieser Seite gibt es nichts zu verschieben.';
+    text.textContent = e?.schrift && !e.schrift.text ? 'Für eine andere Schriftart tippen Sie den Text bitte einmal ins Feld „Text“.' : e ? 'Mit dem Finger ziehen. Zwei Finger machen es grösser oder kleiner.' : n ? (nurSchrift ? 'Tippen Sie die Schrift an, die Sie bearbeiten möchten.' : 'Tippen Sie das Motiv an, das Sie verschieben möchten.') : 'Auf dieser Seite gibt es nichts zu verschieben.';
     for (const b of seiten) b.setAttribute('aria-pressed', String(b.dataset.seite === seite));
     male();
   }
@@ -298,9 +318,9 @@ export function schiebeFenster(design, { nurSchrift = false } = {}) {
     e.neu = m;
     const px = F.pxProMm * 10;
     const s = start.get(e);
-    const mi = [e.quelle.x + e.quelle.bild.width / 2, e.quelle.y + e.quelle.bild.height / 2];
-    const a = punkt(s, mi);
-    const b = punkt(m, mi);
+    const q0 = original.get(e).quelle; // nach anderem Text oder anderer Schriftart ist das Bild anders gross: Ausgangslage am Original messen
+    const a = punkt(s, [q0.x + q0.bild.width / 2, q0.y + q0.bild.height / 2]);
+    const b = mitteVon(e);
     const cm = (v) => String(Math.round(Math.abs(v / px) * 10) / 10).replace('.', ',');
     const teile = [];
     if (Math.abs(b[0] - a[0]) > px * 0.1) teile.push(`${cm(b[0] - a[0])} cm nach ${b[0] > a[0] ? 'rechts' : 'links'}`);

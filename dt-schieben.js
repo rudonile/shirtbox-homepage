@@ -1,8 +1,8 @@
 // „Motive verschieben“: Vollbild, das Shirt liegt flach da. Motiv antippen, mit dem Finger ziehen, mit zwei Fingern oder dem
 // Regler vergrössern. Alles ohne KI. Gibt die bewegten Ebenen zurück oder null bei „Abbrechen“.
-import { schutzFilter } from './dt-schutz.js?v=68';
-import { ARTEN, ladeArt, setzeText, rgb } from './dt-schriftart.js?v=68';
-import { fingerBild, fingerFlaeche, fingerGrenze, schriftFarbe } from './dt-ai-real.js?v=68';
+import { schutzFilter } from './dt-schutz.js?v=69';
+import { ARTEN, ladeArt, setzeText, rgb } from './dt-schriftart.js?v=69';
+import { fingerBild, fingerFlaeche, fingerGrenze, schriftFarbe } from './dt-ai-real.js?v=69';
 
 const { W, H, mal, mitQuelle } = fingerBild;
 const el = (tag, klasse, text, eltern) => { const x = document.createElement(tag); if (klasse) x.className = klasse; if (text) x.textContent = text; eltern?.append(x); return x; };
@@ -318,9 +318,9 @@ export function schiebeFenster(design, { nurSchrift = false } = {}) {
     e.neu = m;
     const px = F.pxProMm * 10;
     const s = start.get(e);
-    const mi = [e.quelle.x + e.quelle.bild.width / 2, e.quelle.y + e.quelle.bild.height / 2];
-    const a = punkt(s, mi);
-    const b = punkt(m, mi);
+    const q0 = original.get(e).quelle; // nach anderem Text oder anderer Schriftart ist das Bild anders gross: Ausgangslage am Original messen
+    const a = punkt(s, [q0.x + q0.bild.width / 2, q0.y + q0.bild.height / 2]);
+    const b = mitteVon(e);
     const cm = (v) => String(Math.round(Math.abs(v / px) * 10) / 10).replace('.', ',');
     const teile = [];
     if (Math.abs(b[0] - a[0]) > px * 0.1) teile.push(`${cm(b[0] - a[0])} cm nach ${b[0] > a[0] ? 'rechts' : 'links'}`);

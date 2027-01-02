@@ -16,18 +16,18 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=68';
-import { buildPattern } from './dt-pattern.js?v=68';
-import { parseIdea } from './dt-ai.js?v=68';
-import { MODEL, txt } from './dt-model.js?v=68';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=68';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=68';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=68';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=68';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=68';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=68';
-import { ersterText, schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=68';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=68';
+import { CONFIG } from './dt-config.js?v=69';
+import { buildPattern } from './dt-pattern.js?v=69';
+import { parseIdea } from './dt-ai.js?v=69';
+import { MODEL, txt } from './dt-model.js?v=69';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=69';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=69';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=69';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=69';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=69';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=69';
+import { ersterText, schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=69';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=69';
 
 const W = 1536;
 const H = 1024;

@@ -4,15 +4,16 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=66';
-import { renderPiece, layoutPieces } from './pd-render.js?v=66';
-import { generateDesign, changeDesign } from './pd-ai.js?v=66';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=66';
-import { MODEL, txt } from './pd-model.js?v=66';
-import { schutzFilter } from './pd-schutz.js?v=66';
-import { startStage } from './pd-buehne.js?v=66';
-import { sperren, entsperren } from './pd-sperre.js?v=66';
-import { einpacken, auspacken } from './pd-versionen.js?v=66';
+import { buildPattern } from './pd-pattern.js?v=69';
+import { renderPiece, layoutPieces } from './pd-render.js?v=69';
+import { generateDesign, changeDesign } from './pd-ai.js?v=69';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=69';
+import { MODEL, txt } from './pd-model.js?v=69';
+import { schutzFilter } from './pd-schutz.js?v=69';
+import { textImWunsch } from './pd-schrift.js?v=69';
+import { startStage } from './pd-buehne.js?v=69';
+import { sperren, entsperren } from './pd-sperre.js?v=69';
+import { einpacken, auspacken } from './pd-versionen.js?v=69';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1, mitFoto: false };
@@ -44,14 +45,23 @@ function refreshButtons() {
   $('restart2').disabled = state.busy;
   for (const id of ['mobilAendern', 'mobilBestellen', 'mobilMengen', 'restart3']) $(id).disabled = state.busy;
   if (hatSchrift()) state.mitSchrift = true;
-  const schiebbar = state.design?.source === 'ai' && (state.mitFoto || hatSchrift());
-  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = !schiebbar; $(id).disabled = state.busy; $(id).textContent = hatSchrift() ? (state.mitFoto ? '✏️ Bild und Schrift ändern' : '✏️ Schrift ändern (Art, Farbe, Grösse)') : '✋ Motive verschieben'; }
+  const schiebbar = state.design?.source === 'ai' && (state.mitFoto || hatSchrift() || schriftImBild());
+  const mitText = hatSchrift() || schriftImBild();
+  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = !schiebbar; $(id).disabled = state.busy; $(id).textContent = mitText ? (state.mitFoto ? '✏️ Bild und Schrift ändern' : '✏️ Schrift ändern (Art, Farbe, Grösse)') : '✋ Motive verschieben'; }
   zeigeVersionen();
   zeigeMengen();
 }
 
 // Schriftzüge, die das Programm gesetzt hat: Der Kunde kann sie wie ein Foto von Hand verschieben und vergrössern
 function hatSchrift() { return !!state.design?.ai?.ebenen?.some((e) => e.schrift); }
+// Im Wunsch steht ein Text, aber die KI hat ihn fest ins Bild gemalt: Beim ersten Antippen wird er herausgelöst
+const textCache = { wish: null, ja: false };
+function schriftImBild() {
+  const ai = state.design?.ai;
+  if (state.design?.source !== 'ai' || !ai || hatSchrift() || state.mitSchrift) return false;
+  if (textCache.wish !== ai.wish) Object.assign(textCache, { wish: ai.wish, ja: textImWunsch(ai.wish) });
+  return textCache.ja;
+}
 
 // ---------- Motive mit dem Finger verschieben ----------
 async function onSchieben() {
@@ -59,12 +69,26 @@ async function onSchieben() {
   state.busy = true;
   refreshButtons();
   try {
-    const { fingerDesign, fingerFertig } = await import('./pd-ai-real.js?v=66');
-    const { schiebeFenster } = await import('./pd-schieben.js?v=66');
+    const { fingerDesign, fingerFertig } = await import('./pd-ai-real.js?v=69');
+    const { schiebeFenster } = await import('./pd-schieben.js?v=69');
     const vorher = state.design;
     const nurSchrift = !state.mitFoto; // ohne eigenes Foto ist nur die Schrift beweglich, sofort und ohne KI
     const melde = (t) => { status(t, 'busy'); mobilStatus(t, 'busy'); magic(true, true); };
-    const offen = nurSchrift ? vorher : await fingerDesign(vorher, melde);
+    let basis = vorher;
+    if (schriftImBild()) {
+      const { schriftTrennen } = await import('./pd-ai-real.js?v=69');
+      const r = await schriftTrennen(vorher, melde);
+      if (r) basis = r;
+      else if (nurSchrift) {
+        magic(false);
+        status('');
+        const t = 'Die Schrift lässt sich in diesem Bild nicht herauslösen. Tippen Sie auf „Änderungen“ und schreiben Sie z. B. „Schrift löschen“ und danach „Schreibe TreffNix hinten auf die Schulter“. Dann ist sie frei veränderbar.';
+        status(t, 'error');
+        mobilStatus(t, 'error');
+        return;
+      }
+    }
+    const offen = nurSchrift ? basis : await fingerDesign(basis, melde);
     magic(false);
     status('');
     mobilStatus('');
@@ -458,7 +482,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=66');
+  const { openViewer } = await import('./pd-viewer3d.js?v=69');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -468,7 +492,7 @@ async function showResult() {
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
   if ($('patternDetails').open) drawPattern(); // vor der 3D-Ansicht, damit das Muster auch ohne sie stimmt
-  const { openViewer } = await import('./pd-viewer3d.js?v=66');
+  const { openViewer } = await import('./pd-viewer3d.js?v=69');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
