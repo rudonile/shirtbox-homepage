@@ -1,6 +1,6 @@
 // „Motive verschieben“: Vollbild, das Shirt liegt flach da. Motiv antippen, mit dem Finger ziehen, mit zwei Fingern oder dem
 // Regler vergrössern. Alles ohne KI. Gibt die bewegten Ebenen zurück oder null bei „Abbrechen“.
-import { fingerBild, fingerFlaeche, fingerGrenze } from './pd-ai-real.js?v=61';
+import { fingerBild, fingerFlaeche, fingerGrenze } from './pd-ai-real.js?v=63';
 
 const { W, H, mal, mitQuelle } = fingerBild;
 const el = (tag, klasse, text, eltern) => { const x = document.createElement(tag); if (klasse) x.className = klasse; if (text) x.textContent = text; eltern?.append(x); return x; };

@@ -5,13 +5,13 @@
 
 import { jsPDF } from 'jspdf';
 import { zipSync, strToU8 } from 'fflate';
-import { buildPattern, BLEED } from './pd-pattern.js?v=61';
-import { druckbogenPdf, schaerfen } from './pd-druckbogen.js?v=61';
-import { MODEL } from './pd-model.js?v=61';
-import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=61';
-import { setPngDpi } from './pd-png-dpi.js?v=61';
+import { buildPattern, BLEED } from './pd-pattern.js?v=63';
+import { druckbogenPdf, schaerfen } from './pd-druckbogen.js?v=63';
+import { MODEL } from './pd-model.js?v=63';
+import { renderPiece, canvasSizeFor, DPI } from './pd-render.js?v=63';
+import { setPngDpi } from './pd-png-dpi.js?v=63';
 
-import { pngName, pdfName, safe } from './pd-names.js?v=61';
+import { pngName, pdfName, safe } from './pd-names.js?v=63';
 
 function makeCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
