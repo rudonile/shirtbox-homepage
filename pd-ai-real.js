@@ -16,19 +16,19 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './pd-config.js?v=72';
-import { buildPattern } from './pd-pattern.js?v=72';
-import { parseIdea } from './pd-ai.js?v=72';
-import { MODEL, txt } from './pd-model.js?v=72';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './pd-schutz.js?v=72';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './pd-wunsch.js?v=72';
-import { shirtFarbe, farbAenderung, leereSeite } from './pd-farbe.js?v=72';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './pd-erhalt.js?v=72';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './pd-masse.js?v=72';
-import { setzeText } from './pd-schriftart.js?v=72';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './pd-hals.js?v=72';
-import { bogen, nurStil, ersterText, schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './pd-schrift.js?v=72';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './pd-motive.js?v=72';
+import { CONFIG } from './pd-config.js?v=73';
+import { buildPattern } from './pd-pattern.js?v=73';
+import { parseIdea } from './pd-ai.js?v=73';
+import { MODEL, txt } from './pd-model.js?v=73';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './pd-schutz.js?v=73';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './pd-wunsch.js?v=73';
+import { shirtFarbe, farbAenderung, leereSeite } from './pd-farbe.js?v=73';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './pd-erhalt.js?v=73';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './pd-masse.js?v=73';
+import { setzeText } from './pd-schriftart.js?v=73';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './pd-hals.js?v=73';
+import { bogen, nurStil, ersterText, schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './pd-schrift.js?v=73';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './pd-motive.js?v=73';
 
 const W = 1536;
 const H = 1024;
@@ -1452,10 +1452,11 @@ function cropLayer(map, scharf = []) {
 }
 
 // Aufschrift auf einem Ärmel: liegt nie im Ärmelbild der KI, sondern wird immer scharf und genau zentriert darübergelegt
-function aermelSchrift({ seite, bild }, pl, pattern) {
+function aermelSchrift({ seite, bild, mm }, pl, pattern) {
+  // mm = vom Kunden verschoben oder gedreht: Lage in Millimetern auf dem Ärmel
+  if (mm) { const [x, y] = pl.place(mm[4], mm[5]); return { seite, quelle: { bild, x: 0, y: 0 }, m: [...mm.slice(0, 4).map((v) => v * pl.k), x, y] }; }
   const p = pattern.pieces.find((x) => x.id === seite);
-  const hoch = bild.height > bild.width;
-  const f = Math.min((hoch ? 60 : 200) / bild.width, (hoch ? 190 : 60) / bild.height) * pl.k;
+  const f = Math.min(200 / bild.width, 60 / bild.height) * pl.k;
   const [x, y] = pl.place(0, (p.cut[p.lm.top][1] + p.cut[p.lm.hemL][1]) / 2);
   return { seite, quelle: { bild, x: 0, y: 0 }, m: [f, 0, 0, f, x - (bild.width * f) / 2, y - (bild.height * f) / 2] };
 }
@@ -1468,6 +1469,8 @@ function buildDesign(state, pattern, wish) {
   // Nur Schriftzüge, über denen nichts anderes mehr liegt
   const scharf = [];
   for (let i = (state.ebenen || []).length - 1; i >= 0 && state.ebenen[i].schrift && state.ebenen[i].quelle; i--) scharf.unshift(state.ebenen[i]);
+  // Durchsichtige Schrift darf nicht doppelt liegen (einmal im Bild, einmal scharf darüber)
+  const bild = state.grund && scharf.some((e) => e.durchsichtig) ? legeZusammen(state.grund, state.ebenen.filter((e) => !scharf.includes(e)), pattern) : state.body;
   return {
     source: 'ai',
     idea,
@@ -1475,8 +1478,8 @@ function buildDesign(state, pattern, wish) {
     trim: idea.trim, // null = Kragen & Knopfleiste in Grundfarbe
     ai: state,
     layers: {
-      front: cropLayer({ front: { img: state.body, pl: bodyL.front } }, scharf),
-      back: cropLayer({ back: { img: state.body, pl: bodyL.back } }, scharf),
+      front: cropLayer({ front: { img: bild, pl: bodyL.front } }, scharf),
+      back: cropLayer({ back: { img: bild, pl: bodyL.back } }, scharf),
       sleeve: cropLayer({ sleeve_l: { img: state.sleeves, pl: slL.sleeve_l }, sleeve_r: { img: state.sleeves, pl: slL.sleeve_r } }, (state.aermelText || []).map((t) => aermelSchrift(t, slL[t.seite], pattern))),
       collar: null,
       placket: null,
@@ -2416,7 +2419,7 @@ function legeSchrift(gerade, seite, auftrag, pattern, size) {
   const k = schriftKasten(pattern, seite, auftrag, bild.width / bild.height, size);
   const f = k.w / bild.width;
   const worte = [...new Set([...nomen('Schrift'), ...nomen(auftrag.text)])];
-  const e = { text: `Schriftzug „${auftrag.text}“`, worte, kopf: worte, seite, schrift: { text: auftrag.text, ...(auftrag.rund ? { rund: true } : {}) }, flach: auftrag.rund ? gerade : null, quelle: { bild, x: 0, y: 0 } };
+  const e = { text: `Schriftzug „${auftrag.text}“`, worte, kopf: worte, seite, schrift: { text: auftrag.text, ...(auftrag.rund ? { rund: true } : {}), ...(auftrag.lr ? { lr: auftrag.lr } : {}) }, flach: auftrag.rund ? gerade : null, quelle: { bild, x: 0, y: 0 } };
   return zeichneEbene(e, [f, 0, 0, f, k.x - k.w / 2, k.y - k.h / 2], pattern);
 }
 // Neue Schriftzüge auf ein Design setzen
@@ -2524,9 +2527,10 @@ export async function aiNewDesign({ prompt, logoImg, size = '', onStep = () => {
 // ---------- Motive mit dem Finger verschieben (pd-schieben.js) ----------
 export const fingerDesign = (design, onStep) => inEbenen(design, { ki: true, onStep });
 export const fingerBild = { W, H, mal, mitQuelle };
-export function fingerFlaeche(seite) {
+export function fingerFlaeche(seite, rf = false) {
   const pattern = buildPattern('M');
   const i = NAMEN.indexOf(seite);
+  if (i < 0) { const pl = sleeveLayout(pattern, rf)[seite]; return { aermel: true, R: { x: pl.ox, y: pl.oy, w: pl.w, h: pl.h }, umriss: pattern.pieces.find((p) => p.id === seite).cut.map(([x, y]) => pl.place(x, y)), lm: null, pxProMm: pl.k, leiste: null }; }
   const pl = bodyLayout(pattern)[seite];
   const piece = pattern.pieces.find((p) => p.id === seite);
   // Knopfleiste (32 × 148 mm) bzw. Reissverschluss (14 × 140 mm) vorne: liegt über dem Druck
@@ -2541,16 +2545,43 @@ export function fingerFlaeche(seite) {
   return { R: bodyRects(pattern)[i], umriss: piece.cut.map(([x, y]) => pl.place(x, y)), lm: piece.lm, pxProMm: pl.k, leiste };
 }
 // ---------- Aufschrift-Felder (pd-anschrift.js) ----------
-const senkrecht = (bild) => { const c = document.createElement('canvas'); c.width = bild.height; c.height = bild.width; const x = c.getContext('2d'); x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(bild, 0, 0); return c; };
+// Aufschriften auf den Ärmeln als bewegliche Ebenen für das Verschiebe-Fenster
+export function aermelEbenen(design) {
+  const pattern = buildPattern('M');
+  const L = sleeveLayout(pattern, !!design.ai.rf);
+  return (design.ai.aermelText || []).map((t) => ({ ...aermelSchrift(t, L[t.seite], pattern), aermel: t, pl: L[t.seite], schrift: { text: t.text } }));
+}
+// Neues Schriftbild genau dorthin, wo das alte liegt: gleiche Mitte, gleiche Buchstabenhöhe, gleich gedreht
+function gleicheLage(alt, bild) {
+  const { quelle: q, m } = alt;
+  const mi = [q.x + q.bild.width / 2, q.y + q.bild.height / 2];
+  const X = m[0] * mi[0] + m[2] * mi[1] + m[4];
+  const Y = m[1] * mi[0] + m[3] * mi[1] + m[5];
+  const f = q.bild.height / bild.height;
+  const n = m.slice(0, 4).map((v) => v * f);
+  return [...n, X - n[0] * (bild.width / 2) - n[2] * (bild.height / 2), Y - n[1] * (bild.width / 2) - n[3] * (bild.height / 2)];
+}
+// So weit um die eigene Mitte verkleinern, bis alles auf dem Teil liegt
+function einpassen(e, m) {
+  const { bild, x, y } = e.quelle;
+  const c = [x + bild.width / 2, y + bild.height / 2];
+  const klein = (f) => { const n = m.slice(0, 4).map((v) => v * f); return [...n, m[0] * c[0] + m[2] * c[1] + m[4] - n[0] * c[0] - n[2] * c[1], m[1] * c[0] + m[3] * c[1] + m[5] - n[1] * c[0] - n[3] * c[1]]; };
+  const ragt = randPruefer(e);
+  let f = 1;
+  while (f > 0.3 && ragt(klein(f)) > 0.004) f -= 0.03;
+  return klein(f);
+}
 // Schrift, die zu einem Feld gehört: die selbst gesetzte, sonst die erste auf dieser Seite (aus dem Wunsch)
 const feldEbene = (ebenen, seite) => { const s = (ebenen || []).filter((e) => e.schrift && e.seite === seite); return s.find((e) => e.feld) || s[0] || null; };
 export function anschriftVon(design) {
   const a = design.ai.anschrift;
   const felder = {};
-  for (const s of NAMEN) { const e = feldEbene(design.ai.ebenen, s); if (e) felder[s] = { text: e.schrift.text, form: e.schrift.rund ? 'rund' : e.schrift.senkrecht ? 'senkrecht' : 'gerade' }; }
+  for (const s of NAMEN) { const e = feldEbene(design.ai.ebenen, s); if (e) felder[s] = { text: e.schrift.text, form: e.schrift.rund ? 'rund' : 'gerade' }; }
   for (const t of design.ai.aermelText || []) felder[t.seite] = { text: t.text, form: t.form };
-  return { art: a?.art, farbe: a?.farbe, felder };
+  return { art: a?.art, farbe: a?.farbe, effekt: a?.effekt, deck: a?.deck, felder };
 }
+// Lage im Ärmelbild → Millimeter auf dem Ärmel
+function aermelMm(m, pl) { const [x0, y0] = pl.place(0, 0); return [...m.slice(0, 4).map((v) => v / pl.k), (m[4] - x0) / pl.k, (m[5] - y0) / pl.k]; }
 // Alle vier Felder aufs Shirt setzen, sofort und ohne KI. Leeres Feld = dort keine Aufschrift
 export async function setzeAnschrift(design, daten, size = '') {
   const pattern = buildPattern('M');
@@ -2558,7 +2589,8 @@ export async function setzeAnschrift(design, daten, size = '') {
   const grund = st.grund;
   const unruhig = st.ebenen.some((e) => e.voll);
   const farbe = daten.farbe || (hell(grund) < 140 ? '#ffffff' : '#101010');
-  const male = (text, rand) => setzeText(text, { art: daten.art, fett: true, kursiv: false, rand, farbe }, grund);
+  const { effekt = '', deck = 1 } = daten;
+  const male = (text, rand) => setzeText(text, { art: daten.art, fett: true, kursiv: false, rand, farbe, effekt, deck }, grund);
   let ebenen = st.ebenen;
   for (const seite of NAMEN) {
     const { text, form } = daten.felder[seite];
@@ -2566,10 +2598,9 @@ export async function setzeAnschrift(design, daten, size = '') {
     ebenen = ebenen.filter((e) => e !== alt);
     if (!text) continue;
     const rund = form === 'rund';
-    const hoch = form === 'senkrecht';
     const vorne = seite === 'front';
-    const auftrag = { text, stil: '', zone: vorne ? 'brust' : 'schulter', lr: '', rund, senkrecht: hoch, mass: vorne && !hoch ? (rund ? [280, 190] : [280, 75]) : null };
-    const lege = (b) => legeSchrift(hoch ? senkrecht(b) : b, seite, auftrag, pattern, size);
+    const auftrag = { text, stil: '', zone: vorne ? 'brust' : 'schulter', lr: '', rund, mass: vorne ? (rund ? [280, 190] : [280, 75]) : null };
+    const lege = (b) => legeSchrift(b, seite, auftrag, pattern, size);
     let bild = (await male(text, unruhig)).bild;
     let e = lege(bild);
     if (!unruhig) {
@@ -2581,31 +2612,41 @@ export async function setzeAnschrift(design, daten, size = '') {
       for (let y = k.y; y < k.y + k.h; y += 2) for (let x = k.x; x < k.x + k.w; x += 2) { alle++; if (a[y * W + x] > 0.3) n++; }
       if (n > alle * 0.08) { bild = (await male(text, true)).bild; e = lege(bild); }
     }
-    const gleich = alt?.feld && gleicherText(alt.schrift.text, text) && !!alt.schrift.rund === rund && !!alt.schrift.senkrecht === hoch;
-    if (gleich && alt.quelle) {
-      // Nur Schriftart oder Farbe neu: bleibt dort und so gross, wie der Kunde sie hingeschoben hat
-      const f = (alt.quelle.bild.height * alt.m[3]) / e.quelle.bild.height;
-      const mi = [alt.m[0] * (alt.quelle.x + alt.quelle.bild.width / 2) + alt.m[4], alt.m[3] * (alt.quelle.y + alt.quelle.bild.height / 2) + alt.m[5]];
-      const m0 = [f, 0, 0, f, mi[0] - (e.quelle.bild.width * f) / 2, mi[1] - (e.quelle.bild.height * f) / 2];
-      const klein = [f / 2, 0, 0, f / 2, mi[0] - (e.quelle.bild.width * f) / 4, mi[1] - (e.quelle.bild.height * f) / 4];
-      e = zeichneEbene(e, fingerGrenze(e, klein, m0), pattern);
-    }
-    ebenen = [...ebenen, { ...e, feld: true, schrift: { ...e.schrift, ...(hoch ? { senkrecht: true } : {}) } }];
+    // Von Hand verschoben, gedreht oder im Wunsch an einen bestimmten Ort bestellt: Die Schrift bleibt dort
+    const bleibt = !!alt?.quelle && !!alt.schrift.rund === rund && (alt.vonHand || !!alt.schrift.lr || !alt.feld);
+    if (bleibt) e = zeichneEbene(e, einpassen(e, gleicheLage(alt, e.quelle.bild)), pattern);
+    ebenen = [...ebenen, { ...e, feld: true, schrift: { ...e.schrift, ...(bleibt && alt.schrift.lr ? { lr: alt.schrift.lr } : {}) }, vonHand: bleibt && !!alt.vonHand, durchsichtig: deck < 1 }];
   }
   const aermelText = [];
   for (const seite of ['sleeve_l', 'sleeve_r']) {
     const { text, form } = daten.felder[seite];
     if (!text) continue;
     const { bild } = await male(text, unruhig);
-    aermelText.push({ seite, text, form, bild: form === 'senkrecht' ? senkrecht(bild) : bild });
+    const t = { seite, text, form, bild };
+    const alt = aermelEbenen(design).find((x) => x.seite === seite && x.aermel.mm);
+    if (alt) { const e = { ...alt, quelle: { bild, x: 0, y: 0 } }; t.mm = aermelMm(einpassen(e, gleicheLage(alt, bild)), alt.pl); }
+    aermelText.push(t);
   }
-  return { ...ausEbenen({ ...st, ebenen, zuletzt: -1, anschrift: { art: daten.art, farbe: daten.farbe }, aermelText }, pattern), trim: design.trim, idea: design.idea };
+  return { ...ausEbenen({ ...st, ebenen, zuletzt: -1, anschrift: { art: daten.art, farbe: daten.farbe, effekt, deck }, aermelText }, pattern), trim: design.trim, idea: design.idea };
 }
 // Hat der Kunde in der 3D-Ansicht auf eine Schrift getippt? u/v = Stelle auf dem Schnittteil (0…1) → Nummer der Ebene oder -1
 export function schriftBei(design, seite, u, v) {
   const ebenen = design.ai?.ebenen || [];
-  if (!NAMEN.includes(seite)) return -1;
   const pattern = buildPattern('M');
+  if (/^sleeve_/.test(seite)) {
+    const arm = aermelEbenen(design);
+    const i = arm.findIndex((e) => e.seite === seite);
+    if (i < 0) return -1;
+    const { m, pl, quelle: { bild } } = arm[i];
+    const sb = pattern.pieces.find((p) => p.id === seite).bounds;
+    const [px, py] = pl.place(sb.minX + u * sb.w, sb.minY + v * sb.h);
+    const det = m[0] * m[3] - m[1] * m[2];
+    const qx = (m[3] * (px - m[4]) - m[2] * (py - m[5])) / det;
+    const qy = (m[0] * (py - m[5]) - m[1] * (px - m[4])) / det;
+    const l = 16 / Math.hypot(m[0], m[1]);
+    return qx > -l && qy > -l && qx < bild.width + l && qy < bild.height + l ? ebenen.length + i : -1;
+  }
+  if (!NAMEN.includes(seite)) return -1;
   const b = pattern.pieces.find((p) => p.id === seite).bounds;
   const [x, y] = bodyLayout(pattern)[seite].place(b.minX + u * b.w, b.minY + v * b.h);
   for (let i = ebenen.length - 1; i >= 0; i--) {
@@ -2617,18 +2658,11 @@ export function schriftBei(design, seite, u, v) {
 }
 // Nach dem Loslassen: Ragt das Motiv über den Zuschnitt hinaus, rückt es so weit zurück, wie nötig. alt/neu = Lage vorher/nachher
 export function fingerGrenze(e, alt, neu) {
-  const pattern = buildPattern('M');
-  const pl = bodyLayout(pattern)[e.seite];
-  const form = pieceMask(pattern, [pl]);
-  const { bild, x: qx, y: qy } = e.quelle;
-  const d = bild.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, bild.width, bild.height).data;
-  const k = e.schrift ? 18 : 4; // Schrift bleibt auch von der Naht weg, damit kein Buchstabe eingenäht wird
-  const pts = [];
-  const s = Math.max(2, Math.round(Math.min(bild.width, bild.height) / 40));
-  for (let y = 0; y < bild.height; y += s) for (let x = 0; x < bild.width; x += s) if (d[(y * bild.width + x) * 4 + 3] > 100) pts.push([x + qx, y + qy]);
-  const aussen = (m) => { let n = 0; for (const [x, y] of pts) { const X = Math.round(m[0] * x + m[2] * y + m[4]); const Y = Math.round(m[1] * x + m[3] * y + m[5]); if (X < k || Y < k || X >= W - k || Y >= H - k || form[(Y * W + X - k) * 4] < 128 || form[(Y * W + X + k) * 4] < 128 || form[((Y - k) * W + X) * 4] < 128 || form[((Y + k) * W + X) * 4] < 128) n++; } return n / (pts.length || 1); };
+  const aussen = randPruefer(e);
   const erlaubt = e.hinten ? 1 : Math.max(0.004, aussen(alt));
   if (aussen(neu) <= erlaubt) return neu;
+  // Gedreht: nie zwischen zwei Winkeln mischen (das verzerrt), sondern etwas kleiner machen
+  if (Math.abs(Math.atan2(alt[1], alt[0]) - Math.atan2(neu[1], neu[0])) > 1e-4) return einpassen(e, neu);
   const misch = (q) => alt.map((v, i) => v + (neu[i] - v) * q);
   let q = 1;
   while (q > 0 && aussen(misch(q)) > erlaubt) q -= 0.02;
@@ -2638,12 +2672,27 @@ export function fingerGrenze(e, alt, neu) {
   if (nurLage) for (const k of [4, 5]) for (let n = 0; n < 50; n++) { const v = [...m]; v[k] += (neu[k] - m[k]) * 0.1; if (Math.abs(v[k] - m[k]) < 0.3 || aussen(v) > erlaubt) break; m = v; }
   return m;
 }
+// → Funktion: Anteil der Buchstaben/Motivpunkte, die bei Lage m ausserhalb des Zuschnitts liegen
+function randPruefer(e) {
+  const pattern = buildPattern('M');
+  const pl = e.pl || bodyLayout(pattern)[e.seite];
+  const form = pieceMask(pattern, [pl]);
+  const { bild, x: qx, y: qy } = e.quelle;
+  const d = bild.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, bild.width, bild.height).data;
+  const k = e.schrift ? 18 : 4; // Schrift bleibt auch von der Naht weg, damit kein Buchstabe eingenäht wird
+  const pts = [];
+  const s = Math.max(2, Math.round(Math.min(bild.width, bild.height) / 40));
+  for (let y = 0; y < bild.height; y += s) for (let x = 0; x < bild.width; x += s) if (d[(y * bild.width + x) * 4 + 3] > (e.schrift ? 30 : 100)) pts.push([x + qx, y + qy]);
+  return (m) => { let n = 0; for (const [x, y] of pts) { const X = Math.round(m[0] * x + m[2] * y + m[4]); const Y = Math.round(m[1] * x + m[3] * y + m[5]); if (X < k || Y < k || X >= W - k || Y >= H - k || form[(Y * W + X - k) * 4] < 128 || form[(Y * W + X + k) * 4] < 128 || form[((Y - k) * W + X) * 4] < 128 || form[((Y + k) * W + X) * 4] < 128) n++; } return n / (pts.length || 1); };
+}
 // Fertig: aus den bewegten Motiven das Design bauen
 export function fingerFertig(design, ebenen) {
   const pattern = buildPattern('M');
   const st = design.ai;
-  const neu = ebenen.map(({ neu: m, gefaerbt, ...e }) => (m && (gefaerbt || m.some((v, i) => Math.abs(v - e.m[i]) > 1e-6)) ? zeichneEbene(e, m, pattern) : e));
-  return { ...ausEbenen({ ...st, ebenen: neu, zuletzt: -1 }, pattern), trim: design.trim, idea: design.idea };
+  const bewegt = (e) => e.neu && e.neu.some((v, i) => Math.abs(v - e.m[i]) > 1e-6);
+  const aermelText = ebenen.filter((e) => e.aermel).map((e) => (bewegt(e) ? { ...e.aermel, mm: aermelMm(e.neu, e.pl) } : e.aermel));
+  const neu = ebenen.filter((e) => !e.aermel).map((e) => { const { neu: m, ...r } = e; return bewegt(e) ? { ...zeichneEbene(r, m, pattern), ...(r.schrift ? { vonHand: true } : {}) } : r; });
+  return { ...ausEbenen({ ...st, ebenen: neu, aermelText, zuletzt: -1 }, pattern), trim: design.trim, idea: design.idea };
 }
 
 // Änderung an einem bestehenden KI-Design: nur das Gewünschte ändern

@@ -18,6 +18,7 @@
     sessionStorage.removeItem('shirtbox-order-pending');
     for (const key of ['shirtbox-order-fields','shirtbox-design-order-details']) sessionStorage.removeItem(key);
     try { window.ShirtboxDesignTransfer?.clear?.().catch(console.error); } catch(e) { console.error(e); }
+    try { sessionStorage.removeItem('shirtbox-designer-zurueck'); indexedDB.deleteDatabase('shirtbox-designer-stand'); } catch(e) { console.error(e); }
     try { sessionStorage.setItem('shirtbox-order-completed', String(Date.now())); } catch(e) {}
   }
   if (Number.isInteger(menge) && menge >= 1 && menge <= api.MAX_TOTAL) {

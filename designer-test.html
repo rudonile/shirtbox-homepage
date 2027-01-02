@@ -8,7 +8,7 @@
   <link href="shirtbox-icon.svg" rel="icon" type="image/svg+xml"/>
   <link href="shirtbox.css?v=20261025-raster" rel="stylesheet"/>
   <link href="marke.css?v=20261025-raster" rel="stylesheet"/>
-  <link rel="stylesheet" href="dt-styles.css?v=72" />
+  <link rel="stylesheet" href="dt-styles.css?v=73" />
   <link rel="stylesheet" href="shirtbox-catch.css?v=5" />
   <script type="importmap">
     {
@@ -28,6 +28,13 @@
 
   <main class="flow">
     <p style="margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#ffd24a;color:#111;font-weight:800;text-align:center">TESTSEITE: neuer KI-Designer. Bitte hier nichts bestellen.</p>
+    <!-- So geht's: zuerst das Design, danach die Aufschrift (zeigeWeg in der App markiert, wo man gerade ist) -->
+    <ol id="weg" class="weg" aria-label="So geht’s">
+      <li><b>1</b> <span>Grösse</span></li>
+      <li><b>2</b> <span>Design</span></li>
+      <li><b>3</b> <span>Aufschrift</span></li>
+      <li><b>4</b> <span>Bestellen</span></li>
+    </ol>
     <div id="again" class="again" hidden>
       ✔ <span id="againText"></span> Sie gestalten jetzt ein weiteres Polo – wieder mit Grösse, Design und Bestellen.
       <a id="cartLink" class="cartLink" href="bestellen.html" hidden>🛒 Zur Bestellung</a>
@@ -62,7 +69,8 @@
     <!-- 2 Design -->
     <section id="stepDesign" class="step locked" aria-disabled="true">
       <h2><span class="num">2</span> <span id="designTitle">Design beschreiben</span></h2>
-      <p id="designHint" class="hint">Beschreiben Sie Ihr Wunsch-Polo – schreiben oder sprechen. Farben, Motive, Texte, Nummern: alles, was Sie möchten.</p>
+      <p id="designHint" class="hint">Beschreiben Sie Ihr Wunsch-Polo – schreiben oder sprechen: Farben, Motive, Muster, Hintergrund.</p>
+      <p id="textTipp" class="textTipp"><b>✏️ Namen und Texte bitte noch nicht hier.</b> Die setzen Sie gleich danach selbst aufs Shirt: mit eigener Schriftart, Farbe und Platz.</p>
       <div class="keywordBox" id="keywordBox">
         <textarea id="prompt" rows="5" placeholder=" " autocomplete="off" aria-label="Wie soll Ihr Polo aussehen?"></textarea>
         <span class="keywordIcons">
@@ -135,7 +143,7 @@
 
     <!-- 3 Bestellen -->
     <section id="stepOrder" class="step locked" aria-disabled="true">
-      <h2><span class="num">3</span> Bestellen</h2>
+      <h2><span class="num">4</span> Bestellen</h2>
       <p class="hint">Zufrieden? Dann legen Sie Ihr Polo in die Bestellung. Dort geben Sie Ihre Adresse ein.</p>
       <div id="mengen" class="mengen" hidden>
         <h3>Grössen und Stückzahl</h3>
@@ -152,10 +160,10 @@
     </div>
   </main>
 
-  <script defer src="design-uebernahme.js?v=20270101-groessen"></script>
+  <script defer src="design-uebernahme.js?v=20270102-zurueck2"></script>
   <script defer src="navigation.js?v=20261114-hochformat-2"></script>
-  <script defer src="dt-language.js?v=g2-20270102-halbrund"></script>
+  <script defer src="dt-language.js?v=g2-20270102-drehen"></script>
   <script defer src="shirtbox-catch.js?v=6"></script>
-  <script type="module" src="dt-app.js?v=72"></script>
+  <script type="module" src="dt-app.js?v=73"></script>
 </body>
 </html>

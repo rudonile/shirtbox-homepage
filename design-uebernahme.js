@@ -58,7 +58,7 @@
   const form=document.getElementById('bestellung');if(!form)return;
   // Polo-Designer: Die Grösse wurde im Designer gewählt und ist fest (das Schnittmuster ist dafür erstellt).
   // Nur die Stückzahl bleibt wählbar. „Weiterbearbeiten“ führt zurück in den Polo-Designer (neues Polo).
-  function fixSize(input,sizes,designer,model,gespeichert){
+  function fixSize(input,sizes,designer,model,gespeichert,nummer){
     const N=model==='tshirt'?'T-Shirt':model==='zip'?'Zip-Shirt':'Polo';
     const card=input.closest('.order-design');if(!card)return;
     window.ShirtboxOrderDesigns.setSizes(input,sizes,gespeichert);
@@ -70,15 +70,17 @@
     }
     const add=card.querySelector('.add-size');if(add)add.hidden=true;
     const title=card.querySelector('.design-title');const tn=title&&[...title.childNodes].find(n=>n.nodeType===3&&/Shirt/.test(n.textContent));if(tn&&N==='Polo')tn.textContent=tn.textContent.replace(/Shirt/,'Polo');
-    for(const a of card.querySelectorAll('.order-inline-edit,.design-heading-edit')){a.href=designer||'polo-designer.html';a.textContent='➕ Weiteres '+N+' gestalten';}
+    // nummer: Der Designer hat seinen Stand gesichert -> zurück auf genau den gleichen Bildschirm. neu=1: leerer Designer
+    const ziel=designer||(model&&model!=='polo'?'polo-designer.html?modell='+model:'polo-designer.html'),mit=p=>ziel+(ziel.includes('?')?'&':'?')+p;
+    for(const a of card.querySelectorAll('.order-inline-edit,.design-heading-edit')){a.href=mit(nummer?'design='+nummer:'neu=1');a.textContent=nummer?'✏️ Zurück zu diesem Design':'➕ Weiteres '+N+' gestalten';}
     let note=card.querySelector('.polo-size-note');
     if(!note){note=document.createElement('p');note.className='polo-size-note';note.style.cssText='font-size:14px;font-weight:700;margin:8px 0';card.querySelector('.design-size-list').append(note);}
     note.textContent=rows.length>1?'Gleiches Design in mehreren Grössen. Die Stückzahl können Sie hier noch ändern.':`Grösse ${rows[0].querySelector('select').value} – im Designer festgelegt. Die Stückzahl können Sie hier noch ändern.`;
     rows[0].querySelector('select').dispatchEvent(new Event('change',{bubbles:true}));
     try{sessionStorage.setItem('shirtbox-polo-bestellung','1');}catch{}
     const more=document.querySelector('a.order-more');
-    if(more&&N!=='Polo'){more.href=designer||'polo-designer.html?modell='+model;if(N==='Zip-Shirt')more.textContent='+ Weiteres Zip-Shirt gestalten';}
-    else if(more&&!document.querySelector('a.order-more-polo')){const p=more.cloneNode(false);p.className='order-more order-more-polo';p.href=designer||'polo-designer.html';p.textContent='+ Weiteres '+N+' gestalten';p.style.marginLeft='10px';more.after(p);}
+    if(more&&N!=='Polo'){more.href=mit('neu=1');more.textContent='+ Weiteres '+N+' gestalten';}
+    else if(more&&!document.querySelector('a.order-more-polo')){const p=more.cloneNode(false);p.className='order-more order-more-polo';p.href=mit('neu=1');p.textContent='+ Weiteres '+N+' gestalten';p.style.marginLeft='10px';more.after(p);}
   }
   function note(text,error=false){const el=document.getElementById('design-transfer-status');if(!el)return;el.textContent=text;el.hidden=!text;el.style.color=error?'#b91c1c':'#166534';el.style.fontWeight='700';}
   // Sofort lesen: order-persistence.js und das Einfügen der Designs überschreiben diese Angaben gleich danach.
@@ -109,7 +111,7 @@
         window.ShirtboxOrderDesigns.attachOriginals(input,item.originals||[],item.placement||'');
         window.ShirtboxOrderDesigns.attachSidePrints(input,item.sidePrints||null,!!item.uploadOnly);
         window.ShirtboxOrderDesigns.restoreDetails?.(input,number);
-        if(item.fixedSize)fixSize(input,item.fixedSizes||[{size:item.fixedSize,quantity:1}],item.designer,item.model,details[number]?.rows);
+        if(item.fixedSize)fixSize(input,item.fixedSizes||[{size:item.fixedSize,quantity:1}],item.designer,item.model,details[number]?.rows,item.stand?number:0);
       }
       note(saved.dropped?'Ein früher fehlerhaft gespeichertes Design wurde entfernt. Ihre übrigen Shirts sind in der Bestellung.':'');
       document.getElementById('design-list')?.scrollIntoView({block:'start',behavior:'smooth'});

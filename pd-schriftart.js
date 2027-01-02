@@ -31,7 +31,7 @@ const hell = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
 const nah = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 170;
 export const rgb = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
 
-// stil = { art, fett, kursiv, rand, farbe: '#rrggbb' }, grund = Shirtfarbe [r, g, b]
+// stil = { art, fett, kursiv, rand, farbe: '#rrggbb', effekt: '' | 'rand' | 'schatten' | 'umriss', deck: 0.3 … 1 (1 = deckend) }, grund = Shirtfarbe [r, g, b]
 // → { bild, rand } (rand = Breite der Kontur in Pixeln, sie zählt nicht zur Schriftgrösse)
 export async function setzeText(text, stil, grund) {
   const art = ARTEN.find((a) => a.id === stil.art) || ARTEN[0];
@@ -47,8 +47,10 @@ export async function setzeText(text, stil, grund) {
   const farbe = rgb(stil.farbe);
   const dick = stil.fett && !art.fett ? fs * 0.045 : 0;
   // Farbe fast wie das Shirt: ohne Kontur wäre die Schrift unsichtbar
-  const kontur = stil.rand || nah(farbe, grund) ? Math.round(fs * 0.055) : 0;
-  const luft = Math.ceil(dick + kontur + 6);
+  const umriss = stil.effekt === 'umriss'; // hohle Buchstaben
+  const schatten = stil.effekt === 'schatten' ? Math.round(fs * 0.06) : 0;
+  const kontur = umriss || stil.rand || stil.effekt === 'rand' || nah(farbe, grund) ? Math.round(fs * 0.055) : 0;
+  const luft = Math.ceil(dick + kontur + schatten + 6);
   const schraeg = stil.kursiv ? 0.2 : 0;
   const auf = m.actualBoundingBoxAscent;
   const ab = m.actualBoundingBoxDescent;
@@ -59,13 +61,32 @@ export async function setzeText(text, stil, grund) {
   ctx.font = font();
   ctx.lineJoin = 'round';
   ctx.setTransform(1, 0, -schraeg, 1, luft + li + schraeg * Math.max(0, ab), luft + auf);
+  if (schatten) {
+    // Schlagschatten schräg nach unten: auf dunklen Shirts hell, sonst dunkel
+    ctx.save();
+    ctx.translate(schatten, schatten);
+    ctx.fillStyle = ctx.strokeStyle = hell(grund) < 90 ? '#8c8c8c' : '#101010';
+    ctx.lineWidth = 2 * (kontur + dick / 2);
+    if (ctx.lineWidth && (kontur || dick)) ctx.strokeText(text, 0, 0);
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  }
   if (kontur) {
     ctx.lineWidth = 2 * (kontur + dick / 2);
-    ctx.strokeStyle = hell(farbe) > 128 ? '#101010' : '#ffffff';
+    ctx.strokeStyle = umriss ? stil.farbe : hell(farbe) > 128 ? '#101010' : '#ffffff';
     ctx.strokeText(text, 0, 0);
   }
   ctx.fillStyle = stil.farbe;
-  if (dick) { ctx.lineWidth = dick; ctx.strokeStyle = stil.farbe; ctx.strokeText(text, 0, 0); }
-  ctx.fillText(text, 0, 0);
+  if (umriss) { ctx.globalCompositeOperation = 'destination-out'; ctx.fillText(text, 0, 0); ctx.globalCompositeOperation = 'source-over'; }
+  else if (dick) { ctx.lineWidth = dick; ctx.strokeStyle = stil.farbe; ctx.strokeText(text, 0, 0); }
+  if (!umriss) ctx.fillText(text, 0, 0);
+  if (stil.deck && stil.deck < 1) {
+    // Durchsichtig: der ganze Schriftzug gleichmässig, das Motiv darunter scheint durch
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = `rgba(0,0,0,${stil.deck})`;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.globalCompositeOperation = 'source-over';
+  }
   return { bild: c, rand: luft - dick / 2 };
 }

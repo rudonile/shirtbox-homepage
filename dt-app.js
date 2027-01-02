@@ -4,17 +4,18 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './dt-pattern.js?v=72';
-import { renderPiece, layoutPieces } from './dt-render.js?v=72';
-import { generateDesign, changeDesign } from './dt-ai.js?v=72';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=72';
-import { MODEL, txt } from './dt-model.js?v=72';
-import { schutzFilter } from './dt-schutz.js?v=72';
-import { textImWunsch } from './dt-schrift.js?v=72';
-import { baueAnschrift, FELDER } from './dt-anschrift.js?v=72';
-import { startStage } from './dt-buehne.js?v=72';
-import { sperren, entsperren } from './dt-sperre.js?v=72';
-import { einpacken, auspacken } from './dt-versionen.js?v=72';
+import { buildPattern } from './dt-pattern.js?v=73';
+import { renderPiece, layoutPieces } from './dt-render.js?v=73';
+import { generateDesign, changeDesign } from './dt-ai.js?v=73';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=73';
+import { MODEL, txt } from './dt-model.js?v=73';
+import { schutzFilter } from './dt-schutz.js?v=73';
+import { textImWunsch } from './dt-schrift.js?v=73';
+import { baueAnschrift, FELDER } from './dt-anschrift.js?v=73';
+import { sichere, hole, merke, gewuenscht } from './dt-stand.js?v=73';
+import { startStage } from './dt-buehne.js?v=73';
+import { sperren, entsperren } from './dt-sperre.js?v=73';
+import { einpacken, auspacken } from './dt-versionen.js?v=73';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1, mitFoto: false };
@@ -48,15 +49,22 @@ function refreshButtons() {
   if (hatSchrift()) state.mitSchrift = true;
   const schiebbar = state.design?.source === 'ai' && (state.mitFoto || hatSchrift() || schriftImBild());
   const mitText = hatSchrift() || schriftImBild();
-  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = !schiebbar; $(id).disabled = state.busy; $(id).textContent = mitText ? (state.mitFoto ? '✏️ Bild und Schrift verschieben' : '✏️ Schrift verschieben oder vergrössern') : '✋ Motive verschieben'; }
+  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = !schiebbar; $(id).disabled = state.busy; $(id).textContent = mitText ? (state.mitFoto ? '✏️ Bild und Schrift verschieben' : '✏️ Schrift verschieben, drehen, Grösse') : '✋ Motive verschieben'; }
+  zeigeWeg();
   zeigeVersionen();
   zeigeMengen();
   $('anschrift').hidden = state.design?.source !== 'ai';
   anschrift?.sperre(state.busy);
 }
 
+// Weg oben auf der Seite: 1 Grösse, 2 Design, 3 Aufschrift, 4 Bestellen
+function zeigeWeg() {
+  const jetzt = !state.size ? 0 : !state.design ? 1 : 2;
+  [...$('weg').children].forEach((li, i) => { li.classList.toggle('fertig', i < jetzt); li.classList.toggle('jetzt', i === jetzt); if (i === jetzt) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
+}
+
 // Schriftzüge, die das Programm gesetzt hat: Der Kunde kann sie wie ein Foto von Hand verschieben und vergrössern
-function hatSchrift() { return !!state.design?.ai?.ebenen?.some((e) => e.schrift); }
+function hatSchrift() { return !!(state.design?.ai?.ebenen?.some((e) => e.schrift) || state.design?.ai?.aermelText?.length); }
 // Im Wunsch steht ein Text, aber die KI hat ihn fest ins Bild gemalt: Beim ersten Antippen wird er herausgelöst
 const textCache = { wish: null, ja: false };
 function schriftImBild() {
@@ -77,7 +85,7 @@ async function onAnschrift(daten) {
   refreshButtons();
   anschrift.melde('Wird aufs Shirt gesetzt …');
   try {
-    const { setzeAnschrift, anschriftVon } = await import('./dt-ai-real.js?v=72');
+    const { setzeAnschrift, anschriftVon } = await import('./dt-ai-real.js?v=73');
     const vorher = anschriftVon(state.design).felder;
     state.design = await setzeAnschrift(state.design, daten, state.printSize);
     state.mitSchrift = true;
@@ -103,14 +111,14 @@ async function onSchieben(nummer = -1) {
   state.busy = true;
   refreshButtons();
   try {
-    const { fingerDesign, fingerFertig } = await import('./dt-ai-real.js?v=72');
-    const { schiebeFenster } = await import('./dt-schieben.js?v=72');
+    const { fingerDesign, fingerFertig } = await import('./dt-ai-real.js?v=73');
+    const { schiebeFenster } = await import('./dt-schieben.js?v=73');
     const vorher = state.design;
     const nurSchrift = !state.mitFoto || (Number.isInteger(nummer) && nummer >= 0); // ohne eigenes Foto ist nur die Schrift beweglich, sofort und ohne KI
     const melde = (t) => { status(t, 'busy'); mobilStatus(t, 'busy'); magic(true, true); };
     let basis = vorher;
     if (schriftImBild()) {
-      const { schriftTrennen } = await import('./dt-ai-real.js?v=72');
+      const { schriftTrennen } = await import('./dt-ai-real.js?v=73');
       const r = await schriftTrennen(vorher, melde);
       if (r) basis = r;
       else if (nurSchrift) {
@@ -138,7 +146,7 @@ async function onSchieben(nummer = -1) {
     const ebenen = await schiebeFenster(state.design, { nurSchrift, nummer: Number.isInteger(nummer) ? nummer : -1 });
     if (!ebenen) return;
     state.design = fingerFertig(state.design, ebenen);
-    state.schau = ebenen.find((e) => e.neu && e.schrift && e.neu.some((v, i) => Math.abs(v - e.m[i]) > 1e-6))?.seite || '';
+    state.schau = ebenen.find((e) => e.neu && (e.schrift || e.aermel) && e.neu.some((v, i) => Math.abs(v - e.m[i]) > 1e-6))?.seite || '';
     await merkeVersion(addHistory('Änderung', nurSchrift ? 'Schrift von Hand bearbeitet' : 'Motive von Hand verschoben')).catch((e) => console.error(e));
     status(nurSchrift ? 'Geändert! Die Schrift sieht jetzt genau so aus, wie Sie sie eingestellt haben.' : 'Geändert! Die Motive sitzen jetzt genau dort, wo Sie sie hingeschoben haben.');
     await showResult();
@@ -199,23 +207,27 @@ function zeigeMengen() {
 }
 
 // ---------- 1. Grösse ----------
+function nimmGroesse(size) {
+  state.size = size;
+  state.printSize = printSizeOf(size);
+  state.mengen = { [size]: 1 };
+  $('size').value = size;
+  $('size').disabled = true;
+  $('sizeOk').hidden = true;
+  $('sizeFixed').hidden = false;
+  $('sizeFixed').textContent = `✔ Ihre Grösse: ${size}`;
+  $('restart').hidden = false;
+  setStep('stepSize', 'done');
+  setStep('stepDesign', 'active');
+  refreshButtons();
+}
 function setupSize() {
   const sel = $('size');
   for (const s of ORDER_SIZES) sel.add(new Option(s, s));
   sel.addEventListener('change', () => ($('sizeOk').disabled = !sel.value));
   $('sizeOk').addEventListener('click', () => {
     if (!sel.value || state.size) return;
-    state.size = sel.value;
-    state.printSize = printSizeOf(state.size);
-    state.mengen = { [state.size]: 1 };
-    sel.disabled = true;
-    $('sizeOk').hidden = true;
-    $('sizeFixed').hidden = false;
-    $('sizeFixed').textContent = `✔ Ihre Grösse: ${state.size}`;
-    $('restart').hidden = false;
-    setStep('stepSize', 'done');
-    setStep('stepDesign', 'active');
-    refreshButtons();
+    nimmGroesse(sel.value);
     if (!wide()) $('stepDesign').scrollIntoView({ behavior: 'smooth', block: 'start' });
     setTimeout(() => $('prompt').focus({ preventScroll: true }), 400);
   });
@@ -291,10 +303,11 @@ async function holeVersion(i) {
 function switchToChangeMode() {
   $('generate').textContent = '✏️ Änderung übernehmen';
   $('designTitle').textContent = 'Design ändern';
-  $('designHint').textContent = txt('Etwas anders? Schreiben oder sprechen Sie nur die Änderung – z. B. „Schrift grösser“, „Löwe weglassen“ oder „roter Kragen“ – und tippen Sie auf „Änderung übernehmen“.');
+  $('designHint').textContent = txt('Etwas anders? Schreiben oder sprechen Sie nur die Änderung – z. B. „Löwe grösser“, „Hintergrund blau“ oder „roter Kragen“ – und tippen Sie auf „Änderung übernehmen“.');
   $('logoLabel').hidden = true;
   $('logoName').textContent = '';
   $('trimHint').hidden = true;
+  $('textTipp').innerHTML = '<b>✏️ Namen und Texte</b> setzen Sie im Feld „Aufschrift“ unter dem Shirt.';
 }
 
 // ---------- Handy: fertiges Shirt gross, darunter „Änderungen“ und „Bestellung“ ----------
@@ -517,33 +530,34 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./dt-viewer3d.js?v=72');
+  const { openViewer } = await import('./dt-viewer3d.js?v=73');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
 
-async function showResult() {
+async function showResult(scroll = null) {
   $('result').hidden = false;
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
   if ($('patternDetails').open) drawPattern(); // vor der 3D-Ansicht, damit das Muster auch ohne sie stimmt
-  const { openViewer } = await import('./dt-viewer3d.js?v=72');
+  const { openViewer } = await import('./dt-viewer3d.js?v=73');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   // Schrift direkt auf dem Shirt antippen: gleich verschieben, vergrössern oder verkleinern
-  const { schriftBei } = state.design.source === 'ai' ? await import('./dt-ai-real.js?v=72') : {};
+  const { schriftBei } = state.design.source === 'ai' ? await import('./dt-ai-real.js?v=73') : {};
   if (schriftBei && state.viewer) state.viewer.onTap = (teil, u, v) => { if (state.busy || !hatSchrift()) return; const i = schriftBei(state.design, teil, u, v); if (i >= 0) onSchieben(i); };
   // Gerade an einer Schrift gearbeitet? Dann gleich diese Seite zeigen
   const ai = state.design.ai;
   const seite = state.schau || (ai?.ebenen?.[ai.zuletzt]?.schrift ? ai.ebenen[ai.zuletzt].seite : '');
   state.schau = '';
   if (seite && state.viewer) state.viewer.setView({ back: 'hinten', sleeve_l: 'links', sleeve_r: 'rechts' }[seite] || 'vorne');
-  if (state.design.source === 'ai') anschrift?.fuelle((await import('./dt-ai-real.js?v=72')).anschriftVon(state.design));
+  if (state.design.source === 'ai') anschrift?.fuelle((await import('./dt-ai-real.js?v=73')).anschriftVon(state.design));
   const hint = $('turnHint');
-  hint.textContent = txt(hatSchrift() ? '↻ Drehen · Schrift antippen zum Verschieben' : '↻ Mit Maus oder Finger drehen – so weit Sie wollen');
+  hint.textContent = txt(hatSchrift() ? '↻ Shirt drehen · Schrift antippen und verschieben' : '↻ Mit Maus oder Finger drehen – so weit Sie wollen');
   hint.classList.remove('gone');
   $('viewer').addEventListener('pointerdown', () => setTimeout(() => hint.classList.add('gone'), 2500), { once: true });
-  if (!wide()) $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (scroll !== null) scrollTo(0, scroll);
+  else if (!wide()) $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function drawPattern() {
@@ -580,7 +594,7 @@ async function onOrder() {
   prog.removeAttribute('value');
   const os = $('orderStatus');
   try {
-    await addToOrder({ design: state.design, sizes: gewaehlt(), prompt: state.prompt, snapshot: state.viewer ? () => state.viewer.snapshot() : null, onProgress: (t) => { setStatus(os, t, 'busy'); mobilStatus('Ihre Bestellung wird vorbereitet …', 'busy'); } });
+    await addToOrder({ design: state.design, sizes: gewaehlt(), prompt: state.prompt, ersetzt: state.bestellt || 0, sichern: sichereStand, snapshot: state.viewer ? () => state.viewer.snapshot() : null, onProgress: (t) => { setStatus(os, t, 'busy'); mobilStatus('Ihre Bestellung wird vorbereitet …', 'busy'); } });
     setStatus(os, 'Ihr Polo ist in der Bestellung – Sie werden weitergeleitet …', 'busy');
     mobilStatus('Sie werden zur Bestellung weitergeleitet …', 'busy');
     entsperren();
@@ -595,6 +609,51 @@ async function onOrder() {
   }
 }
 
+// ---------- Vom Bestellformular zurück auf genau den gleichen Bildschirm ----------
+async function sichereStand(nummer, behalte) {
+  if (state.design?.source !== 'ai') return Promise.reject(new Error('Demo-Design wird nicht gesichert.'));
+  const jetzt = { paket: await einpacken(state.design), prompt: state.prompt };
+  const liste = [...$('history').children];
+  const kopf = { modell: MODEL.id, size: state.size, prompt: state.prompt, mitFoto: state.mitFoto, mitSchrift: !!state.mitSchrift, mengen: state.mengen, felder: anschrift?.lies() || null, scroll: Math.round(scrollY) };
+  const history = state.history.map((h, i) => ({ ...h, verworfen: !!liste[i]?.classList.contains('verworfen') }));
+  const versionen = state.versionen.map((v) => ({ paket: v.paket, prompt: v.prompt, zeile: liste.indexOf(v.li) }));
+  return sichere(nummer, { ...kopf, jetzt, history, versionen, version: state.version }, { ...kopf, jetzt, history: [], versionen: [], version: -1 }, behalte);
+}
+// → true, wenn ein Shirt aus der Bestellung wieder geöffnet wurde
+async function oeffneStand() {
+  const nummer = gewuenscht();
+  if (!nummer) return false;
+  // Nur, solange das Shirt noch in der Bestellung liegt (nicht abgeschickt, nicht entfernt)
+  const drin = ((await window.ShirtboxDesignTransfer?.load().catch(() => null))?.blobs || []).some((it) => it.number === nummer && it.stand);
+  const s = drin ? await hole(nummer) : null;
+  if (!s) { merke(0); return false; }
+  if (s.modell !== MODEL.id) { location.replace(`${location.pathname}?${s.modell === 'polo' ? '' : `modell=${s.modell}&`}design=${nummer}`); return true; }
+  state.design = await auspacken(s.jetzt.paket);
+  nimmGroesse(s.size);
+  Object.assign(state, { prompt: s.prompt, mitFoto: s.mitFoto, mitSchrift: s.mitSchrift, mengen: s.mengen, bestellt: nummer });
+  // Im Formular geänderte Stückzahlen übernehmen
+  try {
+    const zeilen = JSON.parse(sessionStorage.getItem('shirtbox-design-order-details') || '{}')[nummer]?.rows || [];
+    for (const z of zeilen) { const n = Number(z.quantity); if (z.size in state.mengen && n > 0) state.mengen[z.size] = n; }
+  } catch { /* dann gelten die Mengen von hier */ }
+  for (const h of s.history) addHistory(h.kind, h.text).classList.toggle('verworfen', h.verworfen);
+  const liste = [...$('history').children];
+  state.versionen = s.versionen.map((v) => ({ paket: v.paket, prompt: v.prompt, li: liste[v.zeile] }));
+  state.version = s.version;
+  if (!state.versionen.length) { state.versionen.push({ paket: s.jetzt.paket, prompt: s.prompt, li: null }); state.version = 0; }
+  merke(nummer);
+  switchToChangeMode();
+  sperren(sperrText);
+  $('mobilBar').hidden = false;
+  document.body.classList.add('fertig');
+  setStep('stepOrder', 'active');
+  $('restart2').hidden = false;
+  await showResult(s.scroll);
+  if (s.felder) anschrift.fuelle(s.felder); // auch noch nicht aufs Shirt gesetzte Eingaben
+  refreshButtons();
+  return true;
+}
+
 // ---------- Ganz neu starten ----------
 // Alles zurück auf Anfang: Grösse wieder wählen, leeres Feld. Polos, die schon in der Bestellung sind, bleiben dort.
 function restart() {
@@ -602,7 +661,8 @@ function restart() {
   if (state.design && !confirm(txt('Ganz neu starten? Ihr jetziges Design geht verloren (Polos in der Bestellung bleiben).'))) return;
   stopDictation();
   entsperren();
-  location.href = location.pathname + location.search;
+  merke(0);
+  location.href = location.pathname + (MODEL.id === 'polo' ? '' : `?modell=${MODEL.id}`);
 }
 
 // ---------- Start ----------
@@ -632,7 +692,7 @@ async function start() {
   $('generate').addEventListener('click', onGenerate);
   $('order').addEventListener('click', onOrder);
   $('mengenPlus').addEventListener('change', (e) => { if (e.target.value) { state.mengen[e.target.value] = 1; zeigeMengen(); } });
-  // Mit „Zurück“ von der Bestellseite: Das Design liegt schon in der Bestellung, hier frisch beginnen
+  // Mit „Zurück“ von der Bestellseite: neu laden, dann öffnet oeffneStand() das gleiche Design wieder
   window.addEventListener('pageshow', (e) => { if (e.persisted && state.busy) location.reload(); });
   anschrift = baueAnschrift($('anschrift'), onAnschrift);
   for (const id of ['schieben', 'mobilSchieben']) $(id).addEventListener('click', onSchieben);
@@ -642,11 +702,12 @@ async function start() {
   document.querySelector('.patternDetails').addEventListener('toggle', (e) => e.target.open && drawPattern());
   window.addEventListener('resize', () => document.querySelector('.patternDetails').open && drawPattern());
   refreshButtons();
-  if (wide()) showPreview().catch(() => {});
+  const zurueck = await oeffneStand().catch((e) => { console.error(e); return false; });
+  if (!zurueck && wide()) showPreview().catch(() => {});
   window.__polo.ready = true;
   // Schon Polos in der Bestellung? Dann klar zeigen: hier entsteht ein weiteres.
   await new Promise((r) => setTimeout(r, 0));
-  const n = await ordersInCart();
+  const n = zurueck ? 0 : await ordersInCart();
   if (n) {
     $('again').hidden = false;
     $('againText').textContent = txt(n === 1 ? 'Ihr Polo ist in der Bestellung.' : `${n} Polos sind in der Bestellung.`);

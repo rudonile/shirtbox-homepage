@@ -49,7 +49,7 @@ export async function einpacken(design) {
 }
 export async function auspacken(p) {
   if (p.design) return p.design;
-  const { baueAus } = await import('./pd-ai-real.js?v=72');
+  const { baueAus } = await import('./pd-ai-real.js?v=73');
   const ai = { ...p.ai, body: await alsBild(p.body), sleeves: await alsBild(p.sleeves) };
   if (p.aermelText) ai.aermelText = await Promise.all(p.aermelText.map(async ({ blob, ...t }) => ({ ...t, bild: await alsBild(blob) })));
   if (p.ebenen) ai.ebenen = await Promise.all(p.ebenen.map(async ({ blob, quelle, ring, orig, flach, ...e }) => ({ ...e, bild: await alsBild(blob), flach: flach && await alsBild(flach), orig: orig && { ...orig, bild: await alsBild(orig.bild) }, quelle: quelle && { ...quelle, bild: await alsBild(quelle.bild) }, ring: ring && { ...ring, bild: await alsBild(ring.bild) } })));

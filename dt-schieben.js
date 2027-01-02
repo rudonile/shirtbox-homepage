@@ -1,6 +1,6 @@
 // „Motive verschieben“: Vollbild, das Shirt liegt flach da. Motiv antippen, mit dem Finger ziehen, mit zwei Fingern oder dem
 // Regler vergrössern. Alles ohne KI. Gibt die bewegten Ebenen zurück oder null bei „Abbrechen“.
-import { fingerBild, fingerFlaeche, fingerGrenze } from './dt-ai-real.js?v=72';
+import { aermelEbenen, fingerBild, fingerFlaeche, fingerGrenze } from './dt-ai-real.js?v=73';
 
 const { W, H, mal, mitQuelle } = fingerBild;
 const el = (tag, klasse, text, eltern) => { const x = document.createElement(tag); if (klasse) x.className = klasse; if (text) x.textContent = text; eltern?.append(x); return x; };
@@ -11,7 +11,7 @@ const punkt = (m, [x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + 
 export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {}) {
   const fest = (e) => e.voll || e.ring || !e.seite || (nurSchrift && !e.schrift);
   const grund = design.ai.grund;
-  const ebenen = design.ai.ebenen.map((e) => (fest(e) ? { ...e } : mitQuelle(e))).map((e) => (e.quelle && !fest(e) ? { ...e, neu: [...e.m] } : e));
+  const ebenen = [...design.ai.ebenen, ...aermelEbenen(design)].map((e) => (fest(e) ? { ...e } : mitQuelle(e))).map((e) => (e.quelle && !fest(e) ? { ...e, neu: [...e.m] } : e));
   const weg = new Set();
   const beweglich = (e) => !!e.neu && !weg.has(e);
   const start = new Map(ebenen.filter((e) => e.neu).map((e) => [e, [...e.m]]));
@@ -23,7 +23,7 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
   box.setAttribute('aria-modal', 'true');
   box.setAttribute('aria-label', nurSchrift ? 'Schrift verschieben' : 'Motive verschieben');
   const oben = el('div', 'oben', '', box);
-  const seiten = [['front', 'Vorne'], ['back', 'Hinten']].map(([id, name]) => { const b = el('button', '', name, oben); b.type = 'button'; b.dataset.seite = id; b.addEventListener('click', () => zeige(id)); return b; });
+  const seiten = [['front', 'Vorne'], ['back', 'Hinten'], ['sleeve_l', 'Linker Ärmel'], ['sleeve_r', 'Rechter Ärmel']].filter(([id]) => !/^sleeve/.test(id) || ebenen.some((e) => e.seite === id)).map(([id, name]) => { const b = el('button', '', name, oben); b.type = 'button'; b.dataset.seite = id; b.addEventListener('click', () => zeige(id)); return b; });
   const text = el('p', 'text', '', box);
   text.setAttribute('aria-live', 'polite');
   const flaeche = el('div', 'flaeche', '', box);
@@ -35,8 +35,8 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
   // Werkzeuge: Zeichen mit kleinem Wort darunter
   const wz = el('div', 'werkzeuge', '', box);
   const werkzeug = (zeichen, name) => { const b = el('button', '', '', wz); b.type = 'button'; el('i', '', zeichen, b).setAttribute('aria-hidden', 'true'); el('small', '', name, b); return b; };
-  // Schrift: nur nach links, nach rechts, kleiner, grösser
-  const einfach = [['←', 'Nach links'], ['→', 'Nach rechts'], ['−', 'Kleiner'], ['+', 'Grösser']].map(([z, n]) => werkzeug(z, n));
+  // Schrift: Finger oder Maus macht alles, diese vier Knöpfe helfen beim Feinschliff
+  const einfach = [['−', 'Kleiner'], ['+', 'Grösser'], ['↻', 'Drehen'], ['↔', 'Gerade, Mitte']].map(([z, n]) => werkzeug(z, n));
   const bLinks = werkzeug('⇤', 'Links');
   const bMitte = werkzeug('↔', 'Mitte');
   const bRechts = werkzeug('⇥', 'Rechts');
@@ -58,7 +58,7 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
 
   function zeige(id) {
     seite = id;
-    F = fingerFlaeche(id);
+    F = fingerFlaeche(id, !!design.ai.rf);
     const da = ebenen.filter((e) => beweglich(e) && e.seite === id);
     waehle(da.includes(ebenen[nummer]) ? ebenen[nummer] : da.length === 1 ? da[0] : null);
     masse();
@@ -70,7 +70,7 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
     regelStart = null;
     for (const b of [...einfach, bLinks, bMitte, bRechts, bWeg, regler]) b.disabled = !e;
     const n = ebenen.filter((x) => beweglich(x) && x.seite === seite).length;
-    text.textContent = e ? 'Mit dem Finger ziehen. Zwei Finger machen es grösser oder kleiner.' : n ? (nurSchrift ? 'Tippen Sie die Schrift an, die Sie verschieben möchten.' : 'Tippen Sie das Motiv an, das Sie verschieben möchten.') : 'Auf dieser Seite gibt es nichts zu verschieben.';
+    text.textContent = e ? nurSchrift ? 'Schrift ziehen = verschieben. Punkt ↻ = drehen, Punkt ⤡ = Grösse. Oder mit zwei Fingern.' : 'Mit dem Finger ziehen. Zwei Finger machen es grösser oder kleiner.' : n ? (nurSchrift ? 'Tippen Sie die Schrift an, die Sie verschieben möchten.' : 'Tippen Sie das Motiv an, das Sie verschieben möchten.') : 'Auf dieser Seite gibt es nichts zu verschieben.';
     for (const b of seiten) b.setAttribute('aria-pressed', String(b.dataset.seite === seite));
     male();
   }
@@ -80,7 +80,7 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
     const d = Math.min(2, window.devicePixelRatio || 1);
     c.width = Math.round(r.width * d);
     c.height = Math.round(r.height * d);
-    const s = Math.min(c.width / (F.R.w * 1.34), c.height / (F.R.h * 1.02));
+    const s = Math.min(c.width / (F.R.w * (F.aermel ? 1.06 : 1.34)), c.height / (F.R.h * 1.02));
     sicht = [s, 0, 0, s, c.width / 2 - (F.R.x + F.R.w / 2) * s, c.height / 2 - (F.R.y + F.R.h / 2) * s];
     male();
   }
@@ -95,8 +95,8 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
     ctx.strokeStyle = '#ffffff70';
     ctx.fillStyle = design.background || `rgb(${grund.join(',')})`;
     // Ärmel nur angedeutet, damit man das Shirt erkennt
-    const [sl, sr, ul, ur] = ['shoulderL', 'shoulderR', 'underL', 'underR'].map((k) => F.umriss[F.lm[k]]);
-    for (const [s, u] of [[sl, ul], [sr, ur]]) {
+    const [sl, sr, ul, ur] = F.aermel ? [] : ['shoulderL', 'shoulderR', 'underL', 'underR'].map((k) => F.umriss[F.lm[k]]);
+    for (const [s, u] of F.aermel ? [] : [[sl, ul], [sr, ur]]) {
       const r = s[0] < F.R.x + F.R.w / 2 ? -1 : 1;
       const b = F.R.w * 0.19;
       const aussen = [s, [u[0] + r * b, s[1] + (u[1] - s[1]) * 1.1], [u[0] + r * b * 0.35, u[1] + (u[1] - s[1]) * 0.42], u];
@@ -112,9 +112,10 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
     ctx.fillStyle = `rgb(${grund.join(',')})`;
     ctx.fillRect(F.R.x, F.R.y, F.R.w, F.R.h);
     ctx.imageSmoothingQuality = 'high';
+    if (F.aermel) ctx.drawImage(design.ai.sleeves, 0, 0, W, H);
     for (const e of ebenen) {
       if (weg.has(e)) continue;
-      if (!e.neu) { ctx.drawImage(e.bild, 0, 0, W, H); continue; }
+      if (!e.neu) { if (!F.aermel) ctx.drawImage(e.bild, 0, 0, W, H); continue; }
       if (e.seite !== seite) continue;
       ctx.save();
       ctx.transform(...e.neu);
@@ -146,15 +147,46 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
       ctx.strokeStyle = '#ffd24a';
       ctx.stroke();
       ctx.setLineDash([]);
+      // Hilfslinie, solange die Schrift genau in der Mitte liegt
+      if (finger.size && Math.abs(mitteVon(wahl)[0] - F.R.x - F.R.w / 2) < 0.5) { ctx.beginPath(); ctx.moveTo(F.R.x + F.R.w / 2, F.R.y); ctx.lineTo(F.R.x + F.R.w / 2, F.R.y + F.R.h); ctx.lineWidth = 1.5 / sicht[0]; ctx.strokeStyle = '#4ade80'; ctx.stroke(); }
+      for (const g of griffe()) {
+        ctx.beginPath();
+        ctx.arc(...g.p, g.r, 0, 2 * Math.PI);
+        ctx.fillStyle = '#ff7a1a';
+        ctx.fill();
+        ctx.lineWidth = 2 / sicht[0];
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.font = `800 ${g.r * 1.3}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(g.zeichen, g.p[0], g.p[1] + g.r * 0.08);
+      }
     }
   }
+  // Zwei runde Punkte am Rahmen der Schrift: links unten drehen, rechts unten Grösse
+  function griffe() {
+    if (!wahl?.schrift) return [];
+    const q = wahl.quelle;
+    const r = (17 * c.width) / (c.clientWidth || c.width) / sicht[0];
+    const s = Math.hypot(wahl.neu[0], wahl.neu[1]);
+    const l = (r * 1.15) / s;
+    const halten = ([x, y]) => { const [x0, y0] = punkt(umkehr(sicht), [0, 0]); const [x1, y1] = punkt(umkehr(sicht), [c.width, c.height]); return [Math.max(x0 + r, Math.min(x1 - r, x)), Math.max(y0 + r, Math.min(y1 - r, y))]; };
+    return [['drehen', '↻', q.x - l], ['groesse', '⤡', q.x + q.bild.width + l]].map(([art, zeichen, x]) => ({ art, zeichen, r, p: halten(punkt(wahl.neu, [x, q.y + q.bild.height + l])) }));
+  }
+  const winkel = (m) => Math.atan2(m[1], m[0]);
+  const drehe = (m, w, [x, y]) => { const co = Math.cos(w); const si = Math.sin(w); return mal([co, si, -si, co, x - co * x + si * y, y - si * x - co * y], m); };
+  // Fast gerade? Dann genau gerade (0, 90, 180, 270 Grad)
+  const raste = (m, mi) => { const w = winkel(m); const z = Math.round(w / (Math.PI / 2)) * (Math.PI / 2); return Math.abs(w - z) < 0.08 ? drehe(m, z - w, mi) : m; };
   const mitteVon = (e) => punkt(e.neu, [e.quelle.x + e.quelle.bild.width / 2, e.quelle.y + e.quelle.bild.height / 2]);
   // Liegt Schrift unter der Knopfleiste oder dem Reissverschluss, sieht man sie dort nicht
   const unterLeiste = (e, m = e.neu) => {
     if (!F.leiste || !e.schrift) return 0;
     const q = e.quelle;
-    const a = punkt(m, [q.x, q.y]);
-    const b = punkt(m, [q.x + q.bild.width, q.y + q.bild.height]);
+    const e4 = [[q.x, q.y], [q.x + q.bild.width, q.y], [q.x, q.y + q.bild.height], [q.x + q.bild.width, q.y + q.bild.height]].map((p) => punkt(m, p));
+    const a = [Math.min(...e4.map((p) => p[0])), Math.min(...e4.map((p) => p[1]))];
+    const b = [Math.max(...e4.map((p) => p[0])), Math.max(...e4.map((p) => p[1]))];
     return a[0] < F.leiste.x1 && b[0] > F.leiste.x0 && a[1] < F.leiste.y1 && b[1] > F.leiste.y0 ? F.leiste.y1 - a[1] : 0;
   };
   const warne = () => { const w = !!wahl && unterLeiste(wahl) > 0; text.classList.toggle('warnung', w); if (w) text.textContent = F.leiste.zip ? 'Achtung: Ein Teil liegt unter dem Reissverschluss. Bitte daneben oder darunter schieben.' : 'Achtung: Ein Teil liegt unter der Knopfleiste. Bitte daneben oder darunter schieben.'; };
@@ -172,7 +204,7 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
         const q = punkt(inv, [p[0] + (spiel * Math.cos((a * Math.PI) / 6)) / sicht[0], p[1] + (spiel * Math.sin((a * Math.PI) / 6)) / sicht[0]]);
         const X = Math.round(q[0] - x);
         const Y = Math.round(q[1] - y);
-        if (X >= 0 && Y >= 0 && X < bild.width && Y < bild.height && d[(Y * bild.width + X) * 4 + 3] > 60) return e;
+        if (X >= 0 && Y >= 0 && X < bild.width && Y < bild.height && d[(Y * bild.width + X) * 4 + 3] > (e.schrift ? 20 : 60)) return e;
       }
     }
     return null;
@@ -180,12 +212,14 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
   const finger = new Map();
   let griff = null; // Lage beim Anfassen
   const wo = (ev) => { const r = c.getBoundingClientRect(); return punkt(umkehr(sicht), [((ev.clientX - r.left) * c.width) / r.width, ((ev.clientY - r.top) * c.height) / r.height]); };
-  const greife = () => { griff = wahl ? { m: [...wahl.neu], p: [...finger.values()].map((p) => [...p]) } : null; };
+  let zug = ''; // '' = verschieben, 'drehen' oder 'groesse' an den runden Punkten
+  const greife = () => { griff = wahl ? { m: [...wahl.neu], mi: mitteVon(wahl), p: [...finger.values()].map((p) => [...p]) } : null; };
   c.addEventListener('pointerdown', (ev) => {
     ev.preventDefault();
     c.setPointerCapture?.(ev.pointerId);
     const p = wo(ev);
-    if (!finger.size) { const e = unter(p); if (e !== wahl) waehle(e); if (e) start.set(c, [...e.neu]); }
+    if (!finger.size) { zug = griffe().find((g) => Math.hypot(g.p[0] - p[0], g.p[1] - p[1]) < g.r * 1.5)?.art || ''; if (zug) start.set(c, [...wahl.neu]); }
+    if (!finger.size && !zug) { const e = unter(p); if (e !== wahl) waehle(e); if (e) start.set(c, [...e.neu]); }
     finger.set(ev.pointerId, p);
     greife();
   });
@@ -199,8 +233,18 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
       const f = Math.max(0.2, Math.min(5, ab(p[0], p[1]) / ab(griff.p[0], griff.p[1])));
       const a = [(griff.p[0][0] + griff.p[1][0]) / 2, (griff.p[0][1] + griff.p[1][1]) / 2];
       const b = [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2];
-      wahl.neu = mal([1, 0, 0, 1, b[0] - a[0], b[1] - a[1]], skaliere(griff.m, f, a));
+      const wi = (u, v) => Math.atan2(v[1] - u[1], v[0] - u[0]);
+      const w = wahl.schrift ? wi(p[0], p[1]) - wi(griff.p[0], griff.p[1]) : 0;
+      wahl.neu = mal([1, 0, 0, 1, b[0] - a[0], b[1] - a[1]], skaliere(drehe(griff.m, w, a), f, a));
+      if (wahl.schrift) wahl.neu = raste(wahl.neu, mitteVon(wahl));
+    } else if (p.length === 1 && zug) {
+      const ab = (q) => [q[0] - griff.mi[0], q[1] - griff.mi[1]];
+      const [u, v] = [ab(griff.p[0]), ab(p[0])];
+      if (zug === 'groesse') wahl.neu = skaliere(griff.m, Math.max(0.15, Math.min(6, Math.hypot(...v) / (Math.hypot(...u) || 1))), griff.mi);
+      else wahl.neu = raste(drehe(griff.m, Math.atan2(v[1], v[0]) - Math.atan2(u[1], u[0]), griff.mi), griff.mi);
     } else if (p.length === 1) wahl.neu = mal([1, 0, 0, 1, p[0][0] - griff.p[0][0], p[0][1] - griff.p[0][1]], griff.m);
+    // Beim Verschieben rastet die Schrift in der Mitte ein
+    if (p.length === 1 && !zug && wahl.schrift) { const x = F.R.x + F.R.w / 2 - mitteVon(wahl)[0]; if (Math.abs(x) < (7 * c.width) / c.clientWidth / sicht[0]) wahl.neu = mal([1, 0, 0, 1, x, 0], wahl.neu); }
     male();
   });
   const los = (ev) => {
@@ -208,6 +252,8 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
     if (finger.size) return greife();
     if (wahl && griff) { setze(wahl, start.get(c) || griff.m, wahl.neu); regler.value = 100; regelStart = null; }
     griff = null;
+    zug = '';
+    male();
   };
   c.addEventListener('pointerup', los);
   c.addEventListener('pointercancel', los);
@@ -225,8 +271,10 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
     const teile = [];
     if (Math.abs(b[0] - a[0]) > px * 0.1) teile.push(`${cm(b[0] - a[0])} cm nach ${b[0] > a[0] ? 'rechts' : 'links'}`);
     if (Math.abs(b[1] - a[1]) > px * 0.1) teile.push(`${cm(b[1] - a[1])} cm nach ${b[1] > a[1] ? 'unten' : 'oben'}`);
-    const f = m[0] / s[0];
-    if (Math.abs(f - 1) > 0.02 ) teile.push(`${Math.round(Math.abs(f - 1) * 100)} % ${f > 1 ? 'grösser' : 'kleiner'}`);
+    const f = Math.hypot(m[0], m[1]) / Math.hypot(s[0], s[1]);
+    const grad = Math.round((winkel(m) * 180) / Math.PI);
+    if (grad) teile.push(`${Math.abs(grad)}° nach ${grad > 0 ? 'rechts' : 'links'} gedreht`);
+    if (Math.abs(f - 1) > 0.02) teile.push(`${Math.round(Math.abs(f - 1) * 100)} % ${f > 1 ? 'grösser' : 'kleiner'}`);
     text.textContent = `${teile.join(', ') || 'Ausgangslage'}${gebremst ? '. Mehr geht nicht, sonst wird es am Rand abgeschnitten.' : ''}`;
     warne();
     male();
@@ -256,9 +304,10 @@ export function schiebeFenster(design, { nurSchrift = false, nummer = -1 } = {})
     warne();
     male();
   };
-  const ruecke = (cm) => () => { if (wahl) setze(wahl, [...wahl.neu], mal([1, 0, 0, 1, cm * 10 * F.pxProMm, 0], wahl.neu)); };
+  const dreheUm = () => { if (wahl) { const mi = mitteVon(wahl); setze(wahl, [...wahl.neu], raste(drehe(wahl.neu, Math.PI / 12, mi), mi)); } };
+  const geradeMitte = () => { if (!wahl) return; const mi = mitteVon(wahl); const g = drehe(wahl.neu, -winkel(wahl.neu), mi); setze(wahl, [...wahl.neu], mal([1, 0, 0, 1, F.R.x + F.R.w / 2 - mi[0], 0], g)); };
   const groesser = (f) => () => { if (wahl) setze(wahl, [...wahl.neu], skaliere(wahl.neu, f, mitteVon(wahl))); };
-  [ruecke(-1), ruecke(1), groesser(1 / 1.1), groesser(1.1)].forEach((tun, i) => einfach[i].addEventListener('click', tun));
+  [groesser(1 / 1.1), groesser(1.1), dreheUm, geradeMitte].forEach((tun, i) => einfach[i].addEventListener('click', tun));
   bLinks.addEventListener('click', () => richte(-1));
   bMitte.addEventListener('click', () => richte(0));
   bRechts.addEventListener('click', () => richte(1));
