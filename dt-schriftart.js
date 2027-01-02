@@ -88,5 +88,5 @@ export async function setzeText(text, stil, grund) {
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.globalCompositeOperation = 'source-over';
   }
-  return { bild: c, rand: luft - dick / 2 };
+  return { bild: c, rand: luft - dick / 2, fs };
 }

@@ -16,19 +16,19 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './pd-config.js?v=73';
-import { buildPattern } from './pd-pattern.js?v=73';
-import { parseIdea } from './pd-ai.js?v=73';
-import { MODEL, txt } from './pd-model.js?v=73';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './pd-schutz.js?v=73';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './pd-wunsch.js?v=73';
-import { shirtFarbe, farbAenderung, leereSeite } from './pd-farbe.js?v=73';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './pd-erhalt.js?v=73';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './pd-masse.js?v=73';
-import { setzeText } from './pd-schriftart.js?v=73';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './pd-hals.js?v=73';
-import { bogen, nurStil, ersterText, schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './pd-schrift.js?v=73';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './pd-motive.js?v=73';
+import { CONFIG } from './pd-config.js?v=74';
+import { buildPattern } from './pd-pattern.js?v=74';
+import { parseIdea } from './pd-ai.js?v=74';
+import { MODEL, txt } from './pd-model.js?v=74';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './pd-schutz.js?v=74';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './pd-wunsch.js?v=74';
+import { shirtFarbe, farbAenderung, leereSeite } from './pd-farbe.js?v=74';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './pd-erhalt.js?v=74';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './pd-masse.js?v=74';
+import { setzeText } from './pd-schriftart.js?v=74';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './pd-hals.js?v=74';
+import { bogen, nurStil, ersterText, schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './pd-schrift.js?v=74';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './pd-motive.js?v=74';
 
 const W = 1536;
 const H = 1024;
@@ -1997,7 +1997,7 @@ async function aendereEbene({ design, nr, change, size, onStep }) {
   } else {
     const bild = alsEbene(neu.ai.body, st.grund, pattern, druckTexte(`${e.text}\n${change}`).length > 0);
     // Die KI hat die Schrift neu gemalt: Schriftart und Original von vorher gelten nicht mehr
-    ersatz = seitenEbenen({ ...e, ...(e.schrift ? { schrift: { text: neuerText(change, e.schrift.text), rund: e.schrift.rund }, flach: null, orig: null } : {}), bild, text: `${e.text}. ${change}`, worte: [...new Set([...teile.flatMap((t) => t.worte), ...ebenenWorte(change)])] }, bodyRects(pattern));
+    ersatz = seitenEbenen({ ...e, ...(e.schrift ? { schrift: { text: neuerText(change, e.schrift.text), rund: e.schrift.rund }, flach: null, unten: null, haupt: 0, orig: null } : {}), bild, text: `${e.text}. ${change}`, worte: [...new Set([...teile.flatMap((t) => t.worte), ...ebenenWorte(change)])] }, bodyRects(pattern));
   }
   const ebenen = st.ebenen.flatMap((x, i) => (i === nr[0] ? ersatz : nr.includes(i) ? [] : [x]));
   const zuletzt = ersatz.length ? ebenen.indexOf(ersatz[ersatz.length - 1]) : -1;
@@ -2356,6 +2356,29 @@ function lesbar(e, grund, pattern) {
   const r = (bild.width - b.width) / 2;
   return zeichneEbene({ ...q, schrift: { ...q.schrift, rand: (q.schrift.rand || 0) + r }, flach: q.flach ? mitKontur(q.flach, grund) : null, quelle: { bild, x: q.quelle.x - r, y: q.quelle.y - r } }, q.m, pattern);
 }
+// Kleine gerade Zeile zentriert unter die Hauptzeile. Unter einem Bogen rückt sie so weit hinauf, wie sie Platz hat.
+function zweizeilig(oben, { bild, mal: s0 }, gerade) {
+  const h = gerade ? gerade.height : oben.height;
+  let s = Math.min(s0, (oben.width * (gerade ? 0.9 : 1)) / bild.width);
+  let y = oben.height + h * 0.12;
+  if (gerade) {
+    const sperr = gerade.height * 0.14; // wie in biege(): etwas breiter, als der gerade Text war
+    const { r } = bogen(gerade.width + sperr * 4, h);
+    const innen = r - h / 2;
+    for (let t = h * 1.2; t < y; t += h * 0.05) {
+      const ab = r + h / 2 - t; // Abstand zur Kreismitte
+      if (Math.abs(ab) < innen && 2 * Math.sqrt(innen * innen - ab * ab) * 0.86 > bild.width * s) { y = t; break; }
+    }
+  }
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(Math.max(oben.width, bild.width * s));
+  c.height = Math.ceil(Math.max(oben.height, y + bild.height * s));
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(oben, (c.width - oben.width) / 2, 0);
+  x.drawImage(bild, (c.width - bild.width * s) / 2, y, bild.width * s, bild.height * s);
+  return c;
+}
 // Geraden Schriftzug halbrund biegen (wie ein Regenbogen, Mitte oben). Ohne KI: links und rechts exakt gleich.
 function biege(gerade) {
   const h = gerade.height;
@@ -2415,11 +2438,14 @@ function biege(gerade) {
 }
 // Schriftbild als Ebene genau in die Zone setzen
 function legeSchrift(gerade, seite, auftrag, pattern, size) {
-  const bild = auftrag.rund ? biege(gerade) : gerade;
+  const { unten = null } = auftrag; // kleine zweite Zeile { bild, mal (Grösse gegenüber der Hauptzeile) }
+  const oben = auftrag.rund ? biege(gerade) : gerade;
+  const bild = unten ? zweizeilig(oben, unten, auftrag.rund ? gerade : null) : oben;
+  if (unten && auftrag.mass) auftrag = { ...auftrag, mass: [auftrag.mass[0], (auftrag.mass[1] * bild.height) / oben.height] };
   const k = schriftKasten(pattern, seite, auftrag, bild.width / bild.height, size);
   const f = k.w / bild.width;
   const worte = [...new Set([...nomen('Schrift'), ...nomen(auftrag.text)])];
-  const e = { text: `Schriftzug „${auftrag.text}“`, worte, kopf: worte, seite, schrift: { text: auftrag.text, ...(auftrag.rund ? { rund: true } : {}), ...(auftrag.lr ? { lr: auftrag.lr } : {}) }, flach: auftrag.rund ? gerade : null, quelle: { bild, x: 0, y: 0 } };
+  const e = { text: `Schriftzug „${auftrag.text}“`, worte, kopf: worte, seite, schrift: { text: auftrag.text, ...(auftrag.rund ? { rund: true } : {}), ...(auftrag.lr ? { lr: auftrag.lr } : {}), ...(unten ? { text2: unten.text } : {}) }, unten, haupt: oben.height, flach: auftrag.rund || unten ? gerade : null, quelle: { bild, x: 0, y: 0 } };
   return zeichneEbene(e, [f, 0, 0, f, k.x - k.w / 2, k.y - k.h / 2], pattern);
 }
 // Neue Schriftzüge auf ein Design setzen
@@ -2432,7 +2458,7 @@ async function schriftDazu({ design, texte, size, onStep }) {
     const da = st.ebenen.filter((e) => gleicherText(e.schrift?.text, t.text) && e.quelle);
     const gleicheArt = da.length && (!da[0].schrift.rund || da[0].flach) && !/schrift|farb|(?:in|mit)\s+\S*(?:rot|blau|grün|gelb|gold|weiss|schwarz|orange|silber|pink)/i.test(t.stil);
     const unruhig = st.ebenen.some((e) => e.voll);
-    const bild = gleicheArt ? (da[0].schrift.rund ? da[0].flach : da[0].quelle.bild) : await (async () => {
+    const bild = gleicheArt ? da[0].flach || da[0].quelle.bild : await (async () => {
       const b = await maleSchrift({ auftrag: t, wunsch: ohneAermel(st.wish), grund: st.grund, muster: unruhig, onStep });
       // Auf einem Muster oder über einem Motiv: Kontur
       const a = deckkraft(st.ebenen.filter((e) => !da.includes(e)));
@@ -2486,13 +2512,13 @@ async function schriftVersetzen(design, schritt, pattern, size, onStep = () => {
   if (!alt.quelle) return null;
   const text = alt.schrift?.text || '';
   // Aus einem Bogen wird wieder eine gerade Zeile (und umgekehrt): immer vom geraden Original aus
-  const gerade = !alt.schrift?.rund ? alt.quelle.bild : alt.flach || (text ? await maleSchrift({ auftrag: { text, stil: schritt }, wunsch: ohneAermel(st.wish), grund: st.grund, muster: st.ebenen.some((e) => e.voll), onStep }) : null);
+  const gerade = alt.flach || !alt.schrift?.rund ? alt.flach || alt.quelle.bild : (text ? await maleSchrift({ auftrag: { text, stil: schritt }, wunsch: ohneAermel(st.wish), grund: st.grund, muster: st.ebenen.some((e) => e.voll), onStep }) : null);
   if (!gerade) return null;
   const seiten = z.seiten.length ? z.seiten : [alt.seite];
   const neu = seiten.map((s) => {
-    const a = { ...z, text, zone: z.zone || (s === 'back' ? 'schulter' : 'brust') };
+    const a = { ...z, text, unten: alt.unten || null, zone: z.zone || (s === 'back' ? 'schulter' : 'brust') };
     const l = legeSchrift(gerade, s, a, pattern, size);
-    return { ...alt, seite: s, schrift: l.schrift, orig: null, flach: l.flach, quelle: l.quelle, m: l.m, bild: l.bild };
+    return { ...alt, seite: s, schrift: l.schrift, orig: null, flach: l.flach, unten: l.unten, haupt: l.haupt, quelle: l.quelle, m: l.m, bild: l.bild };
   });
   const ebenen = [...st.ebenen.filter((_, i) => !nr.includes(i)), ...neu];
   return { ...ausEbenen({ ...st, ebenen, zuletzt: ebenen.length - 1, letzte: schritt }, pattern), trim: design.trim, idea: design.idea };
@@ -2552,12 +2578,13 @@ export function aermelEbenen(design) {
   return (design.ai.aermelText || []).map((t) => ({ ...aermelSchrift(t, L[t.seite], pattern), aermel: t, pl: L[t.seite], schrift: { text: t.text } }));
 }
 // Neues Schriftbild genau dorthin, wo das alte liegt: gleiche Mitte, gleiche Buchstabenhöhe, gleich gedreht
-function gleicheLage(alt, bild) {
+function gleicheLage(alt, bild, neu = {}) {
   const { quelle: q, m } = alt;
+  const { haupt } = neu;
   const mi = [q.x + q.bild.width / 2, q.y + q.bild.height / 2];
   const X = m[0] * mi[0] + m[2] * mi[1] + m[4];
   const Y = m[1] * mi[0] + m[3] * mi[1] + m[5];
-  const f = q.bild.height / bild.height;
+  const f = (alt.haupt || q.bild.height) / (haupt || bild.height); // Höhe der Hauptzeile zählt
   const n = m.slice(0, 4).map((v) => v * f);
   return [...n, X - n[0] * (bild.width / 2) - n[2] * (bild.height / 2), Y - n[1] * (bild.width / 2) - n[3] * (bild.height / 2)];
 }
@@ -2576,7 +2603,7 @@ const feldEbene = (ebenen, seite) => { const s = (ebenen || []).filter((e) => e.
 export function anschriftVon(design) {
   const a = design.ai.anschrift;
   const felder = {};
-  for (const s of NAMEN) { const e = feldEbene(design.ai.ebenen, s); if (e) felder[s] = { text: e.schrift.text, form: e.schrift.rund ? 'rund' : 'gerade' }; }
+  for (const s of NAMEN) { const e = feldEbene(design.ai.ebenen, s); if (e) felder[s] = { text: e.schrift.text, text2: e.schrift.text2 || '', form: e.schrift.rund ? 'rund' : 'gerade' }; }
   for (const t of design.ai.aermelText || []) felder[t.seite] = { text: t.text, form: t.form };
   return { art: a?.art, farbe: a?.farbe, effekt: a?.effekt, deck: a?.deck, felder };
 }
@@ -2593,16 +2620,21 @@ export async function setzeAnschrift(design, daten, size = '') {
   const male = (text, rand) => setzeText(text, { art: daten.art, fett: true, kursiv: false, rand, farbe, effekt, deck }, grund);
   let ebenen = st.ebenen;
   for (const seite of NAMEN) {
-    const { text, form } = daten.felder[seite];
+    const { text2 = '', form } = daten.felder[seite];
+    const text = daten.felder[seite].text || text2;
+    const zwei = text2 && text !== text2 ? text2 : '';
     const alt = feldEbene(ebenen, seite);
     ebenen = ebenen.filter((e) => e !== alt);
     if (!text) continue;
     const rund = form === 'rund';
     const vorne = seite === 'front';
-    const auftrag = { text, stil: '', zone: vorne ? 'brust' : 'schulter', lr: '', rund, mass: vorne ? (rund ? [280, 190] : [280, 75]) : null };
-    const lege = (b) => legeSchrift(b, seite, auftrag, pattern, size);
-    let bild = (await male(text, unruhig)).bild;
-    let e = lege(bild);
+    const auftrag = { text, stil: '', zone: vorne ? 'brust' : 'schulter', lr: '', rund, mass: vorne ? (rund ? [280, 190] : [280, 75]) : zwei ? (rund ? [380, 250] : [360, 110]) : null };
+    const setze = async (rand) => {
+      const b = await male(text, rand);
+      const u = zwei ? await male(zwei, rand) : null;
+      return legeSchrift(b.bild, seite, { ...auftrag, unten: u && { bild: u.bild, mal: (0.42 * b.fs) / u.fs, text: zwei } }, pattern, size);
+    };
+    let e = await setze(unruhig);
     if (!unruhig) {
       // Über einem Motiv: Kontur, damit man sie lesen kann
       const a = deckkraft(ebenen.filter((x) => !x.schrift));
@@ -2610,11 +2642,11 @@ export async function setzeAnschrift(design, daten, size = '') {
       let n = 0;
       let alle = 0;
       for (let y = k.y; y < k.y + k.h; y += 2) for (let x = k.x; x < k.x + k.w; x += 2) { alle++; if (a[y * W + x] > 0.3) n++; }
-      if (n > alle * 0.08) { bild = (await male(text, true)).bild; e = lege(bild); }
+      if (n > alle * 0.08) e = await setze(true);
     }
     // Von Hand verschoben, gedreht oder im Wunsch an einen bestimmten Ort bestellt: Die Schrift bleibt dort
     const bleibt = !!alt?.quelle && !!alt.schrift.rund === rund && (alt.vonHand || !!alt.schrift.lr || !alt.feld);
-    if (bleibt) e = zeichneEbene(e, einpassen(e, gleicheLage(alt, e.quelle.bild)), pattern);
+    if (bleibt) e = zeichneEbene(e, einpassen(e, gleicheLage(alt, e.quelle.bild, e)), pattern);
     ebenen = [...ebenen, { ...e, feld: true, schrift: { ...e.schrift, ...(bleibt && alt.schrift.lr ? { lr: alt.schrift.lr } : {}) }, vonHand: bleibt && !!alt.vonHand, durchsichtig: deck < 1 }];
   }
   const aermelText = [];

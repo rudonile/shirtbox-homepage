@@ -380,3 +380,6 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
 .anschrift .farbe input::-moz-range-thumb { width: 26px; height: 26px; border: 3px solid #fff; border-radius: 50%; background: var(--accent); }
 .anschrift .mehr { margin-top: 12px; }
 .anschrift .mehr summary { padding: 8px 2px; color: var(--muted); font-size: 15px; font-weight: 700; cursor: pointer; }
+.anschrift .feld input[hidden], .anschrift .plus[hidden] { display: none; }
+.anschrift .feld input.klein { height: 42px; margin-top: 6px; font-size: 16px; }
+.anschrift .plus { display: block; min-height: 36px; margin: 4px 0 0; padding: 4px 2px; border: 0; background: none; color: var(--accent2); font-size: 15px; font-weight: 700; }

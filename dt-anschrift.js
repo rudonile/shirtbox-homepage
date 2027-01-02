@@ -1,10 +1,10 @@
 // „Aufschrift“ unter dem fertigen Shirt: zuerst Schriftart und Farbe (gelten für alles), dann vier Felder:
 // Rücken, Brust vorne, linker und rechter Ärmel. Ganz ohne KI: Das Programm setzt den Text selbst, immer zentriert.
-import { ARTEN, ladeArt } from './dt-schriftart.js?v=73';
+import { ARTEN, ladeArt } from './dt-schriftart.js?v=74';
 
 export const FELDER = [
-  { id: 'back', name: 'Rücken', formen: ['rund', 'gerade'] },
-  { id: 'front', name: 'Brust vorne', formen: ['gerade', 'rund'] },
+  { id: 'back', name: 'Rücken', formen: ['rund', 'gerade'], zwei: true },
+  { id: 'front', name: 'Brust vorne', formen: ['gerade', 'rund'], zwei: true },
   { id: 'sleeve_l', name: 'Linker Ärmel', formen: ['gerade'] },
   { id: 'sleeve_r', name: 'Rechter Ärmel', formen: ['gerade'] },
 ];
@@ -35,9 +35,11 @@ export function baueAnschrift(box, setzen) {
   let hell = 1;
   const form = {};
   const felder = {};
+  const zweite = {}; // kleine Zeile darunter: erst sichtbar, wenn man sie will
+  const plus = {};
   const wahl = (knoepfe, wert) => knoepfe.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wert === wert)));
   const knopf = (eltern, text, wert, tun) => { const b = el('button', '', text, eltern); b.type = 'button'; b.dataset.wert = wert; b.addEventListener('click', tun); return b; };
-  const schreibe = () => { for (const f of FELDER) felder[f.id].style.fontFamily = `"${familie}", system-ui, sans-serif`; zeigeMuster(); };
+  const schreibe = () => { for (const i of [...Object.values(felder), ...Object.values(zweite)]) i.style.fontFamily = `"${familie}", system-ui, sans-serif`; zeigeMuster(); };
   let familie = '';
   const nimmArt = async (id) => { art = id; wahl(arten, id); try { const n = await ladeArt(id, false); if (art === id) { familie = n; schreibe(); } } catch (e) { console.error(e); } };
   const nimmFarbe = (f) => {
@@ -140,6 +142,15 @@ export function baueAnschrift(box, setzen) {
     Object.assign(i, { type: 'text', maxLength: 40, autocomplete: 'off', placeholder: 'leer = nichts', enterKeyHint: 'done' });
     i.addEventListener('input', zeigeMuster);
     i.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') i.blur(); });
+    if (f.zwei) {
+      const k = (plus[f.id] = el('button', 'plus', '+ Kleine Zeile darunter', z));
+      k.type = 'button';
+      const i2 = (zweite[f.id] = el('input', 'klein', '', z));
+      Object.assign(i2, { type: 'text', maxLength: 40, autocomplete: 'off', placeholder: 'Kleine Zeile darunter', enterKeyHint: 'done', hidden: true });
+      i2.setAttribute('aria-label', `${f.name}: kleine Zeile darunter`);
+      i2.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') i2.blur(); });
+      k.addEventListener('click', () => { k.hidden = true; i2.hidden = false; i2.focus(); });
+    }
     const fo = el('div', 'formen', '', z);
     fo.hidden = f.formen.length < 2;
     formen[f.id] = f.formen.map((x) => knopf(fo, FORM[x], x, () => nimmForm(f.id, x)));
@@ -149,7 +160,7 @@ export function baueAnschrift(box, setzen) {
   el('p', 'tipp', 'Danach die Schrift auf dem Shirt antippen: Mit Finger oder Maus verschieben, drehen, grösser oder kleiner machen.', box);
   const melde = el('p', 'melde', '', box);
   melde.setAttribute('role', 'status');
-  const lies = () => ({ art, farbe, effekt, deck: Number(deck), felder: Object.fromEntries(FELDER.map((f) => [f.id, { text: felder[f.id].value.replace(/\s+/g, ' ').trim(), form: form[f.id] }])) });
+  const lies = () => ({ art, farbe, effekt, deck: Number(deck), felder: Object.fromEntries(FELDER.map((f) => [f.id, { text: felder[f.id].value.replace(/\s+/g, ' ').trim(), text2: (zweite[f.id]?.value || '').replace(/\s+/g, ' ').trim(), form: form[f.id] }])) });
   ok.addEventListener('click', () => setzen(lies()));
   let geladen = false;
   return {
@@ -158,7 +169,7 @@ export function baueAnschrift(box, setzen) {
     sperre: (ja) => { for (const x of box.querySelectorAll('button, input')) x.disabled = ja; },
     fuelle(d) {
       if (!geladen) { geladen = true; ARTEN.forEach((a, i) => ladeArt(a.id, false).then((n) => { arten[i].style.fontFamily = `"${n}"`; }, () => {})); }
-      for (const f of FELDER) { felder[f.id].value = d.felder[f.id]?.text || ''; nimmForm(f.id, f.formen.includes(d.felder[f.id]?.form) ? d.felder[f.id].form : f.formen[0]); }
+      for (const f of FELDER) { felder[f.id].value = d.felder[f.id]?.text || ''; if (f.zwei) { const t2 = d.felder[f.id]?.text2 || ''; zweite[f.id].value = t2; zweite[f.id].hidden = !t2; plus[f.id].hidden = !!t2; } nimmForm(f.id, f.formen.includes(d.felder[f.id]?.form) ? d.felder[f.id].form : f.formen[0]); }
       nimmFarbe(d.farbe || '');
       nimmEffekt(EFFEKTE.some((e) => e[0] === d.effekt) ? d.effekt : '');
       if (d.effekt || (d.deck && Number(d.deck) < 1)) mehr.open = true;
