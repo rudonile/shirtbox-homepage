@@ -4,8 +4,8 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { renderPiece } from './pd-render.js?v=69';
-import { buildGarment, createSim } from './pd-sim3d.js?v=69';
+import { renderPiece } from './pd-render.js?v=70';
+import { buildGarment, createSim } from './pd-sim3d.js?v=70';
 
 function pieceTexture(piece, design, extra = null, maxPx = 4096) {
   const b = piece.bounds;
@@ -182,6 +182,7 @@ export function buildPoloModel(pattern, design) {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(objectNormal) * uInset;');
     };
     const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = id;
     if (piece.zone !== 'collar') mesh.add(new THREE.Mesh(geo, inner));
     if (id === g.collarId) collarMesh = mesh;
     group.add(mesh);
@@ -416,5 +417,22 @@ export function openViewer(container, pattern, design) {
       renderer.domElement.remove();
     },
   };
+  // Kurz antippen (nicht drehen): meldet das Schnittteil und die Stelle darauf (0…1)
+  let tipp = null;
+  let finger = 0;
+  renderer.domElement.addEventListener('pointerdown', (ev) => { finger++; tipp = finger === 1 ? [ev.clientX, ev.clientY, ev.timeStamp] : null; });
+  const ende = () => { finger = Math.max(0, finger - 1); };
+  renderer.domElement.addEventListener('pointercancel', () => { ende(); tipp = null; });
+  renderer.domElement.addEventListener('pointerup', (ev) => {
+    ende();
+    const t = tipp;
+    tipp = null;
+    if (!t || sewing || !api.onTap || Math.hypot(ev.clientX - t[0], ev.clientY - t[1]) > 10 || ev.timeStamp - t[2] > 600) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    const strahl = new THREE.Raycaster();
+    strahl.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, 1 - ((ev.clientY - r.top) / r.height) * 2), camera);
+    const h = strahl.intersectObjects(model.group.children.filter((m) => m.visible), false)[0];
+    if (h?.uv) api.onTap(h.object.name, h.uv.x, h.uv.y);
+  });
   return api;
 }
