@@ -2,7 +2,7 @@
 // Malt die Bild-KI den Text direkt ins Schnittteil, landet er gern am Armloch und wird beim Zuschnitt abgeschnitten. Deshalb
 // malt sie hier NUR den Schriftzug auf ein leeres Blatt, und das Programm setzt ihn zentriert, ganz und lesbar in die Zone.
 // Nur Textauswertung und Masse (ohne Browser testbar).
-import { auftraege } from './dt-wunsch.js?v=65';
+import { auftraege } from './dt-wunsch.js?v=66';
 
 const ENDE = '(?![\\wäöüßÄÖÜ])';
 const VOR = '(?<![\\wäöüßÄÖÜ])';

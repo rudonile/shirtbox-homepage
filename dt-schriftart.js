@@ -1,5 +1,5 @@
 // Schriftarten für „Schrift ändern“: setzt einen Text ohne KI als grosses, scharfes Bild (Schriftart, fett, kursiv, Rand, Farbe).
-// Die Schriften liegen im Ordner schrift/ (freie Lizenzen, siehe schrift/LIZENZEN.txt).
+// Die Schriften liegen im Hauptverzeichnis als schriftart-*.woff2 (freie Lizenzen, siehe schriftart-LIZENZEN.txt).
 // wenn „fett“ keine eigene Datei hat, wird die Schrift mit einer Linie in derselben Farbe dicker gemacht.
 export const ARTEN = [
   { id: 'montserrat', name: 'Modern', normal: 600, fett: 900 },
@@ -20,7 +20,7 @@ export function ladeArt(id, fett = false) {
   const g = (fett && a.fett) || a.normal;
   const name = familie(a.id, g);
   if (!geladen.has(name)) {
-    const f = new FontFace(name, `url(${new URL(`schrift/${a.id}-${g}.woff2`, import.meta.url)}) format("woff2")`);
+    const f = new FontFace(name, `url(${new URL(`schriftart-${a.id}-${g}.woff2`, import.meta.url)}) format("woff2")`);
     const p = f.load().then((x) => { document.fonts.add(x); return name; });
     p.catch(() => geladen.delete(name)); // beim nächsten Antippen nochmals versuchen
     geladen.set(name, p);
