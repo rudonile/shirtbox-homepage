@@ -43,13 +43,13 @@ export async function einpacken(design) {
     idea: design.idea,
     body: await alsBlob(body),
     sleeves: await alsBlob(sleeves),
-    ebenen: ebenen ? await Promise.all(ebenen.map(async ({ bild, quelle, ring, orig, ...e }) => ({ ...e, blob: await alsBlob(bild), orig: orig && { ...orig, bild: await alsBlob(orig.bild) }, quelle: quelle && { ...quelle, bild: await alsBlob(quelle.bild) }, ring: ring && { ...ring, bild: await alsBlob(ring.bild) } }))) : null,
+    ebenen: ebenen ? await Promise.all(ebenen.map(async ({ bild, quelle, ring, orig, flach, ...e }) => ({ ...e, blob: await alsBlob(bild), flach: flach && await alsBlob(flach), orig: orig && { ...orig, bild: await alsBlob(orig.bild) }, quelle: quelle && { ...quelle, bild: await alsBlob(quelle.bild) }, ring: ring && { ...ring, bild: await alsBlob(ring.bild) } }))) : null,
   };
 }
 export async function auspacken(p) {
   if (p.design) return p.design;
-  const { baueAus } = await import('./dt-ai-real.js?v=69');
+  const { baueAus } = await import('./dt-ai-real.js?v=70');
   const ai = { ...p.ai, body: await alsBild(p.body), sleeves: await alsBild(p.sleeves) };
-  if (p.ebenen) ai.ebenen = await Promise.all(p.ebenen.map(async ({ blob, quelle, ring, orig, ...e }) => ({ ...e, bild: await alsBild(blob), orig: orig && { ...orig, bild: await alsBild(orig.bild) }, quelle: quelle && { ...quelle, bild: await alsBild(quelle.bild) }, ring: ring && { ...ring, bild: await alsBild(ring.bild) } })));
+  if (p.ebenen) ai.ebenen = await Promise.all(p.ebenen.map(async ({ blob, quelle, ring, orig, flach, ...e }) => ({ ...e, bild: await alsBild(blob), flach: flach && await alsBild(flach), orig: orig && { ...orig, bild: await alsBild(orig.bild) }, quelle: quelle && { ...quelle, bild: await alsBild(quelle.bild) }, ring: ring && { ...ring, bild: await alsBild(ring.bild) } })));
   return { ...baueAus(ai), trim: p.trim, idea: p.idea };
 }

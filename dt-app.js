@@ -4,16 +4,16 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './dt-pattern.js?v=69';
-import { renderPiece, layoutPieces } from './dt-render.js?v=69';
-import { generateDesign, changeDesign } from './dt-ai.js?v=69';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=69';
-import { MODEL, txt } from './dt-model.js?v=69';
-import { schutzFilter } from './dt-schutz.js?v=69';
-import { textImWunsch } from './dt-schrift.js?v=69';
-import { startStage } from './dt-buehne.js?v=69';
-import { sperren, entsperren } from './dt-sperre.js?v=69';
-import { einpacken, auspacken } from './dt-versionen.js?v=69';
+import { buildPattern } from './dt-pattern.js?v=70';
+import { renderPiece, layoutPieces } from './dt-render.js?v=70';
+import { generateDesign, changeDesign } from './dt-ai.js?v=70';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=70';
+import { MODEL, txt } from './dt-model.js?v=70';
+import { schutzFilter } from './dt-schutz.js?v=70';
+import { textImWunsch } from './dt-schrift.js?v=70';
+import { startStage } from './dt-buehne.js?v=70';
+import { sperren, entsperren } from './dt-sperre.js?v=70';
+import { einpacken, auspacken } from './dt-versionen.js?v=70';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1, mitFoto: false };
@@ -47,7 +47,7 @@ function refreshButtons() {
   if (hatSchrift()) state.mitSchrift = true;
   const schiebbar = state.design?.source === 'ai' && (state.mitFoto || hatSchrift() || schriftImBild());
   const mitText = hatSchrift() || schriftImBild();
-  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = !schiebbar; $(id).disabled = state.busy; $(id).textContent = mitText ? (state.mitFoto ? '✏️ Bild und Schrift ändern' : '✏️ Schrift ändern (Art, Farbe, Grösse)') : '✋ Motive verschieben'; }
+  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = !schiebbar; $(id).disabled = state.busy; $(id).textContent = mitText ? (state.mitFoto ? '✏️ Bild und Schrift verschieben' : '✏️ Schrift verschieben oder vergrössern') : '✋ Motive verschieben'; }
   zeigeVersionen();
   zeigeMengen();
 }
@@ -64,25 +64,25 @@ function schriftImBild() {
 }
 
 // ---------- Motive mit dem Finger verschieben ----------
-async function onSchieben() {
+async function onSchieben(nummer = -1) {
   if (state.busy || state.design?.source !== 'ai') return;
   state.busy = true;
   refreshButtons();
   try {
-    const { fingerDesign, fingerFertig } = await import('./dt-ai-real.js?v=69');
-    const { schiebeFenster } = await import('./dt-schieben.js?v=69');
+    const { fingerDesign, fingerFertig } = await import('./dt-ai-real.js?v=70');
+    const { schiebeFenster } = await import('./dt-schieben.js?v=70');
     const vorher = state.design;
-    const nurSchrift = !state.mitFoto; // ohne eigenes Foto ist nur die Schrift beweglich, sofort und ohne KI
+    const nurSchrift = !state.mitFoto || (Number.isInteger(nummer) && nummer >= 0); // ohne eigenes Foto ist nur die Schrift beweglich, sofort und ohne KI
     const melde = (t) => { status(t, 'busy'); mobilStatus(t, 'busy'); magic(true, true); };
     let basis = vorher;
     if (schriftImBild()) {
-      const { schriftTrennen } = await import('./dt-ai-real.js?v=69');
+      const { schriftTrennen } = await import('./dt-ai-real.js?v=70');
       const r = await schriftTrennen(vorher, melde);
       if (r) basis = r;
       else if (nurSchrift) {
         magic(false);
         status('');
-        const t = 'Die Schrift lässt sich in diesem Bild nicht herauslösen. Tippen Sie auf „Änderungen“ und schreiben Sie z. B. „Schrift löschen“ und danach „Schreibe TreffNix hinten auf die Schulter“. Dann ist sie frei veränderbar.';
+        const t = 'Die Schrift lässt sich in diesem Bild nicht herauslösen. Tippen Sie auf „Änderungen“ und schreiben Sie z. B. „Schrift löschen“ und danach „Schreibe TreffNix hinten auf die Schulter“. Dann ist sie frei beweglich.';
         status(t, 'error');
         mobilStatus(t, 'error');
         return;
@@ -101,9 +101,10 @@ async function onSchieben() {
       mobilStatus(t, 'error');
       return;
     }
-    const ebenen = await schiebeFenster(state.design, { nurSchrift });
+    const ebenen = await schiebeFenster(state.design, { nurSchrift, nummer: Number.isInteger(nummer) ? nummer : -1 });
     if (!ebenen) return;
     state.design = fingerFertig(state.design, ebenen);
+    state.schau = ebenen.find((e) => e.neu && e.schrift && e.neu.some((v, i) => Math.abs(v - e.m[i]) > 1e-6))?.seite || '';
     await merkeVersion(addHistory('Änderung', nurSchrift ? 'Schrift von Hand bearbeitet' : 'Motive von Hand verschoben')).catch((e) => console.error(e));
     status(nurSchrift ? 'Geändert! Die Schrift sieht jetzt genau so aus, wie Sie sie eingestellt haben.' : 'Geändert! Die Motive sitzen jetzt genau dort, wo Sie sie hingeschoben haben.');
     await showResult();
@@ -482,7 +483,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./dt-viewer3d.js?v=69');
+  const { openViewer } = await import('./dt-viewer3d.js?v=70');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -492,10 +493,19 @@ async function showResult() {
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
   if ($('patternDetails').open) drawPattern(); // vor der 3D-Ansicht, damit das Muster auch ohne sie stimmt
-  const { openViewer } = await import('./dt-viewer3d.js?v=69');
+  const { openViewer } = await import('./dt-viewer3d.js?v=70');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
+  // Schrift direkt auf dem Shirt antippen: gleich verschieben, vergrössern oder verkleinern
+  const { schriftBei } = state.design.source === 'ai' ? await import('./dt-ai-real.js?v=70') : {};
+  if (schriftBei && state.viewer) state.viewer.onTap = (teil, u, v) => { if (state.busy || !hatSchrift()) return; const i = schriftBei(state.design, teil, u, v); if (i >= 0) onSchieben(i); };
+  // Gerade an einer Schrift gearbeitet? Dann gleich diese Seite zeigen
+  const ai = state.design.ai;
+  const seite = state.schau || (ai?.ebenen?.[ai.zuletzt]?.schrift ? ai.ebenen[ai.zuletzt].seite : '');
+  state.schau = '';
+  if (seite && state.viewer) state.viewer.setView(seite === 'back' ? 'hinten' : 'vorne');
   const hint = $('turnHint');
+  hint.textContent = txt(hatSchrift() ? '↻ Drehen · Schrift antippen zum Verschieben' : '↻ Mit Maus oder Finger drehen – so weit Sie wollen');
   hint.classList.remove('gone');
   $('viewer').addEventListener('pointerdown', () => setTimeout(() => hint.classList.add('gone'), 2500), { once: true });
   if (!wide()) $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });

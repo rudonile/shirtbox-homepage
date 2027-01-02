@@ -2,7 +2,7 @@
 // Malt die Bild-KI den Text direkt ins Schnittteil, landet er gern am Armloch und wird beim Zuschnitt abgeschnitten. Deshalb
 // malt sie hier NUR den Schriftzug auf ein leeres Blatt, und das Programm setzt ihn zentriert, ganz und lesbar in die Zone.
 // Nur Textauswertung und Masse (ohne Browser testbar).
-import { auftraege } from './dt-wunsch.js?v=69';
+import { auftraege } from './dt-wunsch.js?v=70';
 
 const ENDE = '(?![\\wäöüßÄÖÜ])';
 const VOR = '(?<![\\wäöüßÄÖÜ])';
@@ -28,13 +28,21 @@ const ORTE = [
 const HINTEN = `${DAVOR}(?:hinten|rücken(?:teil|mitte)?|ruecken(?:teil)?|rückseite|rueckseite|hinterseite)`;
 const VORNE = `${DAVOR}(?:vorne?|vorderseite|vorderteil)`;
 const QUER = 'quer|von\\s+links\\s+nach\\s+rechts|von\\s+(?:einer\\s+)?schulter\\s+zu(?:r)?\\s+(?:anderen\\s+)?schulter|über\\s+die\\s+ganze\\s+breite';
-const NICHT_WIR = /diagonal|schräg|schraeg|senkrecht|hochkant|rundherum|rund\s*um|im bogen|gebogen|darunter|darüber|daneben|dahinter|dazwischen|(?:neben|unterhalb|oberhalb|unter|über)\s+(?:dem|der|den|das|einem|einer)\s+(?!schulter|ganze)|(?:ä|ae)rmel|kragen|nacken|b(?:ü|ue)ndchen|saum/i;
+const NICHT_WIR = /diagonal|schräg|schraeg|senkrecht|hochkant|rundherum|rund\s*um|darunter|darüber|daneben|dahinter|dazwischen|(?:neben|unterhalb|oberhalb|unter|über)\s+(?:dem|der|den|das|einem|einer)\s+(?!schulter|ganze)|(?:ä|ae)rmel|kragen|nacken|b(?:ü|ue)ndchen|saum/i;
 const UMBAU = /(?:^|\s)(?:statt|anstatt|anstelle|ersetz\w*|lösch\w*|entfern\w*|weglassen|weg|ohne|kein\w*|ander\w*|änder\w*|wechsel\w*)(?=\s|$|[.,!])/i;
 
 // ---------- Was ist Text, was ist Beiwerk? ----------
 const FARBE = '(?:hell|dunkel|neon|knall)?(?:rot|blau|gr(?:ü|ue)n|gelb|gold|orange|lila|violett|pink|rosa|schwarz|wei(?:ss|ß)|grau|silber|t(?:ü|ue)rkis|braun|beige|creme|mint|bunt)(?:e[nrsm]?|ne[nrsm]?)?';
 const SACHE = '(?:\\S*schrift(?:art)?|buchstaben|lettern|farben?|stil|kontur|umrandung|rand|umriss|outline)';
+// Halbrund über die Schultern: Das Programm biegt den Schriftzug selbst, das Wort gehört nie zum Text
+const RUND = '(?:(?:schön|leicht|ganz|im|in|einem|als)\\s+)*(?:halb\\s*-?\\s*rund(?:e[nrms]?)?|halb\\s*-?\\s*kreis(?:förmig)?|halb\\s*-?\\s*bogen|bogenförmig|gebogen(?:e[nrms]?)?|gewölbt(?:e[nrms]?)?|(?:im|in\\s+einem|als)\\s+(?:\\S+\\s+)?bogen|rund(?=\\s+(?:über|auf)\\s))(?:\\s+geschrieben)?';
+const GROESSE = '(?:(?:ganz|sehr|etwas|schön|eher|recht)\\s+)*(?:klein|gross|groß)\\s*-?\\s*(?:geschrieben(?:e[nrms]?)?|schreiben)';
+const HOEHE = '(?:(?:etwa|ca\\.?|ungefähr|so)\\s+)*\\d+(?:[.,]\\d+)?\\s*(?:cm|zentimeter)\\s*(?:weiter\\s+)?(?:nach\\s+)?(?:runter|hinunter|herunter|tiefer|unten)';
 const BEIWERK = [
+  RUND,
+  GROESSE,
+  HOEHE,
+  '(?:(?:etwa|ca\\.?|ungefähr|so|auf|in)\\s+)*(?:der\\s+)?brustwarzen\\s*-?\\s*h(?:ö|oe)he',
   '(?:so\\s*,?\\s*)?(?:dass|das|damit)\\s+(?:(?:man|ich|jeder|alle)\\s+)?(?:(?:es|das|ihn|sie|auch|gut|noch|alles)\\s+)*(?:lesen|sehen|lesbar|sichtbar|erkennen)(?:\\s+(?:kann|können|ist|sein))?',
   '(?:und\\s+)?nicht\\s+(?:so|zu)?\\s*(?:weit|hoch|tief|nahe?)?\\s*(?:nach\\s+)?(?:oben|unten|hoch|tief|klein|gross|am\\s+rand)',
   `(?:in|mit)\\s+(?:[\\wäöüßÄÖÜ-]+\\s+){0,4}${SACHE}`,
@@ -117,10 +125,14 @@ function lies(s) {
   return { text, ...angaben(s, o) };
 }
 function angaben(s, o) {
-  const cm = s.match(/(\d+(?:[.,]\d+)?)\s*(cm|zentimeter|mm)\s*(hoch)?/i);
+  const rund = re(RUND, 'i').test(s);
+  const tiefer = s.match(re(HOEHE, 'i'));
+  const cm = s.replace(re(HOEHE), ' ').match(/(\d+(?:[.,]\d+)?)\s*(cm|zentimeter|mm)\s*(hoch)?/i);
   const mass = cm ? Number(cm[1].replace(',', '.')) * (/^mm/i.test(cm[2]) ? 1 : 10) : 0;
   const seiten = o.hinten && o.vorne ? ['front', 'back'] : o.hinten ? ['back'] : o.vorne ? ['front'] : o.zone === 'schulter' && !o.lr ? ['back'] : ['front'];
-  return { stil: s, seiten, zone: o.zone, lr: o.lr, quer: o.quer, breite: cm && !cm[3] ? mass : 0, hoehe: cm?.[3] ? mass : 0, klein: /(?:^|\s)(?:klein|kleine[nrs]?)(?=\s|$|[.,])/i.test(s), gross: /(?:^|\s)(?:riesig\w*|so gross wie möglich|ganz gross|sehr gross)(?=\s|$|[.,])/i.test(s) };
+  // Halbrund ohne genauen Ort: hinten über die Schulterblätter, vorne über die Brust
+  const zone = rund && !o.lr && ['', 'mitte', 'oben'].includes(o.zone) ? (seiten[0] === 'back' ? 'schulter' : 'brust') : o.zone;
+  return { stil: s, rund, runter: tiefer ? Number(tiefer[0].match(/\d+(?:[.,]\d+)?/)[0].replace(',', '.')) * 10 : 0, seiten, zone, lr: o.lr, quer: o.quer, breite: cm && !cm[3] ? mass : 0, hoehe: cm?.[3] ? mass : 0, klein: /(?:^|\s)(?:klein|kleine[nrs]?|klein-?geschrieben\w*)(?=\s|$|[.,])/i.test(s), gross: /(?:^|\s)(?:riesig\w*|so gross wie möglich|ganz gross|sehr gross)(?=\s|$|[.,])/i.test(s) };
 }
 
 // Ganzen Wunsch trennen: { texte: [...], rest: übriger Wunsch }
@@ -195,7 +207,7 @@ const MUSTER = [
   new RegExp(`(?<!(?:^|\\s)(?:[Dd](?:er|ie|as|en|em)|[Ee]ine?[nrm]?|[Zz]wei|[Dd]rei|[Mm]ein\\w*)\\s+(?:[a-zäöüß]+\\s+)?)(?<![\\wäöüß])(${TEXTE})\\s+(?:[a-zäöüß]+\\s+){0,5}(?:steht|stehen|schreiben|geschrieben)\\s*[.!]?$`),
   new RegExp(`(${KAMEL})`),
 ];
-const SPERRE = /(?:ä|ae)rmel|kragen|diagonal|schräg|senkrecht|rundherum|rund\s*um|bogen/i;
+const SPERRE = /(?:ä|ae)rmel|kragen|diagonal|schräg|senkrecht|rundherum|rund\s*um/i;
 const KEIN_NAME = new RegExp(`^(?:(?:T-?|Polo-?|Zip-?)?Shirts?|Polos?|ShirtBOX\\S*|[\\d.,]+|${FARBE}|Auf|Am|An|Im|In|Hinten|Vorne?|Oben|Unten|Der|Die|Das|Den|Dem|Eine?[nrm]?|Mit|Und|Er|Sie|Es|Ich|Bitte|Gross|Rücken|Rückseite|Vorderseite|Brust|Bauch|Schultern?|Schreibe?n?|Mach\\w*|Quer|Schrift\\w*|Text|Name)$`, 'i');
 const findeText = (s) => { for (const m of MUSTER) { const t = s.match(m); if (t && !KEIN_NAME.test(t[1].trim())) return { text: t[1].replace(/[.,;:]+$/, '').trim(), ganz: t[0] }; } return null; };
 function freieTexte(wunsch) {
@@ -238,14 +250,17 @@ export const ersterText = (wunsch) => schriftTeile(wunsch).texte[0]?.text || '';
 // → { text ('' = "die Schrift"), … Ort } oder null
 export function schriftZiel(schritt, vorhanden = []) {
   if (NICHT_WIR.test(schritt) || UMBAU.test(schritt)) return null;
-  const o = ort(schritt.replace(new RegExp(ANF, 'g'), ' '));
+  // "Mach Rudi halbrund" ohne Ort: bleibt auf seiner Seite
+  const ohneOrt = re(RUND, 'i').test(schritt) ? { zone: '', lr: '', hinten: false, vorne: false, quer: false, ohne: schritt.replace(new RegExp(ANF, 'g'), ' ') } : null;
+  const o = ort(schritt.replace(new RegExp(ANF, 'g'), ' ')) || ohneOrt;
   if (!o) return null;
   const k = ohneFueller(kern(o.ohne).replace(re('verschieb\\w*|schieb\\w*|rück\\w*|versetz\\w*|nach|gehört|bleib\\w*'), ' '));
   const t = vorhanden.find((v) => norm(v) && norm(k) === norm(v));
-  if (!t && (k || !re(DING, 'i').test(schritt))) return null;
+  if (!t && (k || !(re(DING, 'i').test(schritt) || (vorhanden.some(norm) && /schrieb|schreib|rund/i.test(schritt))))) return null; // auch "ich will es vorne klein geschrieben"
   // "Schrift auf der Brust rot": beschreibt nur, welche Schrift – Farbwörter meinen eine andere Änderung
   if (re(FARBE, 'i').test(schritt) || /grösser|größer|kleiner|dicker|dünner/i.test(schritt)) return null;
-  return { text: t || '', ...angaben(schritt, o) };
+  const a = angaben(schritt, o);
+  return { text: t || '', ...a, ...(o === ohneOrt ? { seiten: [], zone: '' } : {}) };
 }
 export const gleicherText = (a, b) => !!norm(a) && norm(a) === norm(b);
 
@@ -277,30 +292,35 @@ export function schriftPlatz(piece, a, aspekt, { leiste = false, mal = 1 } = {})
   const lang = unten - oben;
   const vorne = piece.id === 'front';
   const halb = !!a.lr;
+  const hals = Math.max(...cut.filter((p) => Math.abs(p[0]) < 4 && p[1] < achsel).map((p) => p[1]));
+  // Hinten beginnt Schrift über die Schultern auf Höhe der Schulterblätter: 10 cm unter dem Halsausschnitt, nie weiter oben
+  const abHals = !vorne && !halb && (a.zone === 'schulter' || a.zone === 'oben') ? hals + Math.max(100, a.runter || 0) * mal : 0;
   // Seite des Trägers: vorne ist seine rechte Brust im Bild links, hinten ist rechts auch rechts
   const vz = halb ? ((a.lr === 'r') === vorne ? -1 : 1) : 0;
   const hoehen = {
-    brust: halb ? oben + tief * 0.66 : oben + tief * 0.82,
+    brust: halb ? oben + tief * 0.66 : oben + tief * 0.9, // etwa Höhe der Brustwarzen
     schulter: halb ? oben + tief * 0.5 : vorne ? oben + tief * 0.66 : oben + tief * 0.46,
     bauch: oben + lang * 0.62,
     oben: vorne ? oben + tief * 0.72 : oben + tief * 0.46,
-    mitte: vorne ? oben + lang * 0.42 : oben + lang * 0.4,
+    mitte: vorne ? oben + lang * 0.42 : oben + lang * (/mitt|zentrier/i.test(a.stil || '') ? 0.45 : 0.4),
     unten: oben + lang * 0.82,
   };
   let y = hoehen[a.zone] ?? hoehen.mitte;
   let maxB = halb ? 150 : a.zone === 'bauch' ? 330 : 360;
   let maxH = halb ? 75 : 110;
-  if (a.klein) { maxB *= 0.65; maxH *= 0.65; }
+  if (a.rund) { maxB = halb ? 170 : 380; maxH = halb ? 110 : 250; }
+  if (a.klein) { maxB *= 0.45; maxH *= 0.45; }
   if (a.gross) { maxB = 420; maxH *= 1.8; }
   if (a.breite) { maxB = a.breite * mal; maxH = 400; }
   if (a.hoehe) { maxH = a.hoehe * mal; maxB = 600; }
   let w = Math.min(maxB, maxH * aspekt);
   let x = 0;
-  const hals = Math.max(...cut.filter((p) => Math.abs(p[0]) < 4 && p[1] < achsel).map((p) => p[1]));
+  const start = (hoehen[a.zone] ?? hoehen.mitte) + (abHals ? 0 : (a.runter || 0) * mal);
+  y = start;
   for (let n = 0; n < 60; n++) {
     const h = w / aspekt;
     // In der Mitte: unter dem Halsausschnitt bzw. unter der Knopfleiste bleiben
-    let yy = y;
+    let yy = abHals ? abHals + h / 2 : y;
     if (!halb) yy = Math.max(yy, (leiste && vorne ? oben + lang * 0.38 : hals + 30) + h / 2);
     yy = Math.min(yy, unten - 45 - h / 2);
     let l = -Infinity;
@@ -319,11 +339,22 @@ export function schriftPlatz(piece, a, aspekt, { leiste = false, mal = 1 } = {})
     x = halb ? (l + r) / 2 : 0;
     if (w <= frei + 0.01) { y = yy; break; }
     w = frei > 20 && frei < w ? Math.max(frei, w * 0.94) : w * 0.94;
-    y = hoehen[a.zone] ?? hoehen.mitte;
+    y = start;
     if (n === 59) y = yy;
   }
   return { x, y, w, h: w / aspekt };
 }
+
+// ---------- Halbrund ----------
+// Kreisbogen für einen geraden Schriftzug w × h: Winkel, Radius der Mittellinie und Grösse des gebogenen Bildes.
+// Kurze Namen biegen sich weniger stark, sonst würden die Buchstaben verzerrt.
+export function bogen(w, h) {
+  const winkel = Math.min(2.4, w / (1.7 * h));
+  const r = w / winkel;
+  return { winkel, r, b: 2 * (r + h / 2) * Math.sin(winkel / 2), hoehe: r + h / 2 - (r - h / 2) * Math.cos(winkel / 2) };
+}
+// Anweisung an die Bild-KI: Bogen, Grösse und Ort macht das Programm, die KI malt immer eine gerade Zeile
+export const nurStil = (stil) => sauber([RUND, GROESSE, HOEHE].reduce((t, b) => t.replace(re(b), ' '), stil));
 
 // Kleine Motive/Logos auf einer Brustseite malt weiter die KI. Damit auch sie ganz auf dem Teil liegen: { lr } oder null
 export function brustSeite(wunsch) {

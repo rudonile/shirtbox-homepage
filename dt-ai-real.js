@@ -16,18 +16,18 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=69';
-import { buildPattern } from './dt-pattern.js?v=69';
-import { parseIdea } from './dt-ai.js?v=69';
-import { MODEL, txt } from './dt-model.js?v=69';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=69';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=69';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=69';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=69';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=69';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=69';
-import { ersterText, schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=69';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=69';
+import { CONFIG } from './dt-config.js?v=70';
+import { buildPattern } from './dt-pattern.js?v=70';
+import { parseIdea } from './dt-ai.js?v=70';
+import { MODEL, txt } from './dt-model.js?v=70';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=70';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=70';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=70';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=70';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=70';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=70';
+import { bogen, nurStil, ersterText, schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=70';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=70';
 
 const W = 1536;
 const H = 1024;
@@ -1985,7 +1985,7 @@ async function aendereEbene({ design, nr, change, size, onStep }) {
   } else {
     const bild = alsEbene(neu.ai.body, st.grund, pattern, druckTexte(`${e.text}\n${change}`).length > 0);
     // Die KI hat die Schrift neu gemalt: Schriftart und Original von vorher gelten nicht mehr
-    ersatz = seitenEbenen({ ...e, ...(e.schrift ? { schrift: { text: neuerText(change, e.schrift.text) }, orig: null } : {}), bild, text: `${e.text}. ${change}`, worte: [...new Set([...teile.flatMap((t) => t.worte), ...ebenenWorte(change)])] }, bodyRects(pattern));
+    ersatz = seitenEbenen({ ...e, ...(e.schrift ? { schrift: { text: neuerText(change, e.schrift.text), rund: e.schrift.rund }, flach: null, orig: null } : {}), bild, text: `${e.text}. ${change}`, worte: [...new Set([...teile.flatMap((t) => t.worte), ...ebenenWorte(change)])] }, bodyRects(pattern));
   }
   const ebenen = st.ebenen.flatMap((x, i) => (i === nr[0] ? ersatz : nr.includes(i) ? [] : [x]));
   const zuletzt = ersatz.length ? ebenen.indexOf(ersatz[ersatz.length - 1]) : -1;
@@ -2199,7 +2199,7 @@ function schriftKasten(pattern, seite, a, aspekt, size = '') {
 }
 // Platz für die Schrift freihalten, solange die KI den Rest gestaltet
 function schriftFrei(pattern, texte, size) {
-  const orte = texte.flatMap((t) => t.seiten.map((s) => { const k = schriftKasten(pattern, s, t, Math.max(1.6, t.text.length * 0.62), size); return `${s === 'front' ? 'LINKES' : 'RECHTES'} Rechteck x=${Math.round(k.x - k.w / 2 - 8)} bis ${Math.round(k.x + k.w / 2 + 8)}, y=${Math.round(k.y - k.h / 2 - 8)} bis ${Math.round(k.y + k.h / 2 + 8)}`; }));
+  const orte = texte.flatMap((t) => t.seiten.map((s) => { const gerade = Math.max(1.6, t.text.length * 0.62); const bg = bogen(gerade, 1); const k = schriftKasten(pattern, s, t, t.rund ? bg.b / bg.hoehe : gerade, size); return `${s === 'front' ? 'LINKES' : 'RECHTES'} Rechteck x=${Math.round(k.x - k.w / 2 - 8)} bis ${Math.round(k.x + k.w / 2 + 8)}, y=${Math.round(k.y - k.h / 2 - 8)} bis ${Math.round(k.y + k.h / 2 + 8)}`; }));
   return `\n\nSCHRIFT KOMMT SPÄTER – PFLICHT: Das Programm setzt nachher Schriftzüge über dein Bild, und zwar hier: ${orte.join('; ')}. An diesen Stellen kein Gesicht, kein Kopf und kein Hauptmotiv; solche Motive daneben oder darunter zeichnen, notfalls etwas kleiner. Muster und Hintergrund laufen dort aber GANZ NORMAL und gleich dicht weiter, genau wie überall sonst: KEINE leere, glatte oder dunklere Fläche, KEIN Kasten, KEIN Balken, KEIN Feld, KEIN Rahmen, keine Aussparung. Niemand darf sehen, dass dort etwas hinkommt. Zeichne selbst KEINE Schrift dorthin.`;
 }
 const hell = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
@@ -2236,7 +2236,8 @@ function schriftSatz(text, grund) {
 }
 // Die KI malt nur den Schriftzug, gross auf ein einfarbiges Blatt → freigestelltes, zugeschnittenes Bild
 async function maleSchrift({ auftrag, wunsch, grund, muster, onStep }) {
-  const { text, stil } = auftrag;
+  const { text } = auftrag;
+  const stil = nurStil(auftrag.stil);
   const f = `rgb(${grund.join(', ')})`;
   const buchstaben = [...text].map((c) => (c === ' ' ? '(Abstand)' : c)).join('·');
   const alle = new Uint8Array(W * H).fill(1);
@@ -2341,14 +2342,72 @@ function lesbar(e, grund, pattern) {
   if (!n || nah < n * 0.85) return e;
   const bild = mitKontur(b, grund);
   const r = (bild.width - b.width) / 2;
-  return zeichneEbene({ ...q, schrift: { ...q.schrift, rand: (q.schrift.rand || 0) + r }, quelle: { bild, x: q.quelle.x - r, y: q.quelle.y - r } }, q.m, pattern);
+  return zeichneEbene({ ...q, schrift: { ...q.schrift, rand: (q.schrift.rand || 0) + r }, flach: q.flach ? mitKontur(q.flach, grund) : null, quelle: { bild, x: q.quelle.x - r, y: q.quelle.y - r } }, q.m, pattern);
+}
+// Geraden Schriftzug halbrund biegen (wie ein Regenbogen, Mitte oben). Ohne KI: links und rechts exakt gleich.
+function biege(gerade) {
+  const h = gerade.height;
+  // Kurze Namen etwas sperren, damit sie über die Schultern reichen und die Buchstaben unten nicht zusammenstossen
+  let q = gerade;
+  const gd = gerade.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, gerade.width, h).data;
+  const teile = [];
+  let von = -1;
+  for (let x = 0; x <= gerade.width; x++) {
+    let voll = false;
+    if (x < gerade.width) for (let y = 0; y < h && !voll; y++) voll = gd[(y * gerade.width + x) * 4 + 3] > 20;
+    if (voll && von < 0) von = x;
+    if (!voll && von >= 0) { teile.push([von, x]); von = -1; }
+  }
+  const plus = teile.length > 1 ? Math.round(h * 0.14) : 0;
+  if (plus) {
+    q = document.createElement('canvas');
+    q.width = gerade.width + plus * (teile.length - 1);
+    q.height = h;
+    const qc = q.getContext('2d', { willReadFrequently: true });
+    teile.forEach(([a, b], i) => qc.drawImage(gerade, a, 0, b - a, h, a + i * plus, 0, b - a, h));
+  }
+  const w = q.width;
+  const { winkel, r, b, hoehe } = bogen(w, h);
+  const s = q.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(b) + 4;
+  c.height = Math.ceil(hoehe) + 4;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const id = ctx.createImageData(c.width, c.height);
+  const d = id.data;
+  const mx = c.width / 2;
+  const my = 2 + r + h / 2; // Kreismitte
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+    const dx = x + 0.5 - mx;
+    const dy = my - y - 0.5;
+    const w0 = Math.atan2(dx, dy);
+    if (Math.abs(w0) > winkel / 2) continue;
+    const X = (w0 / winkel + 0.5) * w - 0.5;
+    const Y = r + h / 2 - Math.hypot(dx, dy) - 0.5;
+    if (Y < -1 || Y > h) continue;
+    const x0 = Math.floor(X);
+    const y0 = Math.floor(Y);
+    let a = 0, R = 0, G = 0, B = 0;
+    for (const [px, py, g] of [[x0, y0, (1 - X + x0) * (1 - Y + y0)], [x0 + 1, y0, (X - x0) * (1 - Y + y0)], [x0, y0 + 1, (1 - X + x0) * (Y - y0)], [x0 + 1, y0 + 1, (X - x0) * (Y - y0)]]) {
+      if (px < 0 || py < 0 || px >= w || py >= h) continue;
+      const i = (py * w + px) * 4;
+      const v = s[i + 3] * g;
+      a += v; R += s[i] * v; G += s[i + 1] * v; B += s[i + 2] * v;
+    }
+    if (a < 1) continue;
+    const o = (y * c.width + x) * 4;
+    d[o] = R / a; d[o + 1] = G / a; d[o + 2] = B / a; d[o + 3] = a;
+  }
+  ctx.putImageData(id, 0, 0);
+  return zugeschnitten(c).bild;
 }
 // Schriftbild als Ebene genau in die Zone setzen
-function legeSchrift(bild, seite, auftrag, pattern, size) {
+function legeSchrift(gerade, seite, auftrag, pattern, size) {
+  const bild = auftrag.rund ? biege(gerade) : gerade;
   const k = schriftKasten(pattern, seite, auftrag, bild.width / bild.height, size);
   const f = k.w / bild.width;
   const worte = [...new Set([...nomen('Schrift'), ...nomen(auftrag.text)])];
-  const e = { text: `Schriftzug „${auftrag.text}“`, worte, kopf: worte, seite, schrift: { text: auftrag.text }, quelle: { bild, x: 0, y: 0 } };
+  const e = { text: `Schriftzug „${auftrag.text}“`, worte, kopf: worte, seite, schrift: { text: auftrag.text, ...(auftrag.rund ? { rund: true } : {}) }, flach: auftrag.rund ? gerade : null, quelle: { bild, x: 0, y: 0 } };
   return zeichneEbene(e, [f, 0, 0, f, k.x - k.w / 2, k.y - k.h / 2], pattern);
 }
 // Neue Schriftzüge auf ein Design setzen
@@ -2359,17 +2418,17 @@ async function schriftDazu({ design, texte, size, onStep }) {
     // Gleicher Text schon da? Dann soll er an den neuen Platz, nicht doppelt aufs Shirt
     const noch = /(?:^|\s)(?:auch|nochmals?|zusätzlich|ebenfalls|zweites mal)(?=\s|$|[.,])/i.test(t.stil);
     const da = st.ebenen.filter((e) => gleicherText(e.schrift?.text, t.text) && e.quelle);
-    const gleicheArt = da.length && !/schrift|farb|(?:in|mit)\s+\S*(?:rot|blau|grün|gelb|gold|weiss|schwarz|orange|silber|pink)/i.test(t.stil);
+    const gleicheArt = da.length && (!da[0].schrift.rund || da[0].flach) && !/schrift|farb|(?:in|mit)\s+\S*(?:rot|blau|grün|gelb|gold|weiss|schwarz|orange|silber|pink)/i.test(t.stil);
     const unruhig = st.ebenen.some((e) => e.voll);
-    const bild = gleicheArt ? da[0].quelle.bild : await (async () => {
+    const bild = gleicheArt ? (da[0].schrift.rund ? da[0].flach : da[0].quelle.bild) : await (async () => {
       const b = await maleSchrift({ auftrag: t, wunsch: ohneAermel(st.wish), grund: st.grund, muster: unruhig, onStep });
       // Auf einem Muster oder über einem Motiv: Kontur
       const a = deckkraft(st.ebenen.filter((e) => !da.includes(e)));
-      const drauf = t.seiten.some((s) => { const k = schriftKasten(pattern, s, t, b.width / b.height, size); let n = 0; let all = 0; for (let y = Math.round(k.y - k.h / 2); y < k.y + k.h / 2; y += 2) for (let x = Math.round(k.x - k.w / 2); x < k.x + k.w / 2; x += 2) { all++; if (a[y * W + x] > 0.3) n++; } return n > all * 0.08; });
+      const drauf = t.seiten.some((s) => { const bg = bogen(b.width, b.height); const k = schriftKasten(pattern, s, t, t.rund ? bg.b / bg.hoehe : b.width / b.height, size); let n = 0; let all = 0; for (let y = Math.round(k.y - k.h / 2); y < k.y + k.h / 2; y += 2) for (let x = Math.round(k.x - k.w / 2); x < k.x + k.w / 2; x += 2) { all++; if (a[y * W + x] > 0.3) n++; } return n > all * 0.08; });
       return unruhig || drauf ? mitKontur(b, st.grund) : b;
     })();
     const gruppe = neueGruppe();
-    const neu = t.seiten.map((s) => ({ ...legeSchrift(bild, s, t, pattern, size), gruppe, ...(gleicheArt ? { schrift: da[0].schrift, orig: da[0].orig } : {}) }));
+    const neu = t.seiten.map((s) => ({ ...legeSchrift(bild, s, t, pattern, size), gruppe }));
     const ebenen = [...st.ebenen.filter((e) => noch || !da.includes(e)), ...neu];
     design = { ...ausEbenen({ ...st, ebenen, zuletzt: ebenen.length - 1, letzte: t.stil }, pattern), trim: design.trim, idea: design.idea };
   }
@@ -2402,7 +2461,7 @@ export async function schriftTrennen(design, onStep = () => {}) {
   return neu.length ? fertig(ohne, neu) : null;
 }
 // Vorhandene Schrift an einen anderen Platz setzen (ohne KI). null = keine passende Schrift gefunden
-async function schriftVersetzen(design, schritt, pattern, size) {
+async function schriftVersetzen(design, schritt, pattern, size, onStep = () => {}) {
   const st = design.ai;
   if (!st.ebenen) return null;
   const eigene = st.ebenen.map((e, i) => i).filter((i) => st.ebenen[i].schrift);
@@ -2413,11 +2472,15 @@ async function schriftVersetzen(design, schritt, pattern, size) {
   if (!nr.length) return null;
   const alt = mitQuelle(st.ebenen[nr[0]]);
   if (!alt.quelle) return null;
-  const neu = z.seiten.map((s) => {
-    const q = alt.quelle.bild;
-    const k = schriftKasten(pattern, s, z, q.width / q.height, size);
-    const f = k.w / q.width;
-    return zeichneEbene({ ...alt, seite: s }, [f, 0, 0, f, k.x - k.w / 2 - alt.quelle.x * f, k.y - k.h / 2 - alt.quelle.y * f], pattern);
+  const text = alt.schrift?.text || '';
+  // Aus einem Bogen wird wieder eine gerade Zeile (und umgekehrt): immer vom geraden Original aus
+  const gerade = !alt.schrift?.rund ? alt.quelle.bild : alt.flach || (text ? await maleSchrift({ auftrag: { text, stil: schritt }, wunsch: ohneAermel(st.wish), grund: st.grund, muster: st.ebenen.some((e) => e.voll), onStep }) : null);
+  if (!gerade) return null;
+  const seiten = z.seiten.length ? z.seiten : [alt.seite];
+  const neu = seiten.map((s) => {
+    const a = { ...z, text, zone: z.zone || (s === 'back' ? 'schulter' : 'brust') };
+    const l = legeSchrift(gerade, s, a, pattern, size);
+    return { ...alt, seite: s, schrift: l.schrift, orig: null, flach: l.flach, quelle: l.quelle, m: l.m, bild: l.bild };
   });
   const ebenen = [...st.ebenen.filter((_, i) => !nr.includes(i)), ...neu];
   return { ...ausEbenen({ ...st, ebenen, zuletzt: ebenen.length - 1, letzte: schritt }, pattern), trim: design.trim, idea: design.idea };
@@ -2467,6 +2530,20 @@ export function fingerFlaeche(seite) {
     leiste = { x0, y0, x1, y1, zip: MODEL.id === 'zip' };
   }
   return { R: bodyRects(pattern)[i], umriss: piece.cut.map(([x, y]) => pl.place(x, y)), lm: piece.lm, pxProMm: pl.k, leiste };
+}
+// Hat der Kunde in der 3D-Ansicht auf eine Schrift getippt? u/v = Stelle auf dem Schnittteil (0…1) → Nummer der Ebene oder -1
+export function schriftBei(design, seite, u, v) {
+  const ebenen = design.ai?.ebenen || [];
+  if (!NAMEN.includes(seite)) return -1;
+  const pattern = buildPattern('M');
+  const b = pattern.pieces.find((p) => p.id === seite).bounds;
+  const [x, y] = bodyLayout(pattern)[seite].place(b.minX + u * b.w, b.minY + v * b.h);
+  for (let i = ebenen.length - 1; i >= 0; i--) {
+    const e = ebenen[i];
+    const k = e.schrift && e.seite === seite ? kasten(e.bild) : null;
+    if (k && x > k.x - 16 && x < k.x + k.w + 16 && y > k.y - 16 && y < k.y + k.h + 16) return i;
+  }
+  return -1;
 }
 // Nach dem Loslassen: Ragt das Motiv über den Zuschnitt hinaus, rückt es so weit zurück, wie nötig. alt/neu = Lage vorher/nachher
 export function fingerGrenze(e, alt, neu) {
@@ -2530,7 +2607,7 @@ export async function aiChangeDesign({ design, change, size = '', onStep = () =>
       continue;
     }
     if (teil.schrift) { neu = await schriftDazu({ design: neu, texte: teil.schrift, size, onStep }); continue; }
-    if (teil.versetzen) { const r = await schriftVersetzen(neu, teil.text, pattern, size); if (r) { neu = r; continue; } teil.plus = false; }
+    if (teil.versetzen) { const r = await schriftVersetzen(neu, teil.text, pattern, size, onStep); if (r) { neu = r; continue; } teil.plus = false; }
     const { ops, rest } = teil.plus ? { ops: [], rest: teil.text } : massAuftraege(teil.text);
     if (rest || !ops.length) {
       neu = await einSchritt({ design: neu, change: rest || teil.text, size, onStep });
