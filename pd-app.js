@@ -4,15 +4,15 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './pd-pattern.js?v=63';
-import { renderPiece, layoutPieces } from './pd-render.js?v=63';
-import { generateDesign, changeDesign } from './pd-ai.js?v=63';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=63';
-import { MODEL, txt } from './pd-model.js?v=63';
-import { schutzFilter } from './pd-schutz.js?v=63';
-import { startStage } from './pd-buehne.js?v=63';
-import { sperren, entsperren } from './pd-sperre.js?v=63';
-import { einpacken, auspacken } from './pd-versionen.js?v=63';
+import { buildPattern } from './pd-pattern.js?v=66';
+import { renderPiece, layoutPieces } from './pd-render.js?v=66';
+import { generateDesign, changeDesign } from './pd-ai.js?v=66';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './pd-order.js?v=66';
+import { MODEL, txt } from './pd-model.js?v=66';
+import { schutzFilter } from './pd-schutz.js?v=66';
+import { startStage } from './pd-buehne.js?v=66';
+import { sperren, entsperren } from './pd-sperre.js?v=66';
+import { einpacken, auspacken } from './pd-versionen.js?v=66';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1, mitFoto: false };
@@ -43,10 +43,15 @@ function refreshButtons() {
   $('restart').disabled = state.busy;
   $('restart2').disabled = state.busy;
   for (const id of ['mobilAendern', 'mobilBestellen', 'mobilMengen', 'restart3']) $(id).disabled = state.busy;
-  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = !state.mitFoto || state.design?.source !== 'ai'; $(id).disabled = state.busy; }
+  if (hatSchrift()) state.mitSchrift = true;
+  const schiebbar = state.design?.source === 'ai' && (state.mitFoto || hatSchrift());
+  for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = !schiebbar; $(id).disabled = state.busy; $(id).textContent = hatSchrift() ? (state.mitFoto ? '✏️ Bild und Schrift ändern' : '✏️ Schrift ändern (Art, Farbe, Grösse)') : '✋ Motive verschieben'; }
   zeigeVersionen();
   zeigeMengen();
 }
+
+// Schriftzüge, die das Programm gesetzt hat: Der Kunde kann sie wie ein Foto von Hand verschieben und vergrössern
+function hatSchrift() { return !!state.design?.ai?.ebenen?.some((e) => e.schrift); }
 
 // ---------- Motive mit dem Finger verschieben ----------
 async function onSchieben() {
@@ -54,11 +59,12 @@ async function onSchieben() {
   state.busy = true;
   refreshButtons();
   try {
-    const { fingerDesign, fingerFertig } = await import('./pd-ai-real.js?v=63');
-    const { schiebeFenster } = await import('./pd-schieben.js?v=63');
+    const { fingerDesign, fingerFertig } = await import('./pd-ai-real.js?v=66');
+    const { schiebeFenster } = await import('./pd-schieben.js?v=66');
     const vorher = state.design;
+    const nurSchrift = !state.mitFoto; // ohne eigenes Foto ist nur die Schrift beweglich, sofort und ohne KI
     const melde = (t) => { status(t, 'busy'); mobilStatus(t, 'busy'); magic(true, true); };
-    const offen = await fingerDesign(vorher, melde);
+    const offen = nurSchrift ? vorher : await fingerDesign(vorher, melde);
     magic(false);
     status('');
     mobilStatus('');
@@ -71,11 +77,11 @@ async function onSchieben() {
       mobilStatus(t, 'error');
       return;
     }
-    const ebenen = await schiebeFenster(state.design);
+    const ebenen = await schiebeFenster(state.design, { nurSchrift });
     if (!ebenen) return;
     state.design = fingerFertig(state.design, ebenen);
-    await merkeVersion(addHistory('Änderung', 'Motive von Hand verschoben')).catch((e) => console.error(e));
-    status('Geändert! Die Motive sitzen jetzt genau dort, wo Sie sie hingeschoben haben.');
+    await merkeVersion(addHistory('Änderung', nurSchrift ? 'Schrift von Hand bearbeitet' : 'Motive von Hand verschoben')).catch((e) => console.error(e));
+    status(nurSchrift ? 'Geändert! Die Schrift sieht jetzt genau so aus, wie Sie sie eingestellt haben.' : 'Geändert! Die Motive sitzen jetzt genau dort, wo Sie sie hingeschoben haben.');
     await showResult();
   } catch (e) {
     console.error(e);
@@ -180,9 +186,9 @@ async function merkeVersion(li) {
 }
 function zeigeVersionen() {
   const n = state.versionen.length;
-  // „Motive verschieben“, „Rückgängig“ und „Wiederholen“ gibt es nur, wenn der Kunde ein eigenes Foto oder Logo verwendet.
+  // „Motive verschieben“, „Rückgängig“ und „Wiederholen“ gibt es nur, wenn der Kunde ein eigenes Foto oder Logo oder eine Schrift verwendet.
   // Sonst holt man frühere Stände in der Liste mit „Zeigen“ zurück.
-  const aus = !state.mitFoto || n < 2;
+  const aus = !(state.mitFoto || state.mitSchrift) || n < 2;
   for (const id of ['zurueck', 'mobilZurueck']) { $(id).hidden = aus; $(id).disabled = state.busy || state.version <= 0; }
   for (const id of ['vor', 'mobilVor']) { $(id).hidden = aus; $(id).disabled = state.busy || state.version >= n - 1; }
   $('versionen').hidden = aus;
@@ -339,6 +345,7 @@ async function onGenerate(nochmals) {
       state.design = await generateDesign({ prompt: text, imageFile: file, size: state.printSize, onStep: (t) => status(t, 'busy') });
       state.prompt = text;
       state.mitFoto = !!file;
+      state.mitSchrift = false;
       switchToChangeMode();
     } else {
       const fullPrompt = `${state.prompt}\n${text}`;
@@ -451,7 +458,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./pd-viewer3d.js?v=63');
+  const { openViewer } = await import('./pd-viewer3d.js?v=66');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -461,7 +468,7 @@ async function showResult() {
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
   if ($('patternDetails').open) drawPattern(); // vor der 3D-Ansicht, damit das Muster auch ohne sie stimmt
-  const { openViewer } = await import('./pd-viewer3d.js?v=63');
+  const { openViewer } = await import('./pd-viewer3d.js?v=66');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');

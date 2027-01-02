@@ -1,25 +1,82 @@
 // „Motive verschieben“: Vollbild, das Shirt liegt flach da. Motiv antippen, mit dem Finger ziehen, mit zwei Fingern oder dem
 // Regler vergrössern. Alles ohne KI. Gibt die bewegten Ebenen zurück oder null bei „Abbrechen“.
-import { fingerBild, fingerFlaeche, fingerGrenze } from './pd-ai-real.js?v=63';
+import { ARTEN, ladeArt, setzeText, rgb } from './pd-schriftart.js?v=66';
+import { fingerBild, fingerFlaeche, fingerGrenze, schriftFarbe } from './pd-ai-real.js?v=66';
 
 const { W, H, mal, mitQuelle } = fingerBild;
 const el = (tag, klasse, text, eltern) => { const x = document.createElement(tag); if (klasse) x.className = klasse; if (text) x.textContent = text; eltern?.append(x); return x; };
 const umkehr = (m) => { const d = m[0] * m[3] - m[1] * m[2]; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]; };
+const FARBEN = [['Weiss', '#ffffff'], ['Schwarz', '#101010'], ['Rot', '#d81e1e'], ['Orange', '#ff7a1a'], ['Gelb', '#ffd400'], ['Gold', '#c9a227'], ['Grün', '#1f9d3a'], ['Hellblau', '#3ab4f2'], ['Blau', '#1546c0'], ['Violett', '#7a2fc4'], ['Pink', '#f0409a'], ['Silber', '#b9bec6']];
 const punkt = (m, [x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 
-export function schiebeFenster(design) {
+// nurSchrift = nur Schriftzüge sind beweglich
+export function schiebeFenster(design, { nurSchrift = false } = {}) {
+  const fest = (e) => e.voll || e.ring || !e.seite || (nurSchrift && !e.schrift);
   const grund = design.ai.grund;
-  const ebenen = design.ai.ebenen.map((e) => (e.voll || e.ring || !e.seite ? { ...e } : mitQuelle(e))).map((e) => (e.quelle && !e.ring ? { ...e, neu: [...e.m] } : e));
+  const ebenen = design.ai.ebenen.map((e) => (fest(e) ? { ...e } : mitQuelle(e))).map((e) => (e.quelle && !fest(e) ? { ...e, neu: [...e.m] } : e));
   const weg = new Set();
+  const original = new Map(ebenen.filter((e) => e.neu).map((e) => [e, { quelle: e.quelle, schrift: e.schrift, orig: e.orig }])); // für „Zurück“
   const beweglich = (e) => !!e.neu && !weg.has(e);
   const start = new Map(ebenen.filter((e) => e.neu).map((e) => [e, [...e.m]]));
   const daten = new Map();
-  for (const e of start.keys()) { const c = e.quelle.bild; daten.set(e, c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data); }
+  const lies = (e) => { const c = e.quelle.bild; daten.set(e, c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data); };
+  for (const e of start.keys()) lies(e);
+  // ---------- Aussehen der Schrift ----------
+  const hex = (c) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  const masse0 = new Map(); // Ebene → Höhe und Breite der Buchstaben vor dem Umstellen: Jede Schriftart wird etwa gleich gross
+  const unruhig = ebenen.some((e) => e.voll);
+  let auftrag = 0;
+  async function gestalte(neu) {
+    const e = wahl;
+    if (!e?.schrift) return;
+    const alt = e.schrift.stil || { art: '', fett: false, kursiv: false, rand: unruhig, farbe: '' };
+    const stil = { ...alt, ...neu };
+    if (!('art' in neu) && !('farbe' in neu) && !stil.art) { stil.art = ARTEN[0].id; stil.fett = neu.fett ?? true; } // fett/kursiv/Rand brauchen eine Schriftart
+    const orig = e.orig || { bild: e.quelle.bild, rand: e.schrift.rand || 0 };
+    const nr = ++auftrag;
+    let b;
+    try {
+      if (stil.art) b = await setzeText(e.schrift.text, { ...stil, farbe: stil.farbe || hex(schriftFarbe(orig.bild).innen) }, grund);
+      else if (stil.farbe) { const f = schriftFarbe(orig.bild, rgb(stil.farbe), grund); b = { bild: f.bild, rand: orig.rand + f.rand }; } else b = orig;
+    } catch (err) { console.error(err); text.textContent = 'Diese Schriftart konnte nicht geladen werden. Bitte nochmals antippen.'; return; }
+    if (nr !== auftrag || weg.has(e)) return; // inzwischen schon etwas anderes gewählt
+    const q = e.quelle;
+    const s = e.neu[0];
+    const r0 = e.schrift.rand || 0;
+    if (!masse0.has(e)) masse0.set(e, { w: (q.bild.width - 2 * r0) * s, h: (q.bild.height - 2 * r0) * s });
+    const soll = masse0.get(e);
+    const mi = mitteVon(e);
+    const bw = b.bild.width - 2 * b.rand;
+    const bh = b.bild.height - 2 * b.rand;
+    const f = Math.min(Math.sqrt((soll.h / bh) * (soll.w / bw)), (soll.w * 1.12) / bw);
+    e.orig = orig;
+    e.schrift = { ...e.schrift, stil, rand: b.rand };
+    e.quelle = { bild: b.bild, x: 0, y: 0 };
+    e.gefaerbt = true;
+    lies(e);
+    const m = [f, 0, 0, f, mi[0] - (b.bild.width * f) / 2, mi[1] - (b.bild.height * f) / 2];
+    // Breiter als vorher? So weit verkleinern, bis alles auf dem Shirt liegt
+    const klein = mal([0.5, 0, 0, 0.5, mi[0] * 0.5, mi[1] * 0.5], m);
+    e.neu = fingerGrenze(e, klein, m);
+    zeigeFarbe();
+    warne();
+    male();
+  }
+  function zeigeFarbe() {
+    const an = !!wahl?.schrift;
+    const stil = wahl?.schrift?.stil || {};
+    const mitText = an && !!wahl.schrift.text; // ohne bekannten Text keine andere Schriftart
+    farbKnoepfe.forEach((b, i) => { b.disabled = !an; b.setAttribute('aria-pressed', String(an && stil.farbe === FARBEN[i][1])); });
+    eigen.disabled = !an;
+    eigene.classList.toggle('aus', !an);
+    artKnoepfe.forEach((b) => { b.disabled = !mitText; b.setAttribute('aria-pressed', String(mitText && (stil.art || '') === b.dataset.art)); });
+    for (const [b, k] of [[bFett, 'fett'], [bKursiv, 'kursiv'], [bRand, 'rand']]) { b.disabled = !mitText; b.setAttribute('aria-pressed', String(mitText && !!stil.art && !!stil[k])); }
+  }
 
   const box = el('div', 'schiebeFenster');
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
-  box.setAttribute('aria-label', 'Motive verschieben');
+  box.setAttribute('aria-label', nurSchrift ? 'Schrift bearbeiten' : 'Motive verschieben');
   const oben = el('div', 'oben', '', box);
   const seiten = [['front', 'Vorne'], ['back', 'Hinten']].map(([id, name]) => { const b = el('button', '', name, oben); b.type = 'button'; b.dataset.seite = id; b.addEventListener('click', () => zeige(id)); return b; });
   const text = el('p', 'text', '', box);
@@ -30,14 +87,46 @@ export function schiebeFenster(design) {
   const gr = el('label', 'groesse', 'Grösse', box);
   const regler = el('input', '', '', gr);
   Object.assign(regler, { type: 'range', min: 20, max: 300, value: 100 });
-  const mitte = el('div', 'unten', '', box);
-  const bMitte = el('button', '', 'In die Mitte', mitte);
-  const bWeg = el('button', '', 'Löschen', mitte);
-  const bZurueck = el('button', '', 'Zurücksetzen', mitte);
+  const gibtSchrift = ebenen.some((e) => e.schrift && e.neu);
+  // Schriftart
+  const az = el('div', 'arten', '', box);
+  az.hidden = !gibtSchrift;
+  const artKnoepfe = [{ id: '', name: 'Original' }, ...ARTEN].map((a) => {
+    const b = el('button', '', a.name, az);
+    b.type = 'button';
+    b.dataset.art = a.id;
+    if (a.id && gibtSchrift) ladeArt(a.id, false).then((n) => { b.style.fontFamily = `"${n}"`; }, () => {});
+    b.addEventListener('click', () => { b.scrollIntoView({ inline: 'center', block: 'nearest' }); gestalte({ art: a.id }); });
+    return b;
+  });
+  // Farbe der Schrift
+  const fz = el('div', 'farben', '', box);
+  fz.hidden = !gibtSchrift;
+  el('span', '', 'Farbe', fz);
+  const fl = el('div', 'liste', '', fz);
+  const farbKnoepfe = FARBEN.map(([name, hex]) => { const b = el('button', '', '', fl); b.type = 'button'; b.style.background = hex; b.title = name; b.setAttribute('aria-label', name); b.addEventListener('click', () => gestalte({ farbe: hex })); return b; });
+  const eigene = el('label', 'eigene', '+', fl);
+  eigene.title = 'Eigene Farbe';
+  const eigen = el('input', '', '', eigene);
+  Object.assign(eigen, { type: 'color', value: '#ff7a1a' });
+  eigen.setAttribute('aria-label', 'Eigene Farbe');
+  eigen.addEventListener('input', () => gestalte({ farbe: eigen.value }));
+  // Werkzeuge: Zeichen mit kleinem Wort darunter
+  const wz = el('div', 'werkzeuge', '', box);
+  const werkzeug = (zeichen, name, klasse, nurText) => { const b = el('button', klasse, '', wz); b.type = 'button'; el('i', '', zeichen, b).setAttribute('aria-hidden', 'true'); el('small', '', name, b); b.hidden = nurText && !gibtSchrift; return b; };
+  const bFett = werkzeug('F', 'Fett', 'fett', true);
+  const bKursiv = werkzeug('K', 'Kursiv', 'kursiv', true);
+  const bRand = werkzeug('A', 'Rand', 'rand', true);
+  const bLinks = werkzeug('⇤', 'Links');
+  const bMitte = werkzeug('↔', 'Mitte');
+  const bRechts = werkzeug('⇥', 'Rechts');
+  const bWeg = werkzeug('✕', 'Löschen');
+  const bZurueck = werkzeug('↺', 'Zurück');
+  for (const [b, k] of [[bFett, 'fett'], [bKursiv, 'kursiv'], [bRand, 'rand']]) b.addEventListener('click', () => gestalte({ [k]: b.getAttribute('aria-pressed') !== 'true' }));
   const unten = el('div', 'unten', '', box);
   const bAb = el('button', '', 'Abbrechen', unten);
   const bOk = el('button', 'fertig', 'Fertig', unten);
-  for (const b of [bMitte, bWeg, bZurueck, bAb, bOk]) b.type = 'button';
+  for (const b of [bAb, bOk]) b.type = 'button';
 
   let seite = ebenen.some((e) => e.neu && e.seite === 'front') ? 'front' : 'back';
   let wahl = null;
@@ -54,11 +143,13 @@ export function schiebeFenster(design) {
   }
   function waehle(e) {
     wahl = e;
+    text.classList.remove('warnung');
     regler.value = 100;
     regelStart = null;
-    for (const b of [bMitte, bWeg, regler]) b.disabled = !e;
+    for (const b of [bLinks, bMitte, bRechts, bWeg, regler]) b.disabled = !e;
+    zeigeFarbe();
     const n = ebenen.filter((x) => beweglich(x) && x.seite === seite).length;
-    text.textContent = e ? 'Mit dem Finger ziehen. Zwei Finger machen es grösser oder kleiner.' : n ? 'Tippen Sie das Motiv an, das Sie verschieben möchten.' : 'Auf dieser Seite gibt es nichts zu verschieben.';
+    text.textContent = e ? 'Mit dem Finger ziehen. Zwei Finger machen es grösser oder kleiner.' : n ? (nurSchrift ? 'Tippen Sie die Schrift an, die Sie bearbeiten möchten.' : 'Tippen Sie das Motiv an, das Sie verschieben möchten.') : 'Auf dieser Seite gibt es nichts zu verschieben.';
     for (const b of seiten) b.setAttribute('aria-pressed', String(b.dataset.seite === seite));
     male();
   }
@@ -109,12 +200,22 @@ export function schiebeFenster(design) {
       ctx.drawImage(e.quelle.bild, e.quelle.x, e.quelle.y);
       ctx.restore();
     }
+    if (F.leiste) {
+      const { x0, y0, x1, y1, zip } = F.leiste;
+      ctx.fillStyle = design.trim || design.background || `rgb(${grund.join(',')})`;
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.strokeStyle = '#ffffff90';
+      ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      if (zip) { ctx.beginPath(); ctx.moveTo((x0 + x1) / 2, y0); ctx.lineTo((x0 + x1) / 2, y1); ctx.stroke(); } else for (const t of [0.19, 0.47, 0.76]) { ctx.beginPath(); ctx.arc((x0 + x1) / 2, y0 + (y1 - y0) * t, (x1 - x0) * 0.17, 0, 2 * Math.PI); ctx.fillStyle = '#f4f4f4'; ctx.fill(); }
+    }
     ctx.restore();
+    ctx.strokeStyle = '#ffffff70';
     pfad(F.umriss);
     ctx.stroke();
     if (wahl) {
       const q = wahl.quelle;
-      const ecken = [[q.x, q.y], [q.x + q.bild.width, q.y], [q.x + q.bild.width, q.y + q.bild.height], [q.x, q.y + q.bild.height]].map((p) => punkt(wahl.neu, p));
+      const l = 9 / sicht[0] / Math.hypot(wahl.neu[0], wahl.neu[1]); // Luft, damit der Rahmen kleine Schrift nicht verdeckt
+      const ecken = [[q.x - l, q.y - l], [q.x + q.bild.width + l, q.y - l], [q.x + q.bild.width + l, q.y + q.bild.height + l], [q.x - l, q.y + q.bild.height + l]].map((p) => punkt(wahl.neu, p));
       pfad(ecken);
       ctx.lineWidth = 5 / sicht[0];
       ctx.strokeStyle = '#000000a0';
@@ -127,6 +228,15 @@ export function schiebeFenster(design) {
     }
   }
   const mitteVon = (e) => punkt(e.neu, [e.quelle.x + e.quelle.bild.width / 2, e.quelle.y + e.quelle.bild.height / 2]);
+  // Liegt Schrift unter der Knopfleiste oder dem Reissverschluss, sieht man sie dort nicht
+  const unterLeiste = (e, m = e.neu) => {
+    if (!F.leiste || !e.schrift) return 0;
+    const q = e.quelle;
+    const a = punkt(m, [q.x, q.y]);
+    const b = punkt(m, [q.x + q.bild.width, q.y + q.bild.height]);
+    return a[0] < F.leiste.x1 && b[0] > F.leiste.x0 && a[1] < F.leiste.y1 && b[1] > F.leiste.y0 ? F.leiste.y1 - a[1] : 0;
+  };
+  const warne = () => { const w = !!wahl && unterLeiste(wahl) > 0; text.classList.toggle('warnung', w); if (w) text.textContent = F.leiste.zip ? 'Achtung: Ein Teil liegt unter dem Reissverschluss. Bitte daneben oder darunter schieben.' : 'Achtung: Ein Teil liegt unter der Knopfleiste. Bitte daneben oder darunter schieben.'; };
   const skaliere = (m, f, [x, y]) => mal([f, 0, 0, f, x - x * f, y - y * f], m);
 
   // Oberstes Motiv unter dem Finger (mit etwas Spielraum für dünne Linien)
@@ -183,6 +293,7 @@ export function schiebeFenster(design) {
 
   function setze(e, alt, neu) {
     const m = fingerGrenze(e, alt, neu);
+    if (Math.abs(m[0] - alt[0]) > 1e-6) masse0.delete(e); // von Hand vergrössert: gilt ab jetzt als neue Grösse
     const gebremst = m.some((v, i) => Math.abs(v - neu[i]) > (i < 4 ? 0.005 : 2));
     e.neu = m;
     const px = F.pxProMm * 10;
@@ -195,8 +306,9 @@ export function schiebeFenster(design) {
     if (Math.abs(b[0] - a[0]) > px * 0.1) teile.push(`${cm(b[0] - a[0])} cm nach ${b[0] > a[0] ? 'rechts' : 'links'}`);
     if (Math.abs(b[1] - a[1]) > px * 0.1) teile.push(`${cm(b[1] - a[1])} cm nach ${b[1] > a[1] ? 'unten' : 'oben'}`);
     const f = m[0] / s[0];
-    if (Math.abs(f - 1) > 0.02) teile.push(`${Math.round(Math.abs(f - 1) * 100)} % ${f > 1 ? 'grösser' : 'kleiner'}`);
+    if (Math.abs(f - 1) > 0.02 && !e.gefaerbt) teile.push(`${Math.round(Math.abs(f - 1) * 100)} % ${f > 1 ? 'grösser' : 'kleiner'}`);
     text.textContent = `${teile.join(', ') || 'Ausgangslage'}${gebremst ? '. Mehr geht nicht, sonst wird es am Rand abgeschnitten.' : ''}`;
+    warne();
     male();
   }
   regler.addEventListener('input', () => {
@@ -210,9 +322,25 @@ export function schiebeFenster(design) {
     male();
   });
   regler.addEventListener('change', () => { if (wahl && regelStart) { setze(wahl, regelStart, wahl.neu); regelStart = null; regler.value = 100; } });
-  bMitte.addEventListener('click', () => { if (!wahl) return; const p = mitteVon(wahl); const alt = [...wahl.neu]; setze(wahl, alt, mal([1, 0, 0, 1, F.R.x + F.R.w / 2 - p[0], 0], alt)); });
-  bWeg.addEventListener('click', () => { if (!wahl) return; weg.add(wahl); waehle(null); text.textContent = 'Gelöscht. Mit „Zurücksetzen“ kommt es zurück.'; });
-  bZurueck.addEventListener('click', () => { for (const e of ebenen) if (e.neu && e.seite === seite) { e.neu = [...start.get(e)]; weg.delete(e); } waehle(null); });
+  // Ausrichten auf dem Shirt: ganz links, Mitte, ganz rechts (so weit, wie nichts abgeschnitten wird)
+  const richte = (ort) => {
+    if (!wahl) return;
+    const alt = [...wahl.neu];
+    const zur = (x, von) => mal([1, 0, 0, 1, x - mitteVon(wahl)[0], 0], von);
+    const mx = F.R.x + F.R.w / 2;
+    wahl.neu = fingerGrenze(wahl, alt, zur(mx, alt));
+    if (ort) { const von = [...wahl.neu]; wahl.neu = fingerGrenze(wahl, von, zur(ort < 0 ? F.R.x : F.R.x + F.R.w, von)); }
+    text.textContent = ort ? (ort < 0 ? 'Ganz links' : 'Ganz rechts') : 'Zentriert';
+    const tiefer = ort ? 0 : unterLeiste(wahl); // in der Mitte: unter die Knopfleiste rücken
+    if (tiefer) { const von = [...wahl.neu]; wahl.neu = fingerGrenze(wahl, von, mal([1, 0, 0, 1, 0, tiefer + F.pxProMm * 15], von)); }
+    warne();
+    male();
+  };
+  bLinks.addEventListener('click', () => richte(-1));
+  bMitte.addEventListener('click', () => richte(0));
+  bRechts.addEventListener('click', () => richte(1));
+  bWeg.addEventListener('click', () => { if (!wahl) return; weg.add(wahl); waehle(null); text.textContent = 'Gelöscht. Mit „Zurück“ kommt es zurück.'; });
+  bZurueck.addEventListener('click', () => { for (const e of ebenen) if (e.neu && e.seite === seite) { e.neu = [...start.get(e)]; if (e.gefaerbt) { Object.assign(e, original.get(e)); delete e.gefaerbt; masse0.delete(e); lies(e); } weg.delete(e); } waehle(null); });
 
   return new Promise((ja) => {
     const ro = new ResizeObserver(() => masse());
@@ -227,7 +355,7 @@ export function schiebeFenster(design) {
     }
     bAb.addEventListener('click', () => zu(null));
     bOk.addEventListener('click', () => {
-      const anders = weg.size || ebenen.some((e) => e.neu && e.neu.some((v, i) => Math.abs(v - e.m[i]) > 1e-6));
+      const anders = weg.size || ebenen.some((e) => e.gefaerbt) || ebenen.some((e) => e.neu && e.neu.some((v, i) => Math.abs(v - e.m[i]) > 1e-6));
       zu(anders ? ebenen.filter((e) => !weg.has(e)) : null);
     });
     addEventListener('keydown', taste);
