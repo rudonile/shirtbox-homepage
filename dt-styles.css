@@ -328,3 +328,25 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
 .schiebeFenster .textzeile { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 620px; margin: 0 auto; font-weight: 700; }
 .schiebeFenster .textzeile[hidden] { display: none; }
 .schiebeFenster .textzeile input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border: 2px solid var(--line); border-radius: 14px; background: #10121a; color: var(--text); font: 600 17px/1 inherit; font-family: inherit; }
+
+/* Aufschrift: Schriftart und vier Felder unter dem fertigen Shirt */
+.anschrift { margin-top: 16px; padding: 16px 14px; border: 1px solid var(--line); border-radius: 18px; background: #10121a; color: var(--text); }
+.anschrift[hidden] { display: none; }
+.anschrift h3 { margin: 0 0 8px; font-size: 20px; }
+.anschrift .titel { margin: 12px 0 8px; font-weight: 700; }
+.anschrift button:disabled, .anschrift input:disabled { opacity: 0.5; }
+.anschrift .arten, .anschrift .farben { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; }
+.anschrift .arten button { flex: none; min-height: 48px; padding: 4px 16px; border: 2px solid var(--line); border-radius: 14px; background: #1b1e27; color: var(--text); font-size: 20px; font-weight: 400; white-space: nowrap; }
+.anschrift .farben { margin-top: 8px; }
+.anschrift .farben button { flex: none; width: 40px; height: 40px; min-height: 0; padding: 0; border: 2px solid #ffffff59; border-radius: 50%; }
+.anschrift .farben button:first-child { width: auto; padding: 0 12px; border-radius: 20px; background: #1b1e27; color: var(--text); font-size: 14px; font-weight: 700; }
+.anschrift .arten button[aria-pressed="true"], .anschrift .formen button[aria-pressed="true"] { border-color: var(--accent); background: #3a2413; }
+.anschrift .farben button[aria-pressed="true"] { border-color: #fff; outline: 3px solid var(--accent); }
+.anschrift .feld { margin-bottom: 14px; }
+.anschrift .feld span { display: block; margin-bottom: 5px; font-weight: 700; }
+.anschrift .feld input { box-sizing: border-box; width: 100%; height: 50px; padding: 0 14px; border: 2px solid var(--line); border-radius: 14px; background: #1b1e27; color: var(--text); font-size: 20px; }
+.anschrift .formen { display: flex; gap: 6px; margin-top: 6px; }
+.anschrift .formen button { flex: 1; min-height: 44px; padding: 4px; border: 2px solid var(--line); border-radius: 12px; background: #1b1e27; color: var(--text); font-size: 15px; font-weight: 700; }
+.anschrift .primary { width: 100%; }
+.anschrift .melde { margin: 8px 0 0; text-align: center; }
+.anschrift .melde:empty { display: none; }

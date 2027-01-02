@@ -4,16 +4,17 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './dt-pattern.js?v=70';
-import { renderPiece, layoutPieces } from './dt-render.js?v=70';
-import { generateDesign, changeDesign } from './dt-ai.js?v=70';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=70';
-import { MODEL, txt } from './dt-model.js?v=70';
-import { schutzFilter } from './dt-schutz.js?v=70';
-import { textImWunsch } from './dt-schrift.js?v=70';
-import { startStage } from './dt-buehne.js?v=70';
-import { sperren, entsperren } from './dt-sperre.js?v=70';
-import { einpacken, auspacken } from './dt-versionen.js?v=70';
+import { buildPattern } from './dt-pattern.js?v=71';
+import { renderPiece, layoutPieces } from './dt-render.js?v=71';
+import { generateDesign, changeDesign } from './dt-ai.js?v=71';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=71';
+import { MODEL, txt } from './dt-model.js?v=71';
+import { schutzFilter } from './dt-schutz.js?v=71';
+import { textImWunsch } from './dt-schrift.js?v=71';
+import { baueAnschrift, FELDER } from './dt-anschrift.js?v=71';
+import { startStage } from './dt-buehne.js?v=71';
+import { sperren, entsperren } from './dt-sperre.js?v=71';
+import { einpacken, auspacken } from './dt-versionen.js?v=71';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1, mitFoto: false };
@@ -50,6 +51,8 @@ function refreshButtons() {
   for (const id of ['schieben', 'mobilSchieben']) { $(id).hidden = !schiebbar; $(id).disabled = state.busy; $(id).textContent = mitText ? (state.mitFoto ? '✏️ Bild und Schrift verschieben' : '✏️ Schrift verschieben oder vergrössern') : '✋ Motive verschieben'; }
   zeigeVersionen();
   zeigeMengen();
+  $('anschrift').hidden = state.design?.source !== 'ai';
+  anschrift?.sperre(state.busy);
 }
 
 // Schriftzüge, die das Programm gesetzt hat: Der Kunde kann sie wie ein Foto von Hand verschieben und vergrössern
@@ -63,20 +66,50 @@ function schriftImBild() {
   return textCache.ja;
 }
 
+// ---------- Aufschrift: vier Felder unter dem Shirt ----------
+let anschrift = null;
+async function onAnschrift(daten) {
+  if (state.busy || state.design?.source !== 'ai') return;
+  for (const f of FELDER) {
+    if (daten.felder[f.id].text && schutzFilter(daten.felder[f.id].text).entfernt.length) { anschrift.melde(`${f.name}: Diesen geschützten Namen dürfen wir leider nicht drucken.`); return; }
+  }
+  state.busy = true;
+  refreshButtons();
+  anschrift.melde('Wird aufs Shirt gesetzt …');
+  try {
+    const { setzeAnschrift, anschriftVon } = await import('./dt-ai-real.js?v=71');
+    const vorher = anschriftVon(state.design).felder;
+    state.design = await setzeAnschrift(state.design, daten, state.printSize);
+    state.mitSchrift = true;
+    const neu = FELDER.filter((f) => (vorher[f.id]?.text || '') !== daten.felder[f.id].text || (daten.felder[f.id].text && vorher[f.id]?.form !== daten.felder[f.id].form));
+    state.schau = (neu.find((f) => daten.felder[f.id].text) || FELDER.find((f) => daten.felder[f.id].text))?.id || '';
+    const text = FELDER.filter((f) => daten.felder[f.id].text).map((f) => `${f.name}: ${daten.felder[f.id].text}`).join(', ');
+    await merkeVersion(addHistory('Aufschrift', text || 'entfernt')).catch((e) => console.error(e));
+    anschrift.melde('');
+    await showResult();
+  } catch (e) {
+    console.error(e);
+    anschrift.melde(`Das hat leider nicht geklappt: ${e.message}`);
+  } finally {
+    state.busy = false;
+    refreshButtons();
+  }
+}
+
 // ---------- Motive mit dem Finger verschieben ----------
 async function onSchieben(nummer = -1) {
   if (state.busy || state.design?.source !== 'ai') return;
   state.busy = true;
   refreshButtons();
   try {
-    const { fingerDesign, fingerFertig } = await import('./dt-ai-real.js?v=70');
-    const { schiebeFenster } = await import('./dt-schieben.js?v=70');
+    const { fingerDesign, fingerFertig } = await import('./dt-ai-real.js?v=71');
+    const { schiebeFenster } = await import('./dt-schieben.js?v=71');
     const vorher = state.design;
     const nurSchrift = !state.mitFoto || (Number.isInteger(nummer) && nummer >= 0); // ohne eigenes Foto ist nur die Schrift beweglich, sofort und ohne KI
     const melde = (t) => { status(t, 'busy'); mobilStatus(t, 'busy'); magic(true, true); };
     let basis = vorher;
     if (schriftImBild()) {
-      const { schriftTrennen } = await import('./dt-ai-real.js?v=70');
+      const { schriftTrennen } = await import('./dt-ai-real.js?v=71');
       const r = await schriftTrennen(vorher, melde);
       if (r) basis = r;
       else if (nurSchrift) {
@@ -483,7 +516,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./dt-viewer3d.js?v=70');
+  const { openViewer } = await import('./dt-viewer3d.js?v=71');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -493,17 +526,18 @@ async function showResult() {
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
   if ($('patternDetails').open) drawPattern(); // vor der 3D-Ansicht, damit das Muster auch ohne sie stimmt
-  const { openViewer } = await import('./dt-viewer3d.js?v=70');
+  const { openViewer } = await import('./dt-viewer3d.js?v=71');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   // Schrift direkt auf dem Shirt antippen: gleich verschieben, vergrössern oder verkleinern
-  const { schriftBei } = state.design.source === 'ai' ? await import('./dt-ai-real.js?v=70') : {};
+  const { schriftBei } = state.design.source === 'ai' ? await import('./dt-ai-real.js?v=71') : {};
   if (schriftBei && state.viewer) state.viewer.onTap = (teil, u, v) => { if (state.busy || !hatSchrift()) return; const i = schriftBei(state.design, teil, u, v); if (i >= 0) onSchieben(i); };
   // Gerade an einer Schrift gearbeitet? Dann gleich diese Seite zeigen
   const ai = state.design.ai;
   const seite = state.schau || (ai?.ebenen?.[ai.zuletzt]?.schrift ? ai.ebenen[ai.zuletzt].seite : '');
   state.schau = '';
-  if (seite && state.viewer) state.viewer.setView(seite === 'back' ? 'hinten' : 'vorne');
+  if (seite && state.viewer) state.viewer.setView({ back: 'hinten', sleeve_l: 'links', sleeve_r: 'rechts' }[seite] || 'vorne');
+  if (state.design.source === 'ai') anschrift?.fuelle((await import('./dt-ai-real.js?v=71')).anschriftVon(state.design));
   const hint = $('turnHint');
   hint.textContent = txt(hatSchrift() ? '↻ Drehen · Schrift antippen zum Verschieben' : '↻ Mit Maus oder Finger drehen – so weit Sie wollen');
   hint.classList.remove('gone');
@@ -599,6 +633,7 @@ async function start() {
   $('mengenPlus').addEventListener('change', (e) => { if (e.target.value) { state.mengen[e.target.value] = 1; zeigeMengen(); } });
   // Mit „Zurück“ von der Bestellseite: Das Design liegt schon in der Bestellung, hier frisch beginnen
   window.addEventListener('pageshow', (e) => { if (e.persisted && state.busy) location.reload(); });
+  anschrift = baueAnschrift($('anschrift'), onAnschrift);
   for (const id of ['schieben', 'mobilSchieben']) $(id).addEventListener('click', onSchieben);
   for (const id of ['zurueck', 'mobilZurueck']) $(id).addEventListener('click', () => holeVersion(state.version - 1));
   for (const id of ['vor', 'mobilVor']) $(id).addEventListener('click', () => holeVersion(state.version + 1));
