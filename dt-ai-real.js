@@ -16,18 +16,18 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=64';
-import { buildPattern } from './dt-pattern.js?v=64';
-import { parseIdea } from './dt-ai.js?v=64';
-import { MODEL, txt } from './dt-model.js?v=64';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=64';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=64';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=64';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=64';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=64';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=64';
-import { schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=64';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=64';
+import { CONFIG } from './dt-config.js?v=65';
+import { buildPattern } from './dt-pattern.js?v=65';
+import { parseIdea } from './dt-ai.js?v=65';
+import { MODEL, txt } from './dt-model.js?v=65';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=65';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=65';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=65';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=65';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=65';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=65';
+import { schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=65';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=65';
 
 const W = 1536;
 const H = 1024;
@@ -1939,6 +1939,15 @@ async function suche(design, was, op, pattern, opts = {}) {
   return erkenne(design, motivWort(was, st.ebenen) || was, g.unsicher, { seiten: [], ...op }, pattern);
 }
 
+// Welcher Text steht nach dieser Änderung da? '' = unklar (dann lässt sich die Schriftart nicht von Hand ändern)
+export function neuerText(change, alt) {
+  const q = druckTexte(change).find((t) => !gleicherText(t, alt));
+  if (q) return q;
+  const m = change.match(/(?:schreibe?|mach\w*)\s+(.+?)\s+(?:statt|anstatt|anstelle)(?:\s|$)/i);
+  if (m) return m[1].trim();
+  return /statt|anstelle|ersetz|buchstab|schreib|heiss|heiß|wort|text/i.test(change) ? '' : alt;
+}
+
 // ---------- Ein Motiv ändern ----------
 // Die KI sieht nur dieses Motiv auf leerem Shirt, alle anderen bleiben Pixel für Pixel.
 async function aendereEbene({ design, nr, change, size, onStep }) {
@@ -1959,7 +1968,8 @@ async function aendereEbene({ design, nr, change, size, onStep }) {
     ersatz = [{ ...e, bild: alsCanvas(s), text: `${e.text}. ${change}` }];
   } else {
     const bild = alsEbene(neu.ai.body, st.grund, pattern, druckTexte(`${e.text}\n${change}`).length > 0);
-    ersatz = seitenEbenen({ ...e, bild, text: `${e.text}. ${change}`, worte: [...new Set([...teile.flatMap((t) => t.worte), ...ebenenWorte(change)])] }, bodyRects(pattern));
+    // Die KI hat die Schrift neu gemalt: Schriftart und Original von vorher gelten nicht mehr
+    ersatz = seitenEbenen({ ...e, ...(e.schrift ? { schrift: { text: neuerText(change, e.schrift.text) }, orig: null } : {}), bild, text: `${e.text}. ${change}`, worte: [...new Set([...teile.flatMap((t) => t.worte), ...ebenenWorte(change)])] }, bodyRects(pattern));
   }
   const ebenen = st.ebenen.flatMap((x, i) => (i === nr[0] ? ersatz : nr.includes(i) ? [] : [x]));
   const zuletzt = ersatz.length ? ebenen.indexOf(ersatz[ersatz.length - 1]) : -1;
@@ -2265,9 +2275,8 @@ function mitKontur(bild, grund) {
   return c;
 }
 // Schrift umfärben (ohne KI): Die Farbe in der Mitte der Buchstaben wird ersetzt, Kontur und feine Schattierung bleiben.
-// quelle = { bild, x, y }, farbe/grund = [r, g, b] → neue quelle
-export function schriftFarbe(quelle, farbe, grund) {
-  const { bild } = quelle;
+// farbe/grund = [r, g, b] → { bild, rand (zusätzliche Kontur in Pixeln), innen (bisherige Farbe) }. Ohne farbe: nur nachsehen.
+export function schriftFarbe(bild, farbe, grund) {
   const w = bild.width;
   const h = bild.height;
   const c = document.createElement('canvas');
@@ -2284,6 +2293,7 @@ export function schriftFarbe(quelle, farbe, grund) {
   for (let y = h - 2; y > 0; y--) for (let x = w - 2; x > 0; x--) { const p = y * w + x; if (t[p]) { t[p] = Math.min(t[p], t[p + 1] + 1, t[p + w] + 1, t[p + w - 1] + 1, t[p + w + 1] + 1); if (t[p] > tief) tief = t[p]; } }
   const mittel = (ok) => { const s = [[], [], []]; for (let p = 0; p < t.length; p++) if (t[p] && ok(t[p])) for (let k = 0; k < 3; k++) s[k].push(d[p * 4 + k]); return s.map((v) => v.sort((a, b) => a - b)[v.length >> 1] ?? 0); };
   const innen = mittel((v) => v >= tief * 0.7);
+  if (!farbe) return { bild, rand: 0, innen };
   const rand = mittel((v) => v >= 2 && v <= 3);
   const strecke = innen.map((v, k) => v - rand[k]);
   const l2 = strecke.reduce((s, v) => s + v * v, 0);
@@ -2299,10 +2309,9 @@ export function schriftFarbe(quelle, farbe, grund) {
     for (let k = 0; k < 3; k++) d[i + k] = d[i + k] + a * (farbe[k] - innen[k]) + (1 - a) * (neuRand[k] - rand[k]);
   }
   ctx.putImageData(id, 0, 0);
-  if (mitRand || !nah(farbe, grund)) return { ...quelle, bild: c };
+  if (mitRand || !nah(farbe, grund)) return { bild: c, rand: 0, innen };
   const k = mitKontur(c, grund);
-  const r = (k.width - w) / 2;
-  return { bild: k, x: quelle.x - r, y: quelle.y - r };
+  return { bild: k, rand: (k.width - w) / 2, innen };
 }
 // Neue Shirtfarbe fast gleich wie die Schrift (weisse Schrift, Shirt wird weiss)? Dann bekommt sie eine Kontur
 function lesbar(e, grund, pattern) {
@@ -2316,7 +2325,7 @@ function lesbar(e, grund, pattern) {
   if (!n || nah < n * 0.85) return e;
   const bild = mitKontur(b, grund);
   const r = (bild.width - b.width) / 2;
-  return zeichneEbene({ ...q, quelle: { bild, x: q.quelle.x - r, y: q.quelle.y - r } }, q.m, pattern);
+  return zeichneEbene({ ...q, schrift: { ...q.schrift, rand: (q.schrift.rand || 0) + r }, quelle: { bild, x: q.quelle.x - r, y: q.quelle.y - r } }, q.m, pattern);
 }
 // Schriftbild als Ebene genau in die Zone setzen
 function legeSchrift(bild, seite, auftrag, pattern, size) {
@@ -2344,7 +2353,7 @@ async function schriftDazu({ design, texte, size, onStep }) {
       return unruhig || drauf ? mitKontur(b, st.grund) : b;
     })();
     const gruppe = neueGruppe();
-    const neu = t.seiten.map((s) => ({ ...legeSchrift(bild, s, t, pattern, size), gruppe }));
+    const neu = t.seiten.map((s) => ({ ...legeSchrift(bild, s, t, pattern, size), gruppe, ...(gleicheArt ? { schrift: da[0].schrift, orig: da[0].orig } : {}) }));
     const ebenen = [...st.ebenen.filter((e) => noch || !da.includes(e)), ...neu];
     design = { ...ausEbenen({ ...st, ebenen, zuletzt: ebenen.length - 1, letzte: t.stil }, pattern), trim: design.trim, idea: design.idea };
   }
@@ -2406,7 +2415,16 @@ export function fingerFlaeche(seite) {
   const i = NAMEN.indexOf(seite);
   const pl = bodyLayout(pattern)[seite];
   const piece = pattern.pieces.find((p) => p.id === seite);
-  return { R: bodyRects(pattern)[i], umriss: piece.cut.map(([x, y]) => pl.place(x, y)), lm: piece.lm, pxProMm: pl.k };
+  // Knopfleiste (32 × 148 mm) bzw. Reissverschluss (14 × 140 mm) vorne: liegt über dem Druck
+  let leiste = null;
+  if (seite === 'front' && MODEL.id !== 'tshirt') {
+    const halb = MODEL.id === 'zip' ? 7 : 16;
+    const oben = pattern.params.frontNeckDepth;
+    const [x0, y0] = pl.place(-halb, oben);
+    const [x1, y1] = pl.place(halb, oben + (MODEL.id === 'zip' ? 140 : 148));
+    leiste = { x0, y0, x1, y1, zip: MODEL.id === 'zip' };
+  }
+  return { R: bodyRects(pattern)[i], umriss: piece.cut.map(([x, y]) => pl.place(x, y)), lm: piece.lm, pxProMm: pl.k, leiste };
 }
 // Nach dem Loslassen: Ragt das Motiv über den Zuschnitt hinaus, rückt es so weit zurück, wie nötig. alt/neu = Lage vorher/nachher
 export function fingerGrenze(e, alt, neu) {
