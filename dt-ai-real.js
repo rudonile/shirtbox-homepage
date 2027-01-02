@@ -16,18 +16,18 @@
 //   Eine Ebene merkt sich ihr Original (quelle) und die Lage (m): auch nach vielen Änderungen wird nichts unscharf.
 //   state.grund = Shirtfarbe darunter, state.zuletzt = Nummer der zuletzt geänderten Ebene, state.body = alles zusammen.
 
-import { CONFIG } from './dt-config.js?v=67';
-import { buildPattern } from './dt-pattern.js?v=67';
-import { parseIdea } from './dt-ai.js?v=67';
-import { MODEL, txt } from './dt-model.js?v=67';
-import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=67';
-import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=67';
-import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=67';
-import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=67';
-import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=67';
-import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=67';
-import { ersterText, schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=67';
-import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=67';
+import { CONFIG } from './dt-config.js?v=68';
+import { buildPattern } from './dt-pattern.js?v=68';
+import { parseIdea } from './dt-ai.js?v=68';
+import { MODEL, txt } from './dt-model.js?v=68';
+import { KI_SCHUTZREGEL, FIGUREN_REGEL, mitFiguren } from './dt-schutz.js?v=68';
+import { auftraege, kontrollliste, koerperSeiten, aermelWunsch, ohneAermel, aermelSeiten, willWeiss, willGrauesShirt, aenderung, rundum, druckTexte } from './dt-wunsch.js?v=68';
+import { shirtFarbe, farbAenderung, leereSeite } from './dt-farbe.js?v=68';
+import { nomen, gemeinsam, schritte, hinzu, ebenenWorte, nurWeg, nurBezug, freistellen, innenDeckend, nurNeues, zurueckziehen, aenderungsMaske, mischen, betrifftAlles } from './dt-erhalt.js?v=68';
+import { massAuftraege, zielZone, istAlles, istSchrift, flaechen, dicker } from './dt-masse.js?v=68';
+import { RING, halsNaht, halsRing, halsTeile, ringMessen, ringAufTeile } from './dt-hals.js?v=68';
+import { ersterText, schriftTeile, schriftZiel, schriftPlatz, gleicherText, brustSeite } from './dt-schrift.js?v=68';
+import { kopfWorte, seitenWorte, einzelneMotive, ohneHaare, gemeint } from './dt-motive.js?v=68';
 
 const W = 1536;
 const H = 1024;
@@ -1363,7 +1363,15 @@ function bewegText(info, name) {
 }
 
 // ---------- KI-Aufruf ----------
+// Meldet OpenAI „ausgelastet“ (zu viele Bilder in kurzer Zeit), wartet das Programm kurz und versucht es selbst nochmals
 async function callAI(prompt, imageBlob) {
+  for (const warte of [12, 25]) {
+    try { return await frageKI(prompt, imageBlob); } catch (e) { if (!/ausgelastet/i.test(e.message)) throw e; }
+    await new Promise((ja) => setTimeout(ja, warte * 1000));
+  }
+  return frageKI(prompt, imageBlob);
+}
+async function frageKI(prompt, imageBlob) {
   const fd = new FormData();
   fd.set('mode', 'edit');
   fd.set('prompt', prompt);

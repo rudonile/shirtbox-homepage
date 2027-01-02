@@ -1,8 +1,8 @@
 // „Motive verschieben“: Vollbild, das Shirt liegt flach da. Motiv antippen, mit dem Finger ziehen, mit zwei Fingern oder dem
 // Regler vergrössern. Alles ohne KI. Gibt die bewegten Ebenen zurück oder null bei „Abbrechen“.
-import { schutzFilter } from './dt-schutz.js?v=67';
-import { ARTEN, ladeArt, setzeText, rgb } from './dt-schriftart.js?v=67';
-import { fingerBild, fingerFlaeche, fingerGrenze, schriftFarbe } from './dt-ai-real.js?v=67';
+import { schutzFilter } from './dt-schutz.js?v=68';
+import { ARTEN, ladeArt, setzeText, rgb } from './dt-schriftart.js?v=68';
+import { fingerBild, fingerFlaeche, fingerGrenze, schriftFarbe } from './dt-ai-real.js?v=68';
 
 const { W, H, mal, mitQuelle } = fingerBild;
 const el = (tag, klasse, text, eltern) => { const x = document.createElement(tag); if (klasse) x.className = klasse; if (text) x.textContent = text; eltern?.append(x); return x; };

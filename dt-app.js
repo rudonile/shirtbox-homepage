@@ -4,16 +4,16 @@
 //      danach ist dasselbe Feld das Änderungsfeld → „Änderung übernehmen“ (Feld wird immer geleert)
 //   3. Polo bestellen → Bestellseite von shirtbox.ch (Produktionsdateien gehen erst mit der Bestellung an shirtbox)
 
-import { buildPattern } from './dt-pattern.js?v=67';
-import { renderPiece, layoutPieces } from './dt-render.js?v=67';
-import { generateDesign, changeDesign } from './dt-ai.js?v=67';
-import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=67';
-import { MODEL, txt } from './dt-model.js?v=67';
-import { schutzFilter } from './dt-schutz.js?v=67';
-import { textImWunsch } from './dt-schrift.js?v=67';
-import { startStage } from './dt-buehne.js?v=67';
-import { sperren, entsperren } from './dt-sperre.js?v=67';
-import { einpacken, auspacken } from './dt-versionen.js?v=67';
+import { buildPattern } from './dt-pattern.js?v=68';
+import { renderPiece, layoutPieces } from './dt-render.js?v=68';
+import { generateDesign, changeDesign } from './dt-ai.js?v=68';
+import { ORDER_SIZES, printSizeOf, addToOrder, ordersInCart } from './dt-order.js?v=68';
+import { MODEL, txt } from './dt-model.js?v=68';
+import { schutzFilter } from './dt-schutz.js?v=68';
+import { textImWunsch } from './dt-schrift.js?v=68';
+import { startStage } from './dt-buehne.js?v=68';
+import { sperren, entsperren } from './dt-sperre.js?v=68';
+import { einpacken, auspacken } from './dt-versionen.js?v=68';
 
 const $ = (id) => document.getElementById(id);
 const state = { size: '', printSize: '', design: null, prompt: '', viewer: null, busy: false, history: [], mengen: {}, versionen: [], version: -1, mitFoto: false };
@@ -69,14 +69,14 @@ async function onSchieben() {
   state.busy = true;
   refreshButtons();
   try {
-    const { fingerDesign, fingerFertig } = await import('./dt-ai-real.js?v=67');
-    const { schiebeFenster } = await import('./dt-schieben.js?v=67');
+    const { fingerDesign, fingerFertig } = await import('./dt-ai-real.js?v=68');
+    const { schiebeFenster } = await import('./dt-schieben.js?v=68');
     const vorher = state.design;
     const nurSchrift = !state.mitFoto; // ohne eigenes Foto ist nur die Schrift beweglich, sofort und ohne KI
     const melde = (t) => { status(t, 'busy'); mobilStatus(t, 'busy'); magic(true, true); };
     let basis = vorher;
     if (schriftImBild()) {
-      const { schriftTrennen } = await import('./dt-ai-real.js?v=67');
+      const { schriftTrennen } = await import('./dt-ai-real.js?v=68');
       const r = await schriftTrennen(vorher, melde);
       if (r) basis = r;
       else if (nurSchrift) {
@@ -482,7 +482,7 @@ async function showPreview() {
   $('result').hidden = false;
   $('previewNote').hidden = false;
   $('patternDetails').hidden = true;
-  const { openViewer } = await import('./dt-viewer3d.js?v=67');
+  const { openViewer } = await import('./dt-viewer3d.js?v=68');
   if (state.design) return; // Design kam schneller
   state.viewer = openViewer($('viewer'), buildPattern('M'), BLANK);
 }
@@ -492,7 +492,7 @@ async function showResult() {
   $('previewNote').hidden = true;
   $('patternDetails').hidden = false;
   if ($('patternDetails').open) drawPattern(); // vor der 3D-Ansicht, damit das Muster auch ohne sie stimmt
-  const { openViewer } = await import('./dt-viewer3d.js?v=67');
+  const { openViewer } = await import('./dt-viewer3d.js?v=68');
   state.viewer?.dispose();
   state.viewer = openViewer($('viewer'), buildPattern(state.printSize), state.design);
   const hint = $('turnHint');
