@@ -297,3 +297,13 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
   .patternDetails > summary::after, .patternDetails[open] > summary::after { content: "+"; right: 4px; top: 0; width: auto; height: 28px; margin: 0; background: none; color: var(--muted); opacity: 0.38; font-size: 15px; font-weight: 400; line-height: 28px; transform: none; }
   .patternDetails #measureInfo { display: none; }
 }
+
+/* Farbe der Schrift (dt-schieben.js) */
+.schiebeFenster .farben { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 620px; margin: 0 auto; font-weight: 700; }
+.schiebeFenster .farben[hidden] { display: none; }
+.schiebeFenster .farben .liste { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 7px; justify-items: center; }
+.schiebeFenster .farben button, .schiebeFenster .farben .eigene { width: 36px; height: 36px; min-height: 0; padding: 0; border: 2px solid #ffffff59; border-radius: 50%; }
+.schiebeFenster .farben button[aria-pressed="true"] { border-color: #fff; outline: 3px solid var(--accent); outline-offset: 1px; }
+.schiebeFenster .farben .eigene { position: relative; display: grid; place-items: center; font-size: 20px; color: #fff; text-shadow: 0 0 4px #000; background: conic-gradient(#f33, #fd0, #3c3, #3bf, #63f, #f3a, #f33); }
+.schiebeFenster .farben .eigene.aus { opacity: 0.4; }
+.schiebeFenster .farben .eigene input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
