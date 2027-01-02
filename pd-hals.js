@@ -3,8 +3,8 @@
 // hinten eine andere. Deshalb malt sie hier EINEN geschlossenen Ring (Hals von oben gesehen), und das Programm legt ihn
 // entlang der Halsnaht auf beide Teile: An den Schulternähten treffen sich genau dieselben Bildpunkte.
 // Nur Textauswertung und Pixelrechnung (ohne Browser testbar).
-import { auftraege } from './pd-wunsch.js?v=70';
-import { nomen } from './pd-erhalt.js?v=70';
+import { auftraege } from './pd-wunsch.js?v=72';
+import { nomen } from './pd-erhalt.js?v=72';
 
 // ---------- Text ----------
 const ORT = '(?:hals(?:ausschnitt|bündchen)?|nacken|kragen|ausschnitt)(?![\\wäöüß])';

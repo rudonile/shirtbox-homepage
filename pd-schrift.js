@@ -2,7 +2,7 @@
 // Malt die Bild-KI den Text direkt ins Schnittteil, landet er gern am Armloch und wird beim Zuschnitt abgeschnitten. Deshalb
 // malt sie hier NUR den Schriftzug auf ein leeres Blatt, und das Programm setzt ihn zentriert, ganz und lesbar in die Zone.
 // Nur Textauswertung und Masse (ohne Browser testbar).
-import { auftraege } from './pd-wunsch.js?v=70';
+import { auftraege } from './pd-wunsch.js?v=72';
 
 const ENDE = '(?![\\wäöüßÄÖÜ])';
 const VOR = '(?<![\\wäöüßÄÖÜ])';
@@ -309,6 +309,8 @@ export function schriftPlatz(piece, a, aspekt, { leiste = false, mal = 1 } = {})
   let maxB = halb ? 150 : a.zone === 'bauch' ? 330 : 360;
   let maxH = halb ? 75 : 110;
   if (a.rund) { maxB = halb ? 170 : 380; maxH = halb ? 110 : 250; }
+  if (a.senkrecht) { maxB = 85; maxH = vorne ? 330 : 400; }
+  if (a.mass) [maxB, maxH] = a.mass;
   if (a.klein) { maxB *= 0.45; maxH *= 0.45; }
   if (a.gross) { maxB = 420; maxH *= 1.8; }
   if (a.breite) { maxB = a.breite * mal; maxH = 400; }

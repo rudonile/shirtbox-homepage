@@ -1,6 +1,6 @@
 // „Aufschrift“ unter dem fertigen Shirt: zuerst Schriftart und Farbe (gelten für alles), dann vier Felder:
 // Rücken, Brust vorne, linker und rechter Ärmel. Ganz ohne KI: Das Programm setzt den Text selbst, immer zentriert.
-import { ARTEN, ladeArt } from './dt-schriftart.js?v=71';
+import { ARTEN, ladeArt } from './dt-schriftart.js?v=72';
 
 export const FELDER = [
   { id: 'back', name: 'Rücken', formen: ['rund', 'gerade', 'senkrecht'] },

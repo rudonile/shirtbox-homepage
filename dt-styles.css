@@ -350,3 +350,7 @@ html.gesperrt .masthead :is(a, button), html.gesperrt .modelStep a, html.gesperr
 .anschrift .primary { width: 100%; }
 .anschrift .melde { margin: 8px 0 0; text-align: center; }
 .anschrift .melde:empty { display: none; }
+@media (min-width: 1000px) {
+  .anschrift .arten, .anschrift .farben { flex-wrap: wrap; overflow: visible; }
+  #result { scroll-margin-top: 80px; }
+}
